@@ -148,7 +148,7 @@ func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 
     col.add_child(HSeparator.new())
 
-    var nota := ThemeFactory.rotulo("Cada turno vale 10 minutos. A run dura 7 dias completos — 1008 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
+    var nota := ThemeFactory.rotulo("Cada turno vale 10 minutos · 7 dias · 1008 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
     nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     col.add_child(nota)
     var nota2 := ThemeFactory.rotulo("O multiplicador acima escala fome, cansaço, tocha e sanidade.", 11, ThemeFactory.COR_TEXTO_FRACO)
@@ -280,9 +280,14 @@ func _criar_cartao_classe(classe: Dictionary) -> Button:
     margem.add_theme_constant_override("margin_bottom", 10)
     botao.add_child(margem)
 
+    var linha := HBoxContainer.new()
+    linha.add_theme_constant_override("separation", 10)
+    margem.add_child(linha)
+
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", 2)
-    margem.add_child(col)
+    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    linha.add_child(col)
 
     var nome := ThemeFactory.rotulo(String(classe["nome"]), 17, ThemeFactory.COR_TEXTO)
     col.add_child(nome)
@@ -290,16 +295,6 @@ func _criar_cartao_classe(classe: Dictionary) -> Button:
     desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     desc.custom_minimum_size = Vector2(0, 26)
     col.add_child(desc)
-
-    var icone := TextureRect.new()
-    icone.texture = PixelArt.gerar_emblema(String(classe["id"]))
-    icone.custom_minimum_size = Vector2(48, 48)
-    icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    icone.modulate = Color(0.92, 0.87, 0.72, 0.95)
-    icone.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-    col.add_child(icone)
 
     var espaco := Control.new()
     espaco.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -320,6 +315,16 @@ func _criar_cartao_classe(classe: Dictionary) -> Button:
         var valor := ThemeFactory.rotulo(str(classe[par[1]]), 14, ThemeFactory.COR_TEXTO)
         valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         caixa.add_child(valor)
+
+    var icone := TextureRect.new()
+    icone.texture = PixelArt.gerar_emblema(String(classe["id"]))
+    icone.custom_minimum_size = Vector2(72, 72)
+    icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    icone.modulate = Color(0.92, 0.87, 0.72, 0.95)
+    icone.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    linha.add_child(icone)
 
     _ignorar_mouse(botao)
     return botao

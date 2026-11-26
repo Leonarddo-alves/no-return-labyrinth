@@ -229,18 +229,19 @@ static func gerar_emblema(id: String) -> ImageTexture:
             _triangulo(img, 11, 5, 20, 2, 16, 10, claro)
             _pintar(img, 15, 4, ouro)
         "guerreiro":
-            # escudo atras
-            _fill(img, 1, 7, 8, 9, Color(0.190, 0.200, 0.235, 1.0))
-            _fill(img, 2, 8, 6, 7, Color(0.300, 0.310, 0.350, 1.0))
-            _fill(img, 1, 16, 8, 1, ouro.darkened(0.25))
-            _pintar(img, 4, 6, ouro)
-            # lamina larga
-            _fill(img, 10, 2, 4, 15, metal)
-            _fill(img, 11, 2, 1, 14, claro)
-            _triangulo(img, 10, 3, 14, 3, 12, 0, claro)
-            _fill(img, 7, 17, 10, 2, ouro)
-            _fill(img, 11, 19, 2, 3, madeira)
-            _fill(img, 10, 22, 4, 2, ouro)
+            # broquel atras da guarda
+            _elipse(img, 6, 13, 4.2, 4.2, Color(0.360, 0.365, 0.400, 1.0))
+            _elipse(img, 6, 13, 2.6, 2.6, Color(0.120, 0.125, 0.155, 1.0))
+            _pintar(img, 6, 13, ouro)
+            # lamina longa e larga
+            _fill(img, 11, 0, 4, 14, metal)
+            _fill(img, 12, 0, 1, 13, claro)
+            _triangulo(img, 11, 1, 15, 1, 13, 0, claro)
+            # guarda fina, cabo e pomo
+            _fill(img, 9, 14, 8, 1, ouro)
+            _fill(img, 9, 15, 8, 1, ouro.darkened(0.4))
+            _fill(img, 12, 15, 2, 5, madeira)
+            _fill(img, 11, 20, 4, 2, ouro)
         "ladino":
             # adagas cruzadas
             _linha(img, 8, 18, 17, 5, metal)
