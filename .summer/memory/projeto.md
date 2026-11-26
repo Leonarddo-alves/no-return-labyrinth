@@ -1,0 +1,10 @@
+# Projeto
+
+No Return: Labyrinth. RPG roguelike tático 2D top-down, fantasia sombria, pixel art.
+Godot 4.7 / GDScript. Base 1280x720 (16:9), nearest, snap de pixel. UI em português.
+
+Escala: 1 célula = 1 metro (32 px). Mapa fixo 35x35, feito à mão.
+Tempo: 10 min por turno, 144 turnos por dia, 1008 turnos, 7 dias.
+Movimento: min(5, 2 + floor(AGI/2)) + bônus de essência; 2 de estamina por metro.
+HP 60+VIT*10 · Estamina 40+AGI*6 · Peso 50+FOR*10.
+Estado inicial: classe_secreta "Nenhuma", 5 slots de essência vazios, nível 1, xp 0.
