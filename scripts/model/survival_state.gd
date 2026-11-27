@@ -63,7 +63,7 @@ func gastar_fome_rodada_combate(jogador: PlayerCharacter) -> bool:
     return consumir_fome(jogador, FOME_RODADA_COMBATE)
 
 
-func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0, cobrar_fome := true) -> Dictionary:
+func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0, cobrar_fome := true, em_luz_fogueira := false, perto_fogueira := false) -> Dictionary:
     var eventos := {}
 
     if cobrar_fome:
@@ -76,6 +76,8 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
         ganho += CANSACO_PASSO_EXTRA
     if jogador.sobrecarregado():
         ganho *= 1.5
+    if perto_fogueira:
+        ganho *= 0.80
     cansaco = clampf(cansaco + ganho * multiplicador + cansaco_extra, 0.0, 100.0)
 
     var tocha_antes := tocha
@@ -84,11 +86,14 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
         eventos["tocha_apagada"] = true
 
     var dreno_sanidade := SANIDADE_POR_TURNO + jogador.dreno_sanidade_amaldicoado()
-    if tocha <= 0.0:
+    if tocha <= 0.0 and not em_luz_fogueira:
         dreno_sanidade *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
     if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_sanidade *= 2.5
     sanidade = maxf(0.0, sanidade - dreno_sanidade * multiplicador)
+    if perto_fogueira and sanidade < 60.0:
+        sanidade = minf(60.0, sanidade + 3.0)
+        eventos["conforto_fogueira"] = true
 
     if fome < LIMIAR_FOME_CRITICA:
         jogador.hp_atual = maxf(0.0, jogador.hp_atual - DANO_FOME_CRITICA)
@@ -123,7 +128,7 @@ func recuperar_estamina_fim_turno(jogador: PlayerCharacter) -> float:
     return jogador.estamina_atual - antes
 
 
-func descansar(jogador: PlayerCharacter) -> Dictionary:
+func descansar(jogador: PlayerCharacter, perto_fogueira := false) -> Dictionary:
     var eventos := {}
     var entrou_critica := consumir_fome(jogador, DESCANSO_FOME)
     if entrou_critica:
@@ -135,21 +140,29 @@ func descansar(jogador: PlayerCharacter) -> Dictionary:
         eventos["tocha_apagada"] = true
 
     var dreno_san := DESCANSO_SANIDADE + jogador.dreno_sanidade_amaldicoado() * 4.0
-    if tocha <= 0.0:
+    if tocha <= 0.0 and not perto_fogueira:
         dreno_san *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
     if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_san *= 2.0
     sanidade = maxf(0.0, sanidade - dreno_san * multiplicador)
+    if perto_fogueira:
+        sanidade = minf(100.0, sanidade + 15.0)
+        eventos["sono_fogueira"] = true
 
     if fome < LIMIAR_FOME_CRITICA:
         jogador.hp_atual = maxf(0.0, jogador.hp_atual - DANO_FOME_CRITICA * 3.0)
         eventos["fome_critica"] = true
 
+    if perto_fogueira and jogador.hp_atual > 0.0:
+        var cura_hp := maxf(10.0, roundf(jogador.hp_maximo() * 0.15))
+        jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + cura_hp)
+
     if jogador.regenera_fora_combate() and jogador.hp_atual > 0.0:
         jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + float(DESCANSO_TURNOS))
         eventos["regen_cerbero"] = true
 
-    cansaco = maxf(0.0, cansaco - DESCANSO_REDUCAO_CANSACO)
+    var red_cansaco := 90.0 if perto_fogueira else DESCANSO_REDUCAO_CANSACO
+    cansaco = maxf(0.0, cansaco - red_cansaco)
     jogador.estamina_atual = jogador.estamina_maxima()
     jogador.curar_ferimento("fratura")
     jogador.curar_ferimento("infeccao")

@@ -133,7 +133,11 @@ const DEFS := {
     # Consumíveis e tesouros
     "oleo_tocha": {
         "nome": "Óleo de Tocha", "tipo": "oleo", "peso": 0.6, "empilhavel": true, "usa": true, "valor_ouro": 14,
-        "descricao": "Recarrega o combustível da tocha.",
+        "descricao": "Recarrega o combustível da tocha ou acende uma fogueira (F).",
+    },
+    "tempero_caro": {
+        "nome": "Tempero Caro", "tipo": "tempero", "peso": 0.2, "empilhavel": true, "valor_ouro": 95,
+        "descricao": "Especiarias raras da cidade. Ao assar carne na fogueira, corta em mais 50% a perda de Sanidade e bloqueia vômito por nojo.",
     },
     "pedra_magica_pequena": {
         "nome": "Pedra Mágica Pequena", "tipo": "tesouro", "peso": 0.2, "empilhavel": true, "valor_ouro": 15,

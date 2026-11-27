@@ -82,6 +82,12 @@ var saques: Array[Dictionary] = []
 ## Pontos de Interesse da caverna (cadáveres, altares, cogumelos, acampamentos).
 var pois: Array[Dictionary] = []
 
+## Fogueiras montadas na caverna: {"celula", "turnos_restantes", "duracao_max", "em_acampamento", "acesa"}.
+var fogueiras: Array[Dictionary] = []
+
+## Nuvens de cheiro de carne assada: {"celula", "turnos_restantes"} (persistem 4 turnos mesmo apagando a fogueira).
+var cheiros: Array[Dictionary] = []
+
 ## Alucinações de vultos falsos na borda da visão (Delírio/Colapso).
 var vultos_falsos: Array[Vector2i] = []
 
@@ -126,6 +132,8 @@ func iniciar_run() -> void:
     orbes = []
     saques = []
     pois = []
+    fogueiras = []
+    cheiros = []
     vultos_falsos = []
     mapa_ativo = {}
     usar_pergaminho_patrulheiro = false
@@ -289,3 +297,62 @@ func limpar_saques_vazios() -> void:
         if not Array(s.get("itens", [])).is_empty():
             restantes.append(s)
     saques = restantes
+
+
+# ---------------------------------------------------------------- fogueiras e cheiro
+
+func fogueira_em(celula: Vector2i) -> Dictionary:
+    for f in fogueiras:
+        if Vector2i(f.get("celula", Vector2i(-1, -1))) == celula:
+            return f
+    return {}
+
+
+func fogueira_acesa_adjacente(origem: Vector2i) -> Dictionary:
+    for f in fogueiras:
+        if not bool(f.get("acesa", false)):
+            continue
+        var c := Vector2i(f.get("celula", Vector2i(-1, -1)))
+        if absi(c.x - origem.x) + absi(c.y - origem.y) <= 1:
+            return f
+    return {}
+
+
+func fogueira_acesa_perto(origem: Vector2i, raio: int) -> Dictionary:
+    for f in fogueiras:
+        if not bool(f.get("acesa", false)):
+            continue
+        var c := Vector2i(f.get("celula", Vector2i(-1, -1)))
+        if maxi(absi(c.x - origem.x), absi(c.y - origem.y)) <= raio:
+            return f
+    return {}
+
+
+func iluminado_por_fogueira(origem: Vector2i) -> bool:
+    if caverna == null:
+        return false
+    for f in fogueiras:
+        if not bool(f.get("acesa", false)):
+            continue
+        var c := Vector2i(f.get("celula", Vector2i(-1, -1)))
+        if Vector2(c).distance_to(Vector2(origem)) <= 8.0 and caverna.tem_linha_visao(c, origem):
+            return true
+    return false
+
+
+func tem_cheiro_ativo(origem: Vector2i, raio := 20) -> bool:
+    for ch in cheiros:
+        if int(ch.get("turnos_restantes", 0)) <= 0:
+            continue
+        var c := Vector2i(ch.get("celula", Vector2i(-1, -1)))
+        if Vector2(c).distance_to(Vector2(origem)) <= float(raio):
+            return true
+    return false
+
+
+func adicionar_cheiro(celula: Vector2i, turnos := 4) -> void:
+    for ch in cheiros:
+        if Vector2i(ch.get("celula", Vector2i(-1, -1))) == celula:
+            ch["turnos_restantes"] = maxi(int(ch.get("turnos_restantes", 0)), turnos)
+            return
+    cheiros.append({"celula": celula, "turnos_restantes": turnos})

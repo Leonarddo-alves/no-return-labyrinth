@@ -50,8 +50,10 @@ var _batalha_estado: BattleState
 var _pausa: PauseMenu
 var _saque_painel: LootPanel
 var _poi_modal: PoiModal
+var _fogueira_modal: CampfireModal
 var _saque_pendente_combate: Dictionary = {}
 var _cadaver_aberto: Dictionary = {}
+var _inimigos_na_luz_fogueira: Array[Inimigo] = []
 var _dir_segurada := Vector2i.ZERO
 var _tempo_segurada := 0.0
 var _repetindo_movimento := false
@@ -78,6 +80,7 @@ func _ready() -> void:
 	_criar_pausa(tema)
 	_criar_saque(tema)
 	_criar_poi_modal(tema)
+	_criar_fogueira_modal(tema)
 
 	_rng.randomize()
 	RunState.iniciar_run()
@@ -216,6 +219,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	if _poi_modal != null and _poi_modal.visible:
 		return
+	if _fogueira_modal != null and _fogueira_modal.visible:
+		return
 	if _pausa != null and _pausa.visible:
 		return
 	if dialogo.visible:
@@ -268,6 +273,12 @@ func _unhandled_input(evento: InputEvent) -> void:
 	elif evento.is_action_pressed("largar_mochila"):
 		_largar_mochila()
 		get_viewport().set_input_as_handled()
+	elif evento.is_action_pressed("fogueira"):
+		_iniciar_montar_fogueira()
+		get_viewport().set_input_as_handled()
+	elif evento is InputEventKey and evento.pressed and evento.keycode == KEY_F9:
+		_debug_despertar_quimera()
+		get_viewport().set_input_as_handled()
 	elif evento.is_action_pressed("encerrar_turno"):
 		_encerrar_turno(true)
 	elif evento.is_action_pressed("descansar"):
@@ -294,7 +305,7 @@ func _bloqueado() -> bool:
 	return (_fim or _ocupado or ficha.visible or dialogo.visible or transicao.visible
 		or batalha.visible or inventario_tela.visible or essencia_painel.visible
 		or (_pausa != null and _pausa.visible) or (_saque_painel != null and _saque_painel.visible)
-		or (_poi_modal != null and _poi_modal.visible))
+		or (_poi_modal != null and _poi_modal.visible) or (_fogueira_modal != null and _fogueira_modal.visible))
 
 
 func _passo(direcao: Vector2i, continuo := false) -> void:
@@ -396,7 +407,7 @@ func _verificar_freios_pos_passo() -> void:
 		_acionar_freio_movimento()
 		return
 	var alvo := _alvo_interacao()
-	if alvo == "essencia" or alvo == "azul" or alvo == "vermelho" or alvo == "fenda" or alvo == "desarmar" or alvo == "poi":
+	if alvo == "essencia" or alvo == "azul" or alvo == "vermelho" or alvo == "fenda" or alvo == "desarmar" or alvo == "poi" or alvo == "fogueira":
 		_acionar_freio_movimento()
 		return
 	var tem_visivel := RunState.combate != null and RunState.combate.em_combate(RunState.nevoa)
@@ -440,7 +451,11 @@ func _encerrar_turno(manual: bool) -> void:
 	var andou_todos := RunState.metros_restantes <= 0
 	if manual and RunState.metros_restantes > 0:
 		RunState.survival.recuperar_estamina_fim_turno(RunState.player)
-	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0)
+	var em_luz_fog := RunState.iluminado_por_fogueira(RunState.posicao)
+	var perto_fog := not RunState.fogueira_acesa_perto(RunState.posicao, 2).is_empty()
+	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0, true, em_luz_fog, perto_fog)
+	if bool(eventos.get("conforto_fogueira", false)):
+		hud.registrar_evento("O calor da fogueira acalma seus nervos (+3 Sanidade).")
 	RunState.clock.avancar(1)
 	_avancar_tempo_orbes(1)
 	RunState.player.inventario.envelhecer_comidas(1)
@@ -449,6 +464,7 @@ func _encerrar_turno(manual: bool) -> void:
 	for aviso in avisos:
 		hud.registrar_evento(aviso)
 	_processar_sanidade_turno()
+	_processar_fogueiras_e_cheiros(1)
 	var combate_iniciado: bool = await _turno_dos_inimigos()
 	_atualizar_tudo()
 	_reagir_eventos(eventos)
@@ -474,11 +490,15 @@ func _dormir() -> void:
 	entrada.tween_property(overlay_descanso, "modulate:a", 1.0, 0.3)
 	await get_tree().create_timer(0.45).timeout
 
-	var resultado: Dictionary = RunState.survival.descansar(RunState.player)
-	var turnos := int(resultado.get("turnos", 0))
+	var fog_perto := RunState.fogueira_acesa_perto(RunState.posicao, 2)
+	var perto_fogueira := not fog_perto.is_empty()
 	var em_acampamento := _perto_acampamento()
+	var tem_cheiro := RunState.tem_cheiro_ativo(RunState.posicao, 20)
+	var resultado: Dictionary = RunState.survival.descansar(RunState.player, perto_fogueira)
+	var turnos := int(resultado.get("turnos", 0))
 	RunState.clock.avancar(turnos)
 	_avancar_tempo_orbes(turnos)
+	_consumir_fogueiras_e_cheiros_no_sono(turnos)
 	RunState.player.inventario.envelhecer_comidas(turnos)
 	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
 	_atualizar_tudo()
@@ -492,13 +512,24 @@ func _dormir() -> void:
 	_ocupado = false
 	if not _verificar_fim():
 		_verificar_cerbero()
+		if perto_fogueira:
+			hud.registrar_evento("O calor da fogueira renovou seu corpo e mente (+15 Sanidade e cura). Ao acordar, restam brasas apagadas.")
 		if em_acampamento:
 			hud.registrar_evento("O círculo antigo do acampamento manteve a escuridão afastada durante o sono.")
-		var chance_emboscada := 0.05 if em_acampamento else 0.28
+		var chance_emboscada := 0.28
+		if em_acampamento:
+			chance_emboscada = 0.05
+		elif perto_fogueira and tem_cheiro:
+			chance_emboscada = 0.65
+		elif perto_fogueira:
+			chance_emboscada = 0.45
+		elif tem_cheiro:
+			chance_emboscada = 0.50
 		if not batalha.visible and RunState.combate != null and _rng.randf() < chance_emboscada:
-			var emboscador := RunState.combate.inimigo_mais_proximo(RunState.posicao, 22.0)
+			var emboscador := RunState.combate.inimigo_mais_proximo(RunState.posicao, 24.0)
 			if emboscador != null and emboscador.vivo:
-				hud.registrar_evento("Passos despertam você no meio do sono — %s o embosca!" % emboscador.nome)
+				var motivo_emb := "atraído pelo clarão e cheiro da fogueira" if (perto_fogueira and tem_cheiro) else ("atraído pela luz da fogueira" if perto_fogueira else "no meio do sono")
+				hud.registrar_evento("Passos despertam você — %s o embosca %s!" % [emboscador.nome, motivo_emb])
 				_iniciar_batalha(emboscador, false)
 				return
 		_verificar_comida_automatica()
@@ -587,8 +618,12 @@ func _atualizar_visao() -> void:
 		return
 	var raio := RunState.raio_visao()
 	RunState.nevoa.atualizar(RunState.posicao, mapa, raio)
+	for fog in RunState.fogueiras:
+		if bool(fog.get("acesa", false)):
+			RunState.nevoa.adicionar_luz_extra(Vector2i(fog.get("celula", Vector2i.ZERO)), mapa, 8.0)
 	cave_view.atualizar_nevoa(RunState.nevoa)
 	player_actor.aplicar_tocha(RunState.survival.tocha_ratio(), raio)
+	_verificar_inimigos_na_luz_fogueira()
 	_verificar_vultos_falsos()
 	_verificar_contradicoes_mapa()
 
@@ -1236,6 +1271,8 @@ func _interagir() -> void:
 			_recolher_mochila()
 		"saque":
 			_abrir_saque()
+		"fogueira":
+			_abrir_fogueira()
 		"poi":
 			_interagir_poi(_poi_adjacente())
 		"azul":
@@ -1270,6 +1307,8 @@ func _alvo_interacao() -> String:
 		return "mochila"
 	if not RunState.saque_adjacente(c).is_empty():
 		return "saque"
+	if not RunState.fogueira_acesa_adjacente(c).is_empty():
+		return "fogueira"
 	if not _poi_adjacente().is_empty():
 		return "poi"
 	if _perto(c, mapa.portal_azul):
@@ -1322,6 +1361,8 @@ func _atualizar_prompt() -> void:
 			_prompt.text = "E  ·  recolher a mochila largada"
 		"saque":
 			_prompt.text = "E  ·  examinar saque no chão"
+		"fogueira":
+			_prompt.text = "E  ·  usar Fogueira Acesa (Assar / Apagar)"
 		"poi":
 			var poi := _poi_adjacente()
 			match String(poi.get("tipo", "")):
@@ -1332,7 +1373,10 @@ func _atualizar_prompt() -> void:
 				"cogumelo":
 					_prompt.text = "E  ·  examinar Colônia de Cogumelos"
 				"acampamento":
-					_prompt.text = "E  ·  vasculhar Acampamento Abandonado"
+					if bool(poi.get("usado", false)):
+						_prompt.text = "E  ·  acender Fogueira no Acampamento (F)"
+					else:
+						_prompt.text = "E  ·  vasculhar Acampamento Abandonado"
 				_:
 					_prompt.text = "E  ·  examinar"
 		"azul":
@@ -1605,6 +1649,10 @@ func _poi_adjacente() -> Dictionary:
 		if tipo == "cadaver":
 			if not bool(poi.get("usado", false)) or not Array(poi.get("itens", [])).is_empty():
 				return poi
+		elif tipo == "acampamento":
+			var fog_c := RunState.fogueira_em(cel)
+			if fog_c.is_empty() or not bool(fog_c.get("acesa", false)):
+				return poi
 		elif not bool(poi.get("usado", false)):
 			return poi
 	return {}
@@ -1688,6 +1736,9 @@ func _interagir_poi(poi: Dictionary) -> void:
 			_poi_modal.abrir(poi, "COLÔNIA DE COGUMELOS", desc, opcoes_cog)
 			_atualizar_prompt()
 		"acampamento":
+			if bool(poi.get("usado", false)):
+				_iniciar_montar_fogueira(poi)
+				return
 			poi["usado"] = true
 			var sup := String(poi.get("suprimento", "oleo_tocha"))
 			if sup == "oleo_tocha":
@@ -1697,7 +1748,7 @@ func _interagir_poi(poi: Dictionary) -> void:
 			else:
 				RunState.giz_usos += 6
 				hud.registrar_evento("Acampamento Abandonado: você encontra +6 usos de Giz junto às marcas antigas.")
-			hud.registrar_evento("Dormir (R) a até 2m deste acampamento reduz drasticamente o risco de emboscada.")
+			hud.registrar_evento("Pressione E ou F aqui para acender uma Fogueira (metade do custo e o dobro de duração). Dormir (R) a ≤2m é seguro.")
 			_atualizar_tudo()
 
 
@@ -1747,7 +1798,273 @@ func _poi_escolha_feita(poi: Dictionary, acao: String) -> void:
 			p.atualizar_peso()
 			var nome_cog := String(PoiDB.NOMES_COGUMELO.get(subtipo, "Cogumelo da Caverna")) if revelado else "Cogumelo da Caverna"
 			hud.registrar_evento("Você coleta %dx %s." % [qtd, nome_cog])
+		"fogueira_oleo":
+			_acender_fogueira(Vector2i(poi.get("celula", RunState.posicao)), bool(poi.get("em_acampamento", false)), "oleo")
+			return
+		"fogueira_tocha":
+			_acender_fogueira(Vector2i(poi.get("celula", RunState.posicao)), bool(poi.get("em_acampamento", false)), "tocha")
+			return
 	_atualizar_tudo()
+
+
+# ---------------------------------------------------------------- fogueira, preparo e cheiro
+
+func _acampamento_adjacente() -> Dictionary:
+	for poi in RunState.pois:
+		if String(poi.get("tipo", "")) == "acampamento":
+			if _perto(RunState.posicao, Vector2i(poi.get("celula", Vector2i(-1, -1)))):
+				return poi
+	return {}
+
+
+func _tem_inimigo_visivel_perto(distancia_exclusiva: int) -> bool:
+	if RunState.combate == null or RunState.nevoa == null:
+		return false
+	for e in RunState.combate.vivos():
+		if not RunState.nevoa.visivel_em(e.celula):
+			continue
+		var d := maxi(absi(e.celula.x - RunState.posicao.x), absi(e.celula.y - RunState.posicao.y))
+		if d < distancia_exclusiva:
+			return true
+	return false
+
+
+func _celula_para_fogueira(poi_acamp: Dictionary) -> Vector2i:
+	if not poi_acamp.is_empty():
+		return Vector2i(poi_acamp.get("celula", RunState.posicao))
+	var c := RunState.posicao
+	if c != mapa.portal_azul and c != mapa.portal_vermelho and c != mapa.celula_fenda:
+		return c
+	for dir in Caverna.DIRS:
+		var cand := c + dir
+		if mapa.eh_andavel(cand) and RunState.combate.inimigo_em(cand) == null:
+			return cand
+	return c
+
+
+func _iniciar_montar_fogueira(poi_acamp := {}) -> void:
+	if _bloqueado() or mapa == null:
+		return
+	var fog_adj := RunState.fogueira_acesa_adjacente(RunState.posicao)
+	if not fog_adj.is_empty():
+		_abrir_fogueira()
+		return
+	if RunState.player.em_combate or batalha.visible:
+		hud.registrar_evento("Você não pode acender uma fogueira durante o combate!")
+		return
+	if _tem_inimigo_visivel_perto(4):
+		hud.registrar_evento("Há inimigos visíveis a menos de 4 metros — impossível acender uma fogueira agora!")
+		return
+	if poi_acamp.is_empty():
+		poi_acamp = _acampamento_adjacente()
+	var em_acamp := not poi_acamp.is_empty()
+	var celula := _celula_para_fogueira(poi_acamp)
+	var qtd_oleo := RunState.player.inventario.contar("oleo_tocha")
+	var custo_tocha := 20.0 if em_acamp else 40.0
+	var tem_tocha := RunState.survival.tocha >= custo_tocha
+	if qtd_oleo <= 0 and not tem_tocha:
+		hud.registrar_evento("Recursos insuficientes para fogueira: exige 1 Óleo de Tocha ou %.0f%% de carga na Tocha." % custo_tocha)
+		return
+
+	var dur_t := 12 if em_acamp else 6
+	var dur_h := 6 if em_acamp else 3
+	var desc := "Acender uma fogueira gasta 1 turno (30 min), ilumina um raio de 8m e dura %d turnos (%dh).\n" % [dur_t, dur_h]
+	if em_acamp:
+		desc += "Bônus do Acampamento Abandonado: metade do custo e o dobro de duração (12 turnos / 6h)!\n"
+	desc += "Atenção: o clarão pode atrair inimigos a até 14m."
+
+	var opcoes: Array = []
+	if qtd_oleo > 0:
+		var rot_oleo := "Acender com Óleo de Tocha (Acampamento: +18%% Tocha sobra · 1 turno)" if em_acamp else "Acender com 1 Óleo de Tocha (1 turno)"
+		opcoes.append({"acao": "fogueira_oleo", "rotulo": rot_oleo, "destaque": true})
+	if tem_tocha:
+		var rot_tocha := "Acender gastando %.0f%% da carga da Tocha (1 turno)" % custo_tocha
+		opcoes.append({"acao": "fogueira_tocha", "rotulo": rot_tocha, "destaque": qtd_oleo <= 0})
+	opcoes.append({"acao": "fechar", "rotulo": "Cancelar"})
+
+	var payload := {"tipo": "montar_fogueira", "celula": celula, "em_acampamento": em_acamp}
+	var titulo := "ACENDER FOGUEIRA (ACAMPAMENTO)" if em_acamp else "ACENDER FOGUEIRA"
+	_poi_modal.abrir(payload, titulo, desc, opcoes)
+	_atualizar_prompt()
+
+
+func _acender_fogueira(celula: Vector2i, em_acampamento: bool, metodo: String) -> void:
+	var p: PlayerCharacter = RunState.player
+	var custo_tocha := 20.0 if em_acampamento else 40.0
+	if metodo == "oleo":
+		if not p.inventario.remover("oleo_tocha", 1):
+			hud.registrar_evento("Você não tem Óleo de Tocha disponível.")
+			return
+		if em_acampamento:
+			RunState.survival.tocha = minf(100.0, RunState.survival.tocha + 18.0)
+		p.atualizar_peso()
+	else:
+		if RunState.survival.tocha < custo_tocha:
+			hud.registrar_evento("Carga insuficiente na Tocha (exige %.0f%%)." % custo_tocha)
+			return
+		RunState.survival.tocha = maxf(0.0, RunState.survival.tocha - custo_tocha)
+
+	var dur := 12 if em_acampamento else 6
+	var existente := RunState.fogueira_em(celula)
+	if not existente.is_empty():
+		existente["turnos_restantes"] = dur
+		existente["duracao_max"] = dur
+		existente["em_acampamento"] = em_acampamento
+		existente["acesa"] = true
+	else:
+		RunState.fogueiras.append({
+			"celula": celula,
+			"turnos_restantes": dur,
+			"duracao_max": dur,
+			"em_acampamento": em_acampamento,
+			"acesa": true,
+		})
+	var horas_dur := 6 if em_acampamento else 3
+	hud.registrar_evento("Fogueira acesa (%d turnos / %dh, raio de luz 8m). Pressione E para assar ou apagar." % [dur, horas_dur])
+	_flutuar("Fogueira acesa!", Color(1.0, 0.68, 0.28))
+	_atualizar_tudo()
+	_encerrar_turno(true)
+
+
+func _abrir_fogueira() -> void:
+	if _bloqueado() or _fogueira_modal == null:
+		return
+	var fog := RunState.fogueira_acesa_adjacente(RunState.posicao)
+	if fog.is_empty():
+		return
+	_fogueira_modal.abrir(RunState, fog)
+	_atualizar_prompt()
+
+
+func _apagar_fogueira(fogueira: Dictionary) -> void:
+	if fogueira.is_empty():
+		return
+	fogueira["acesa"] = false
+	fogueira["turnos_restantes"] = 0
+	var c := Vector2i(fogueira.get("celula", RunState.posicao))
+	hud.registrar_evento("Você apaga a fogueira imediatamente (0 turnos). Restam brasas apagadas.")
+	if RunState.tem_cheiro_ativo(c, 2):
+		hud.registrar_evento("O cheiro de carne assada ainda permanece nos túneis...")
+	_atualizar_tudo()
+
+
+func _assar_item_fogueira(fogueira: Dictionary, entrada: Dictionary, usar_tempero: bool) -> void:
+	if fogueira.is_empty() or not bool(fogueira.get("acesa", false)) or _ocupado:
+		return
+	var p: PlayerCharacter = RunState.player
+	var tem_tempero := usar_tempero and p.inventario.contar("tempero_caro") > 0
+	var res := FoodDB.assar_entrada(entrada, tem_tempero)
+	if not bool(res.get("ok", false)):
+		hud.registrar_evento(String(res.get("texto", "Não foi possível assar.")))
+		return
+	if bool(res.get("tempero_usado", false)):
+		p.inventario.remover("tempero_caro", 1)
+	p.atualizar_peso()
+	var cel := Vector2i(fogueira.get("celula", RunState.posicao))
+	RunState.adicionar_cheiro(cel, 4)
+	hud.registrar_evento(String(res.get("texto", "Item assado.")))
+	hud.registrar_evento("O cheiro forte de carne assada se espalha pelos túneis... algo se move no escuro.")
+	await _avancar_turno_de_fogueira()
+	if _fogueira_modal != null and _fogueira_modal.visible:
+		if _fim or batalha.visible or not bool(fogueira.get("acesa", false)):
+			_fogueira_modal.fechar()
+		else:
+			_fogueira_modal.atualizar()
+
+
+func _avancar_turno_de_fogueira() -> void:
+	_ocupado = true
+	var em_luz_fog := RunState.iluminado_por_fogueira(RunState.posicao)
+	var perto_fog := not RunState.fogueira_acesa_perto(RunState.posicao, 2).is_empty()
+	var eventos := RunState.survival.processar_turno(RunState.player, false, 0.0, true, em_luz_fog, perto_fog)
+	RunState.clock.avancar(1)
+	_avancar_tempo_orbes(1)
+	RunState.player.inventario.envelhecer_comidas(1)
+	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
+	var avisos := Combate.tick_ferimentos(RunState)
+	for aviso in avisos:
+		hud.registrar_evento(aviso)
+	_processar_sanidade_turno()
+	_processar_fogueiras_e_cheiros(1)
+	var combate_iniciado: bool = await _turno_dos_inimigos()
+	_atualizar_tudo()
+	_reagir_eventos(eventos)
+	if _verificar_fim():
+		if _fogueira_modal != null:
+			_fogueira_modal.fechar()
+		return
+	_verificar_cerbero()
+	_ocupado = false
+	if combate_iniciado and _fogueira_modal != null:
+		_fogueira_modal.fechar()
+
+
+func _processar_fogueiras_e_cheiros(turnos := 1) -> void:
+	if turnos <= 0 or mapa == null or RunState.combate == null:
+		return
+	for _t in turnos:
+		for fog in RunState.fogueiras:
+			if not bool(fog.get("acesa", false)):
+				continue
+			var c := Vector2i(fog.get("celula", Vector2i.ZERO))
+			RunState.combate.atrair_por_luz_fogueira(c, 14.0, mapa, _rng)
+			fog["turnos_restantes"] = int(fog.get("turnos_restantes", 0)) - 1
+			if int(fog["turnos_restantes"]) <= 0:
+				fog["turnos_restantes"] = 0
+				fog["acesa"] = false
+				hud.registrar_evento("A fogueira se apaga, virando brasas apagadas.")
+		var cheiros_vivos: Array[Dictionary] = []
+		var avisou_cheiro := false
+		for ch in RunState.cheiros:
+			var rest := int(ch.get("turnos_restantes", 0))
+			if rest <= 0:
+				continue
+			var c := Vector2i(ch.get("celula", Vector2i.ZERO))
+			var atraidos := RunState.combate.atrair_por_cheiro(c, 20, mapa)
+			if atraidos > 0 and not avisou_cheiro:
+				avisou_cheiro = true
+				hud.registrar_evento("O cheiro forte de carne assada se espalha pelos túneis... algo se move no escuro.")
+			ch["turnos_restantes"] = rest - 1
+			if int(ch["turnos_restantes"]) > 0:
+				cheiros_vivos.append(ch)
+		RunState.cheiros = cheiros_vivos
+
+
+func _consumir_fogueiras_e_cheiros_no_sono(turnos: int) -> void:
+	for fog in RunState.fogueiras:
+		if not bool(fog.get("acesa", false)):
+			continue
+		var rest := int(fog.get("turnos_restantes", 0)) - turnos
+		if rest <= 0:
+			fog["turnos_restantes"] = 0
+			fog["acesa"] = false
+		else:
+			fog["turnos_restantes"] = rest
+	var cheiros_vivos: Array[Dictionary] = []
+	for ch in RunState.cheiros:
+		var rest := int(ch.get("turnos_restantes", 0)) - turnos
+		if rest > 0:
+			ch["turnos_restantes"] = rest
+			cheiros_vivos.append(ch)
+	RunState.cheiros = cheiros_vivos
+
+
+func _verificar_inimigos_na_luz_fogueira() -> void:
+	if RunState.combate == null or RunState.fogueiras.is_empty():
+		_inimigos_na_luz_fogueira.clear()
+		return
+	var atuais: Array[Inimigo] = []
+	for e in RunState.combate.vivos():
+		if RunState.iluminado_por_fogueira(e.celula):
+			atuais.append(e)
+			if not _inimigos_na_luz_fogueira.has(e):
+				_acionar_freio_movimento()
+				hud.registrar_evento("Alerta! %s adentra o círculo iluminado da fogueira!" % e.nome)
+	_inimigos_na_luz_fogueira = atuais
+
+
+func _fogueira_modal_fechada() -> void:
+	_atualizar_prompt()
 
 
 func _poi_fechado() -> void:
@@ -1989,12 +2306,62 @@ func _criar_poi_modal(tema: Theme) -> void:
 	$UILayer.add_child(_poi_modal)
 
 
+func _criar_fogueira_modal(tema: Theme) -> void:
+	_fogueira_modal = CampfireModal.new()
+	_fogueira_modal.name = "FogueiraModal"
+	_fogueira_modal.z_index = 44
+	_fogueira_modal.theme = tema
+	_fogueira_modal.assar_item.connect(_assar_item_fogueira)
+	_fogueira_modal.apagar_fogueira.connect(_apagar_fogueira)
+	_fogueira_modal.fechado.connect(_fogueira_modal_fechada)
+	$UILayer.add_child(_fogueira_modal)
+
+
 func _reiniciar() -> void:
 	get_tree().reload_current_scene()
 
 
 func _voltar_menu() -> void:
 	get_tree().change_scene_to_file(CENA_MENU)
+
+
+func _debug_despertar_quimera() -> void:
+	## Atalho temporário de teste (F9): concede 4x Hobgoblin + 1x Cérbero e desperta Quimera (9 slots).
+	if _bloqueado() or RunState.player == null:
+		return
+	var p: PlayerCharacter = RunState.player
+	if p.tem_classe_secreta(PlayerCharacter.CLASSE_SECRETA_QUIMERA):
+		hud.registrar_evento("[Teste F9] Você já é Quimera (%d/%d slots preenchidos). Abra a Ficha (C) para conferir." % [p.essencias_preenchidas(), p.essencias_slots_max])
+		return
+	if p.slots_livres() < 5:
+		for i in p.essencias.size():
+			var antiga = p.essencias[i]
+			if antiga != null:
+				var aid := String(antiga)
+				var b := EssenciaDB.bonus(aid)
+				p.forca -= int(b.get("FOR", 0))
+				p.vitalidade -= int(b.get("VIT", 0))
+				p.agilidade -= int(b.get("AGI", 0))
+				p.inteligencia -= int(b.get("INT", 0))
+				p.percepcao -= int(b.get("PER", 0))
+				p.bonus_alcance_essencia = maxi(0, p.bonus_alcance_essencia - EssenciaDB.bonus_alcance(aid))
+				p.essencias[i] = null
+	var receita: Array[String] = ["hobgoblin", "hobgoblin", "hobgoblin", "hobgoblin", "cerbero"]
+	var despertou := false
+	for eid in receita:
+		var res: Dictionary = p.absorver_essencia(eid)
+		if bool(res.get("quimera", false)):
+			despertou = true
+		for msg_corr in res.get("corrupcao_mensagens", []):
+			hud.registrar_evento(String(msg_corr))
+	p.hp_atual = p.hp_maximo()
+	p.estamina_atual = p.estamina_maxima()
+	RunState.metros_restantes = p.movimento_maximo_turno()
+	if despertou:
+		hud.registrar_evento("[Teste F9] CLASSE SECRETA DESBLOQUEADA: Quimera! (4x Hobgoblin + 1x Cérbero · 5/9 slots).")
+		_mostrar_banner("QUIMERA DESPERTA", "4x Hobgoblin + 1x Cérbero absorvidas. Nove slots se abrem em você (abra C).", 4.5)
+		_tremer(7.0)
+	_atualizar_tudo()
 
 
 func debug_batalha(variantes := "comum,arqueiro,cacador") -> void:

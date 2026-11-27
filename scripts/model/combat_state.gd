@@ -111,6 +111,43 @@ func emitir_ruido(origem: Vector2i, raio: float) -> int:
     return alertados
 
 
+func atrair_por_luz_fogueira(origem: Vector2i, raio: float, mapa: Caverna, rng: RandomNumberGenerator) -> int:
+    var atraidos := 0
+    for i in vivos():
+        var d := Vector2(i.celula).distance_to(Vector2(origem))
+        if d > raio:
+            continue
+        var tem_los := mapa != null and mapa.tem_linha_visao(i.celula, origem)
+        var chance := 0.95 if tem_los else 0.65
+        if rng.randf() < chance:
+            i.alertado = true
+            i.alerta_turnos = maxi(i.alerta_turnos, 6)
+            i.alvo_som = origem
+            i.tem_alvo_som = true
+            atraidos += 1
+    return atraidos
+
+
+func atrair_por_cheiro(origem: Vector2i, raio: int, mapa: Caverna) -> int:
+    if mapa == null:
+        return 0
+    var campo := Combate.campo_distancias(mapa, origem)
+    var atraidos := 0
+    for i in vivos():
+        var idx := i.celula.y * mapa.largura + i.celula.x
+        if idx < 0 or idx >= campo.size():
+            continue
+        var d := int(campo[idx])
+        if d < 0 or d > raio:
+            continue
+        i.alertado = true
+        i.alerta_turnos = maxi(i.alerta_turnos, 8)
+        i.alvo_som = origem
+        i.tem_alvo_som = true
+        atraidos += 1
+    return atraidos
+
+
 func recarga_restante(hab_id: String, turno: int) -> int:
     var pronto := int(recargas.get(hab_id, 0))
     return maxi(0, pronto - turno)

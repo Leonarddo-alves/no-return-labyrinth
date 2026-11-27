@@ -135,6 +135,10 @@ static func _criar_cadaver(c: Vector2i, mapa: Caverna, pois_existentes: Array, r
     if rng.randf() < 0.65:
         itens.append(MapDB.gerar_mapa(mapa, pois_existentes, rng))
 
+    # Chance rara de conter Tempero Caro (25%)
+    if rng.randf() < 0.25:
+        itens.append({"id": "tempero_caro", "qtd": 1, "identificado": true, "amaldicoado": false})
+
     var nota := String(NOTAS_CADAVER[rng.randi_range(0, NOTAS_CADAVER.size() - 1)])
     return {
         "tipo": "cadaver",

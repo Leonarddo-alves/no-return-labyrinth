@@ -45,6 +45,18 @@ func atualizar(posicao: Vector2i, mapa: Caverna, raio_ref: float) -> void:
         _iluminar(posicao.x, posicao.y, 1, 1.0, 0.0, int(o[0]), int(o[1]), int(o[2]), int(o[3]), mapa, distancia)
 
 
+func adicionar_luz_extra(origem_luz: Vector2i, mapa: Caverna, raio_extra: float) -> void:
+    if largura != mapa.largura or altura != mapa.altura:
+        return
+    var raio_anterior := raio
+    raio = maxf(0.5, raio_extra)
+    _marcar_visivel(origem_luz.x, origem_luz.y)
+    var distancia := int(ceil(raio))
+    for o in OCTANTES:
+        _iluminar(origem_luz.x, origem_luz.y, 1, 1.0, 0.0, int(o[0]), int(o[1]), int(o[2]), int(o[3]), mapa, distancia)
+    raio = raio_anterior
+
+
 func _iluminar(cx: int, cy: int, linha: int, inicio: float, fim: float, xx: int, xy: int, yx: int, yy: int, mapa: Caverna, distancia_max: int) -> void:
     if inicio < fim:
         return

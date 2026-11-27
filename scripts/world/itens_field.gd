@@ -8,6 +8,7 @@ var _tempo := 0.0
 var _orbes := {}
 var _saques := {}
 var _pois_nos := {}
+var _fogueiras_nos := {}
 var _vultos_nos: Array[Node2D] = []
 var _mochila: Node2D
 var _tex_orbe: ImageTexture
@@ -15,6 +16,8 @@ var _tex_mochila: ImageTexture
 var _tex_saque: ImageTexture
 var _tex_pois := {}
 var _tex_vulto: ImageTexture
+var _tex_fogueira_acesa: ImageTexture
+var _tex_brasas: ImageTexture
 
 
 func configurar(mapa: Caverna, run) -> void:
@@ -25,6 +28,7 @@ func configurar(mapa: Caverna, run) -> void:
 	_orbes.clear()
 	_saques.clear()
 	_pois_nos.clear()
+	_fogueiras_nos.clear()
 	_vultos_nos.clear()
 	_mochila = null
 	_tex_orbe = null
@@ -32,6 +36,8 @@ func configurar(mapa: Caverna, run) -> void:
 	_tex_saque = null
 	_tex_pois.clear()
 	_tex_vulto = null
+	_tex_fogueira_acesa = null
+	_tex_brasas = null
 	sincronizar(run)
 
 
@@ -50,6 +56,16 @@ func _process(delta: float) -> void:
 		if v == null or not is_instance_valid(v):
 			continue
 		v.modulate.a = 0.42 + 0.24 * sin(_tempo * 5.2 + float(idx) * 1.9)
+	for no_f in _fogueiras_nos.values():
+		if no_f == null or not is_instance_valid(no_f):
+			continue
+		var luz: PointLight2D = no_f.get_node_or_null("LuzFogueira")
+		var spr: Sprite2D = no_f.get_node_or_null("Chama")
+		if luz != null and luz.enabled:
+			var trem := sin(_tempo * 8.5) * 0.08 + sin(_tempo * 14.3) * 0.05
+			luz.energy = 1.15 + trem
+			if spr != null:
+				spr.scale = Vector2(1.85 + trem * 0.4, 1.85 - trem * 0.35)
 
 
 func sincronizar(run) -> void:
@@ -69,6 +85,10 @@ func sincronizar(run) -> void:
 		_tex_pois["acampamento"] = _gerar_acampamento()
 	if _tex_vulto == null:
 		_tex_vulto = GoblinArt.gerar("comum")
+	if _tex_fogueira_acesa == null:
+		_tex_fogueira_acesa = _gerar_fogueira_acesa()
+	if _tex_brasas == null:
+		_tex_brasas = _gerar_brasas()
 
 	var vistos := {}
 	for orbe in run.orbes:
@@ -92,6 +112,7 @@ func sincronizar(run) -> void:
 			_orbes.erase(chave)
 	_sincronizar_saques(run)
 	_sincronizar_pois(run)
+	_sincronizar_fogueiras(run)
 	_sincronizar_vultos(run)
 	_sincronizar_mochila(run)
 
@@ -234,6 +255,162 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 
 	add_child(no)
 	return no
+
+
+func _sincronizar_fogueiras(run) -> void:
+	var vistos := {}
+	for fog in run.fogueiras:
+		var c: Vector2i = fog.get("celula", Vector2i.ZERO)
+		var chave := "%d:%d" % [c.x, c.y]
+		vistos[chave] = true
+		var no: Node2D = _fogueiras_nos.get(chave)
+		if no == null:
+			no = _criar_fogueira()
+			_fogueiras_nos[chave] = no
+		no.position = _mapa.celula_para_mundo(c)
+		var acesa := bool(fog.get("acesa", false))
+		no.visible = run.nevoa == null or run.nevoa.explorado_em(c) or acesa
+		var spr: Sprite2D = no.get_node_or_null("Chama")
+		var luz: PointLight2D = no.get_node_or_null("LuzFogueira")
+		var part: CPUParticles2D = no.get_node_or_null("Faiscas")
+		var rot: Label = no.get_node_or_null("Rotulo")
+		if spr != null:
+			spr.texture = _tex_fogueira_acesa if acesa else _tex_brasas
+			if not acesa:
+				spr.scale = Vector2(1.75, 1.75)
+		if luz != null:
+			luz.enabled = acesa
+		if part != null:
+			part.emitting = acesa
+		if rot != null:
+			if acesa:
+				var turnos_rest := int(fog.get("turnos_restantes", 0))
+				rot.text = "Fogueira (E) · %dt" % turnos_rest
+				rot.add_theme_color_override("font_color", Color(1.00, 0.72, 0.34))
+			else:
+				rot.text = "Brasas Apagadas"
+				rot.add_theme_color_override("font_color", Color(0.54, 0.50, 0.46))
+	for chave in _fogueiras_nos.keys():
+		if not vistos.has(chave):
+			var velho: Node2D = _fogueiras_nos[chave]
+			if velho != null and is_instance_valid(velho):
+				velho.queue_free()
+			_fogueiras_nos.erase(chave)
+
+
+func _criar_fogueira() -> Node2D:
+	var no := Node2D.new()
+	no.name = "Fogueira"
+	no.z_index = 2
+
+	var spr := Sprite2D.new()
+	spr.name = "Chama"
+	spr.texture = _tex_fogueira_acesa
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.scale = Vector2(1.85, 1.85)
+	spr.position = Vector2(0, 1)
+	no.add_child(spr)
+
+	var luz := PointLight2D.new()
+	luz.name = "LuzFogueira"
+	luz.texture = PixelArt.gerar_textura_luz(64)
+	luz.color = Color(1.00, 0.56, 0.22)
+	luz.energy = 1.15
+	luz.texture_scale = 3.2
+	luz.shadow_enabled = false
+	no.add_child(luz)
+
+	var part := CPUParticles2D.new()
+	part.name = "Faiscas"
+	part.texture = CaveArt.gerar_particula(Color(1.00, 0.68, 0.24))
+	part.amount = 10
+	part.lifetime = 1.2
+	part.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	part.emission_rect_extents = Vector2(5, 2)
+	part.direction = Vector2(0, -1)
+	part.spread = 24.0
+	part.gravity = Vector2(0, -16)
+	part.initial_velocity_min = 4.0
+	part.initial_velocity_max = 12.0
+	part.scale_amount_min = 0.4
+	part.scale_amount_max = 1.0
+	part.z_index = 2
+	no.add_child(part)
+
+	var rot := Label.new()
+	rot.name = "Rotulo"
+	rot.text = "Fogueira (E)"
+	rot.add_theme_font_size_override("font_size", 8)
+	rot.add_theme_color_override("font_color", Color(1.00, 0.72, 0.34))
+	rot.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	rot.add_theme_constant_override("outline_size", 4)
+	rot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rot.custom_minimum_size = Vector2(124, 0)
+	rot.position = Vector2(-62, -26)
+	rot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	no.add_child(rot)
+
+	add_child(no)
+	return no
+
+
+func _gerar_fogueira_acesa() -> ImageTexture:
+	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var pedra := Color(0.34, 0.32, 0.35)
+	var lenha := Color(0.38, 0.22, 0.12)
+	var fogo_ext := Color(0.92, 0.32, 0.10)
+	var fogo_med := Color(0.99, 0.62, 0.16)
+	var fogo_nuc := Color(1.00, 0.94, 0.56)
+	# Pedras e lenha na base
+	for x in range(3, 11):
+		img.set_pixel(x, 11, pedra)
+	img.set_pixel(2, 10, pedra)
+	img.set_pixel(11, 10, pedra)
+	for x in range(4, 10):
+		img.set_pixel(x, 10, lenha)
+		img.set_pixel(x, 9, lenha)
+	# Chama externa
+	for y in range(4, 10):
+		for x in range(4, 10):
+			img.set_pixel(x, y, fogo_ext)
+	img.set_pixel(6, 2, fogo_ext)
+	img.set_pixel(7, 3, fogo_ext)
+	img.set_pixel(5, 3, fogo_ext)
+	img.set_pixel(8, 3, fogo_ext)
+	# Chama média
+	for y in range(5, 9):
+		for x in range(5, 9):
+			img.set_pixel(x, y, fogo_med)
+	img.set_pixel(6, 4, fogo_med)
+	img.set_pixel(7, 4, fogo_med)
+	# Núcleo brilhante
+	img.set_pixel(6, 7, fogo_nuc)
+	img.set_pixel(7, 7, fogo_nuc)
+	img.set_pixel(6, 8, fogo_nuc)
+	img.set_pixel(7, 8, fogo_nuc)
+	return ImageTexture.create_from_image(img)
+
+
+func _gerar_brasas() -> ImageTexture:
+	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var pedra := Color(0.28, 0.27, 0.30)
+	var cinza := Color(0.20, 0.19, 0.21)
+	var carvao := Color(0.12, 0.11, 0.12)
+	var brasa := Color(0.56, 0.18, 0.08)
+	for x in range(3, 11):
+		img.set_pixel(x, 11, pedra)
+	img.set_pixel(2, 10, pedra)
+	img.set_pixel(11, 10, pedra)
+	for y in range(8, 11):
+		for x in range(4, 10):
+			img.set_pixel(x, y, cinza)
+	img.set_pixel(5, 9, carvao)
+	img.set_pixel(8, 9, carvao)
+	img.set_pixel(6, 9, brasa)
+	img.set_pixel(7, 10, brasa)
+	return ImageTexture.create_from_image(img)
 
 
 func _sincronizar_vultos(run) -> void:

@@ -243,7 +243,7 @@ func _montar() -> void:
     _criar_log()
 
     var dicas := ThemeFactory.rotulo(
-        "WASD / setas  mover · atacar   ·   Espaço  encerrar turno   ·   R  dormir   ·   C  ficha\n" +
+        "WASD / setas  mover · atacar   ·   Espaço  encerrar turno   ·   R  dormir   ·   F  fogueira   ·   C  ficha\n" +
         "Q  poção (fora de combate)   ·   G  giz (Shift troca)   ·   E  interagir / desarmar   ·   M  mapa   ·   H  prece\nI  inventário   ·   B  largar mochila   ·   1-6  ações em combate",
         9,
         Color(0.470, 0.450, 0.410)
