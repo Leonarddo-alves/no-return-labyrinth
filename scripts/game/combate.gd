@@ -22,7 +22,7 @@ static func campo_distancias(mapa: Caverna, origem: Vector2i) -> PackedInt32Arra
         var idx: int = fila[cabeca]
         cabeca += 1
         var x := idx % mapa.largura
-        var y := idx / mapa.largura
+        var y := int(floor(float(idx) / float(mapa.largura)))
         var atual: int = dist[idx]
         for dir in Caverna.DIRS:
             var nx := x + dir.x

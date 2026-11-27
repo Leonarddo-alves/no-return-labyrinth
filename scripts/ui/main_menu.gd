@@ -148,7 +148,7 @@ func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 
 	col.add_child(HSeparator.new())
 
-	var nota := ThemeFactory.rotulo("Cada turno vale 10 minutos · 7 dias · 1008 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
+	var nota := ThemeFactory.rotulo("Cada turno vale 30 minutos · 7 dias · 336 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
 	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(nota)
 	var nota2 := ThemeFactory.rotulo("O multiplicador acima escala fome, cansaço, tocha e sanidade.", 11, ThemeFactory.COR_TEXTO_FRACO)

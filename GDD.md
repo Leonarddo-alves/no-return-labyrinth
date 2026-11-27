@@ -25,13 +25,22 @@ Escalam o dreno de sobrevivência e o HP/dano dos inimigos:
 5. **Muito Difícil:** Dreno `1.5x` | Inimigos `1.6x` *(risco de desmaio começa em 90% de cansaço)*
 
 ### 2.2. Classes Iniciais (6 Classes Base)
-Cada classe mantém sua identidade base mesmo após desbloquear uma Classe Secreta:
+Cada classe mantém sua identidade base mesmo após desbloquear Classes Secretas (com **limite oculto de até 3 Classes Secretas** em `classes_secretas`, nunca exibido como `X/3` na UI, e bloqueio por conflito de alinhamento sagrado/profano):
 * **Bárbaro:** FOR 8, VIT 8, AGI 4, INT 2, PER 3
 * **Guerreiro:** FOR 6, VIT 7, AGI 5, INT 3, PER 4
 * **Ladino:** FOR 3, VIT 4, AGI 8, INT 4, PER 6
-* **Rastreador:** FOR 4, VIT 5, AGI 6, INT 4, PER 8 *(única classe base que desbloqueia o Minimapa)*
+* **Patrulheiro:** FOR 4, VIT 5, AGI 6, INT 4, PER 8 *(única classe base que desbloqueia o Minimapa; alta tolerância a Carne de Monstro)*
 * **Mago:** FOR 2, VIT 3, AGI 4, INT 9, PER 6 *(única classe capaz de usar Frascos de Essência)*
-* **Sacerdote:** FOR 4, VIT 6, AGI 4, INT 7, PER 5 *(cura Sanidade/ferimentos; possui magia tardia de regeneração de membros bloqueada por alto custo de Mana)*
+* **Sacerdote:** FOR 4, VIT 6, AGI 4, INT 7, PER 5 *(cura Sanidade/ferimentos; possui magia tardia de regeneração de membros bloqueada por alto custo de Mana; sujeito à **Corrupção Oculta da Fé**)*
+
+### 2.2.1. Corrupção Oculta do Sacerdote (Sem Barra ou Número na UI)
+* Variáveis ocultas no backend (`corrupcao_fe` 0–100, `estagio_corrupcao` 0–4, `cargo_igreja`, `prestigio_igreja`):
+  * **Gatilhos no Andar 1:** Comer Carne de Monstro (`+12` Pequena, `+18` Média, `+25` Grande), equipar Item Amaldiçoado (`+15`), absorver Essência sombria/abissal (`Goblin Xamã +15`, `Cérbero +25`), profanar Altar (`+22`), passar turnos em combate com Sanidade `< 15%` (`+2/turno`, ou `+5/turno` em Colapso `0%`) e permanecer em Colapso `0%` na exploração (`+3/turno`). **Purificar Altar** reduz `-10` de Corrupção (se ainda não excomungado).
+  * **Estágio 0 (0–19):** Íntegro (`Clérigo Reconhecido`, prestígio `100`).
+  * **Estágio 1 (20–44):** Sinais Sutis (`Clérigo Sob Suspeita`, prestígio `75`) — aviso diegético no log (reflexo na água).
+  * **Estágio 2 (45–69):** Rebaixado (`Clérigo Rebaixado`, prestígio `40`) — preces ecoam frias; a Ordem notará a mancha.
+  * **Estágio 3 (70–99):** Alerta Crítico (`Clérigo Em Penitência`, prestígio `15`) — à beira da expulsão da Catedral.
+  * **Estágio 4 (100):** **Excomungado** (`prestigio_igreja = 0`) — `classe_base` converte para **`Sacerdote Corrompido`**, inverte o paladar (Carne de Monstro drena muito menos Sanidade; `Pão Consagrado` passa a causar Nojo) e converte `"Prece de Clareza"` em **`"Prece Profana"`** (custa Vida + Estamina com pulso sombrio).
 
 ### 2.3. Fórmulas de Atributos e Escala
 * **Escala do Grid:** 1 quadrado = 1 metro.
@@ -46,21 +55,36 @@ Cada classe mantém sua identidade base mesmo após desbloquear uma Classe Secre
 ## 3. Exploração, Sobrevivência e Tempo
 
 ### 3.1. Relógio da Distorção Espaço-Tempo
-* **1 turno na dungeon = 10 minutos.**
-* **Duração da expedição:** 7 dias completos — do **Dia 1 (00:00)** até o **Dia 7 (23:59)** (`168 horas / 1008 turnos`).
+* **1 turno na dungeon = 30 minutos.**
+* **Duração da expedição:** 7 dias completos — do **Dia 1 (00:00)** até o **Dia 7 (23:59)** (`168 horas / 48 turnos por dia / 336 turnos totais`).
 * **Puxão Automático:** Ao encerrar o Dia 7, todos os sobreviventes são puxados instantaneamente de volta à superfície (mesmo em combate ou morrendo), caindo diretamente em uma **praça vigiada pela guarda real**.
 
 ### 3.2. Mapa, Visão e Orientação
 * **Mapas Grandes e Fixos:** Layout procedural grande (90x90 no Andar 1) gerado uma única vez por run, mantendo-se fixo durante toda a semana.
 * **Fog of War (3 Estados):** Não explorado (preto), Explorado fora de visão (acinzentado/estático), Em visão atual (iluminado pela tocha + PER, bloqueado por rochas/estalagmites).
-* **Sem Minimapa:** Por padrão não existe minimapa. Apenas o **Rastreador** possui o *Mapa de Giz* (tecla `M`).
+* **Minimapa Exclusivo do Patrulheiro e Mapas de Cadáver (tecla `M`):**
+  * O **Patrulheiro** mantém exclusividade do minimapa vivo, automático e 100% confiável (*Mapa de Giz*, tecla `M`). Caso colete um Mapa de Cadáver, pode alternar (`M`) para consultá-lo em estética de pergaminho sem nunca corromper seu mapa real.
+  * Para classes sem minimapa, o slot inferior direito permanece oculto até o jogador encontrar um **Mapa de Cadáver** (`mapa_cadaver`) em um cadáver de explorador (auto-equipado se o slot estiver vazio; gerenciável em `I` para abrir/descartar e alternável/ocultável com `M`).
+  * **3 Tipos Secretos (nomes neutros — nunca revelados no título):**
+    1. **Tipo A — Incompleto (45%):** Recorte real (~30–40% da caverna) com 1 Portal ou Ponto de Interesse real marcado com `"X"`; estático (não se atualiza ao explorar).
+    2. **Tipo B — Errado / Falso (35%):** Estética legítima com posição estimada, mas deliberadamente distorcido (corredores falsos em rocha sólida, paredes falsas ocultando passagens reais e `"X"` falsos em becos/áreas vazias).
+    3. **Tipo C — Rabisco de Louco (20%):** Rabiscos caóticos desconexos da caverna real; drena `-5` de Sanidade na primeira vez em que é equipado/visualizado.
+  * **Descoberta Orgânica de Erros:** Ao caminhar e revelar tiles reais (ou alcançar um `"X"` vazio) que contradigam o pergaminho ativo, as contradições são riscadas em **tinta vermelha** no pergaminho inferior e o log dispara aviso imersivo na primeira descoberta (`"Algo não bate... Este mapa está errado!"`).
 * **Marcação com Giz:** Todas as classes podem marcar o chão/paredes com giz (tecla `G`, sem custo de turno) para se orientar.
+* **Movimentação Contínua e Indicador de Passos:** Segurar WASD/Setas move continuamente (~0.18s delay inicial, ~0.11s repetição) com **freios de segurança obrigatórios** (interrompe imediatamente ao avistar inimigo/iniciar combate, bater em parede/estalagmite, ficar adjacente a armadilha revelada/portal/orbe de Essência ou disparar alerta crítico de Cansaço ≥ 85%, Fome < 20% ou Tocha apagando). O indicador flutuante acima do sprite mostra os passos restantes do turno (`● ● ○ ○  2/4m`), destacando quando resta 1 movimento.
 
 ### 3.3. Barras de Sobrevivência
-* **Fome (100% → 0%):** Abaixo de 20% reduz recuperação de Estamina pela metade e drena HP.
-* **Cansaço (0% → 100%):** Alerta em 85%; ao atingir o limite causa desmaio involuntário (3 turnos). Dormir no chão (`R`) avança 20 turnos, recupera Cansaço/Estamina e consome Fome/Tocha.
-* **Tocha (100% → 0%):** Encolhe o raio de luz até o breu. **Ocupa a Mão Secundária** (equipar escudo ou arma de duas mãos guarda a tocha e reduz a visão).
-* **Sanidade (100% → 0%):** Cai 3x mais rápido no escuro. Afetada por poções, cadáveres, habilidades inimigas e amputações.
+* **Fome (100% → 0%) — Baseada em Atividade:**
+  * Dreno passivo por turno de exploração (30 min): `-1.5` de Fome.
+  * Movimentação: `-0.4` de Fome extra por metro percorrido (`-0.8/m` se Sobrecarregado).
+  * Combate: `-2.0` de Fome por rodada de combate + `-1.5` extra por ação de `[Atacar]`, `[Habilidade]` ou `[Fugir]`.
+  * **Infecção** dobra toda perda de Fome (`2x`). Abaixo de `20%` (Fome crítica), reduz a recuperação de Estamina pela metade, drena HP e exibe alerta.
+* **Cansaço (0% → 100%):** Escala calibrada para 48 turnos/dia (`+2.8/turno`, `+1.4` ao gastar todos os passos, `1.5x` se Sobrecarregado). Alerta em `85%`; ao atingir o limite causa desmaio involuntário (3 turnos). **Dormir no chão (`R`)** avança **12 horas (24 turnos)** de uma só vez, recuperando Cansaço (`-75`) e Estamina, consumindo `-25` de Fome e reduzindo a Tocha (`-30`, mantendo o risco da escuridão).
+* **Tocha (100% → 0%):** Encolhe o raio de luz até o breu (`-2.2/turno`). **Ocupa a Mão Secundária** (equipar escudo ou arma de duas mãos guarda a tocha e reduz a visão).
+* **Sanidade (100% → 0%) e Consequências em 3 Faixas:** Cai `3x` mais rápido no escuro (`-0.30/turno` base). Afetada por poções, cadáveres, habilidades inimigas, amputações e pergaminhos insanos. O estado mental aparece discretamente ao lado da barra de Sanidade abaixo de 41%:
+  * **Abalado (21%–40%):** `-10%` de precisão em partes pequenas (`Cabeça`, `Braços`, `Mão das Armadilhas`) + sussurros paranoicos periódicos no log de exploração.
+  * **Delírio (1%–20%):** Chance periódica de alucinar um **"Vulto Falso"** (silhueta sombria semelhante a um Goblin) na borda da visão — nunca inicia combate real e se dissipa a `≤ 2m` (`-3` Sanidade); `-20%` de precisão em combate; `15%` de chance no início do turno em combate de hesitar por pânico (`-1` ataque do limite `get_max_ataques_turno()` no turno e pausa o Ataque Automático).
+  * **Colapso (0%):** Alucinações frequentes no mapa; `-30%` de precisão em combate; custo de Estamina de `[Fugir]` dobrado (`36`); `20%` de chance ao andar de dar um passo em pânico para uma direção adjacente válida aleatória; ganho acelerado de `corrupcao_fe` oculta para o Sacerdote (`+3/turno` na exploração, `+5/turno` em combate).
 
 ---
 
@@ -92,7 +116,12 @@ Cada classe mantém sua identidade base mesmo após desbloquear uma Classe Secre
 ### 5.1. Iniciativa, Cerco e Economia de Ações
 * **Iniciativa:** Quem inicia o combate ataca primeiro (jogador avança sobre monstro = turno do jogador; emboscada/armadilha/monstro encosta = turno inimigo).
 * **Cerco no Mapa:** Todos os inimigos a até 3m entram juntos na mesma tela de batalha (máximo 3 simultâneos).
-* **Economia por Estamina:** O jogador pode executar múltiplas ações no mesmo turno enquanto tiver Estamina suficiente (`Atacar`, `Habilidade`, `Defender`, `Intimidar`, `Fugir`, `Encerrar Turno`).
+* **Economia por Estamina e Limite Dinâmico de Ataques por Turno:**
+  * Limite dinâmico modular em `PlayerCharacter`: `get_max_ataques_turno() = min(ataques_turno_teto_absoluto [5], ataques_turno_base [2] + bonus_ataques_item + bonus_ataques_essencia)`.
+  * Exibido no topo do combate como `"Ataques: X/Y"`. Apenas ações ofensivas (`[Atacar]` e `[Habilidade]` ofensiva) consomem o contador; ao zerar, novas ofensivas são bloqueadas mesmo sobrando Estamina (mantendo `[Defender]`, `[Intimidar]`, `[Fugir]` e `[Encerrar Turno]` livres).
+  * Custos em combate: **Atacar `22`**, **Habilidade `28–35`** (Guerreiro/Sacerdote `28`, Ladino/Patrulheiro `30`, Bárbaro `34`, Mago `35`), **Defender `12`**, **Intimidar `12`**, **Fugir `18`**.
+  * Recuperação de Estamina no início do turno do jogador em combate: `16 + VIT` (metade se Fome `< 20%`).
+* **Ataque Automático com Mira Inteligente (Configurações em Pausa `Esc` + Botão `[Auto: OFF/ON]` no Combate):** Quando ligado, ao ativar `[Auto: ON]` ou iniciar o turno do jogador, escolhe automaticamente (sem precisar de clique manual) a **parte intacta com a maior % de acerto** entre os inimigos vivos (desempate: partes letais `Cabeça`/`Tronco` → menor HP da parte → menor HP do inimigo). Se a parte/inimigo cair no meio do turno e ainda houver ataques e Estamina, recalcula na hora e segue atacando até encerrar o turno automaticamente (`~0.35s` entre golpes). **Interrupções de segurança obrigatórias** (pausa o automático com aviso no log): qualquer inimigo telegrafando golpe pesado/mutilador, HP do jogador `< 35%`, amputação sofrida ou arma equipada com durabilidade `< 5%` / quebrada (`0%`).
 * **Sem Cara ou Coroa:** 100% tático. Ataques pesados/mutiladores são **telegrafados 1 turno antes** — o jogador pode cortar o membro atacante ou usar **Defender** (reduz 60% do dano e bloqueia amputação).
 * **Permadeath:** 0 HP = morte direta e imediata.
 
@@ -112,7 +141,7 @@ Cada classe mantém sua identidade base mesmo após desbloquear uma Classe Secre
 
 ## 6. Sistema de Essências
 * **Raridade de Drop:** Raro em andares normais (2%–7% comuns/épicos, 12% Lendário, **75% no Boss do andar**). Taxa alta no Andar Vermelho e muito alta no Andar Dourado (`multiplicador_drop_essencia`).
-* **Tempo Limite:** Flutua como orbe sobre o cadáver por **20 minutos (2 turnos)** antes de se dissipar.
+* **Tempo Limite:** Flutua como orbe sobre o cadáver por **2 turnos de exploração** (60 minutos na escala de 30 min/turno) antes de se dissipar.
 * **Armazenamento:** Apenas um **Mago** com um **Frasco de Essência** (item caríssimo) pode engarrafar uma Essência para guardar na mochila.
 * **Informação Oculta:** Essências inéditas exibem apenas `Nome [Rank] — Efeitos: ???` até serem absorvidas (ou compradas na cidade).
 * **Regras de Absorção:**
@@ -127,12 +156,28 @@ Cada classe mantém sua identidade base mesmo após desbloquear uma Classe Secre
 
 ---
 
-## 7. Equipamentos, Mochila e Itens Nomeados
+## 7. Equipamentos, Mochila, Durabilidade, Saque e Comida/Paladar
 * **Sem trava de classe:** Qualquer classe equipa qualquer item, mas sofre penalidade de aptidão se não tiver os atributos recomendados.
 * **Equipado vs. Mochila:** Itens **equipados no corpo** são isentos do imposto de 25% na cidade (mas ficam visíveis e atraem rivais/caçadores). Itens na **Mochila** sofrem o imposto.
 * **Largar Mochila (tecla `B`):** Solta a mochila inteira no quadrado atual do mapa fixo para zerar o peso e fugir/lutar leve; pode ser recolhida depois com `E`.
-* **Itens Não-Identificados e Amaldiçoados:** Podem ser equipados no escuro (arriscando maldição) para burlar o imposto.
+* **Itens Não-Identificados e Amaldiçoados:** Podem ser equipados no escuro (arriscando maldição) para burlar o imposto. Equipar item amaldiçoado sobe `+15` na Corrupção Oculta do Sacerdote.
 * **Itens Nomeados:** Relíquias únicas douradas com atributos especiais (*Senso Mágico, Detecção Mágica, Olho de Avaliador, Intimidação, Passo Fantasma*).
+* **Loot Garantido e Painel de Saque:** Todo inimigo abatido gera saque garantido (separado do drop raro de Essências). Ao vencer combate ou pressionar `E` no marcador de saque no chão, abre o painel de **Saque** com peso, durabilidade/estado, `[Pegar]` e `[Pegar Tudo]`. Equipamentos dropados vêm com **30%–75%** de durabilidade.
+* **Durabilidade e Alertas Progressivos:** Armas perdem `1–2` pontos por golpe físico; Armaduras/Escudos perdem `1–3` ao receber dano ou `[Defender]`.
+  * `< 50%` `[Desgastado]` (amarelo): `-20%` dano/defesa.
+  * `< 25%` `[Danificado]` (laranja): `-35%` dano/defesa.
+  * `< 5%` `[Crítico]` (vermelho): `-50%` dano/defesa + **pausa automaticamente o Ataque Automático**.
+  * `0%` `[QUEBRADO]` (vermelho): perde funcionalidade + **pausa o Ataque Automático** + aviso `"QUEBROU! Visite o Ferreiro da cidade para reparar."` (custo de reparo mais caro se quebrado a 0%).
+* **Comida por Tamanho, Estado e Paladar Híbrido:**
+  * **Tamanhos:** Pequena (`+18` Fome / `0.3kg`), Média (`+38` / `0.7kg`), Grande (`+68` / `1.4kg`).
+  * **Estados (envelhecem pelo relógio, inclusive nas 12h de sono):** Fresca (`100%` Fome), Passada (`75%` Fome, `-4` Sanidade), Estragada (`40%` Fome, `-12` Sanidade, `50%` Infecção — metade no Patrulheiro em carne de monstro).
+  * **Carne de Monstro (base antes do multiplicador da classe):** Pequena `-12`, Média `-18`, Grande `-26` Sanidade. Tolerância por classe: Patrulheiro `25%`, Bárbaro `60%`, Guerreiro/Ladino `100%`, Mago `150%`, Sacerdote `175%` (`35%` se Corrompido).
+  * **Paladar Híbrido (Classe + Sorteio Individual):** Além dos gostos/nojos da classe, cada run sorteia `+1` gosto pessoal e `+1` nojo pessoal neutro (sem conflitar com a comida inicial). Exibido na Ficha (`C`) e sinalizado no tooltip da comida.
+  * **Favorita (se Fresca):** `+8` Sanidade e `+15%` Fome extra.
+  * **Nojo e Vômito:** `25%` de chance de vomitar se Fresca, `45%` se Passada/Estragada (metade no Patrulheiro em carne de monstro). Ao vomitar: consome o item sem ganho, perde `-14` Fome, `-12` Sanidade e emite **4m de ruído** na caverna. Se engolir: `-25%` Fome e `-10` Sanidade extra.
+  * **Comida Automática Regulável (Configurações em `Esc` + Indicador no Inventário `I`, persistido em `user://config.cfg`):**
+    * Toggle `Comida Automática` (padrão Desligado), `Limiar de Fome` regulável de `10%` a `80%` em passos de `5%` (padrão `35%`) e sub-toggle de segurança `Permitir comida arriscada (Nojo / Estragada / Carne de Monstro)` (padrão Desligado).
+    * Dispara **apenas fora de combate** (após cada passo/turno, ao sair de combate e ao acordar do sono de 12h) se `Fome <= limiar`: prioriza comidas seguras **Frescas** com menor validade restante → **Passadas** seguras; se arriscada estiver ligada e não houver segura, segue `Carne de Monstro Fresca/Passada → Nojo → Estragada`. Usa a mesma lógica de consumo (paladar, vômito e corrupção oculta) e exibe aviso único no log quando não houver comida elegível.
 
 ---
 
@@ -149,11 +194,17 @@ Cada classe mantém sua identidade base mesmo após desbloquear uma Classe Secre
   * **Combate:** Aura de Pavor (-Sanidade por turno). 5 partes: **Cabeça Rubra** (Sangramento/Fratura/Mutilação), **Cabeça Pútrida** (Veneno/Infecção), **Cabeça Sombria** (Sanidade/Tocha), **Patas** e **Corpo**. Cada cabeça cortada **regenera em 2 turnos**.
   * **Recompensas:** 500 XP único, **75% Essência do Cérbero** (`+4 FOR, +4 VIT, +1m movimento`, *Mordida Dilacerante*, imunidade a pânico e regeneração fora de combate), Catalisador de Fenda e 1 Item Nomeado.
 * **Itens Nomeados do Andar 1:** *Coleira de Ferro do Cérbero*, *Presa Tríplice de Kael*, *Adaga Dentada de Snik*, *Cajado Totêmico de Grak*.
+* **Pontos de Interesse da Caverna 90x90 (12 POIs fora da zona segura de 10m, interativos com `E`, respeitando Fog of War):**
+  1. **Cadáveres de Exploradores (5):** 1 equipamento desgastado (`20%–60%` de durabilidade, chance de Não-Identificado/Amaldiçoado), suprimentos variados (giz, óleo ou comida `Passada`), 1 bilhete sombrio aleatório de lore e `65%` de chance de conter um **Mapa de Cadáver**.
+  2. **Altares Profanados (2):** Modal de escolha — `[Rezar / Purificar (1 turno)]` (`+10` Sanidade; Sacerdote `+18` Sanidade e `-10` `corrupcao_fe` oculta), `[Profanar / Vasculhar]` (Pedra Mágica ou relíquia, `-12` Sanidade; Sacerdote `+22` `corrupcao_fe`), `[Afastar-se]`.
+  3. **Colônias de Cogumelos (3):** Coletáveis como comida Pequena (`cogumelo_caverna`, tags `ervas`, `crua`), sorteados secretamente como *Comestível*, *Alucinógeno* (`-15` Sanidade) ou *Venenoso* (`Infecção`). **Patrulheiro** ou personagem com **`PER >= 7`** identifica o tipo real antes da coleta e no Inventário.
+  4. **Acampamentos Abandonados (2):** Concedem 1 suprimento (óleo de tocha ou `+6` giz) e reduzem drasticamente o risco de emboscada ao usar Dormir (`R`) a até `2m` (`5%` vs `28%` fora de acampamento).
 
 ---
 
 ## 9. Próximas Fases (Planejamento Fechado para Implementação Futura)
-* **Cidade Semanal e Economia:** Praça da Alfândega (25% de imposto na mochila + Contrabando/Mercado Negro), Taxa Semanal do Reino, Agiotas (dívidas/cobradores), Catedral (regeneração de membros), Xamã (remoção cara de Essências), Avaliador, Taverna (contratos de divisão de loot e boatos).
+* **Cidade Semanal e Economia:** Praça da Alfândega (25% de imposto na mochila + Contrabando/Mercado Negro), Taxa Semanal do Reino, Agiotas (dívidas/cobradores), **Ferreiro da Cidade** (reparo de equipamentos desgastados/quebrados, mais caro a 0%), **Catedral** (penitência para reduzir Corrupção, perda de cargo/prestígio, expulsão do Sacerdote Corrompido e regeneração cara de membros), Xamã (remoção cara de Essências), Avaliador, Taverna (contratos de divisão de loot e boatos).
+* **Fogueira / Acampamento na Caverna:** Permite assar Carne de Monstro (reduz a perda de Sanidade pela metade — zerando no Patrulheiro — e reinicia a validade da comida), mas gera cheiro e luz que atraem inimigos próximos.
 * **Anciões das 6 Classes Base:** 5 trilhas de 5 níveis por Ancião; escolha permanente de 1 trilha por run; Níveis 2–5 ocultos (`???`) até comprar informação.
-* **38 Classes Secretas:** 8 Universais (*Quimera, Andarilho do Breu, Algoz, Portador de Maldições, Lâmina Arcana, Lobo Solitário, Devedor do Submundo, Colecionador de Relíquias*) + 5 exclusivas para cada uma das 6 classes base.
-* **Mundo Vivo e IA de NPCs:** Equipes aliadas e rivais com Sanidade própria (risco de pânico e traição em vigília/loot), Reputação + sistema de Testemunhas (crimes só mancham reputação se houver sobrevivente), Cadáveres/Placas da Guilda e Organização Caçadora de Aventureiros.
+* **38 Classes Secretas (Limite Oculto de 3):** 8 Universais (*Quimera, Andarilho do Breu, Algoz, Portador de Maldições, Lâmina Arcana, Lobo Solitário, Devedor do Submundo, Colecionador de Relíquias*) + 5 exclusivas para cada uma das 6 classes base.
+* **Mundo Vivo e IA de NPCs:** Equipes aliadas e rivais com Sanidade própria, paladar individual (reutilizando `FoodDB`), reações aos estágios de Corrupção do Sacerdote, Reputação + sistema de Testemunhas (crimes só mancham reputação se houver sobrevivente), Cadáveres/Placas da Guilda e Organização Caçadora de Aventureiros.

@@ -62,8 +62,8 @@ const CLASSES := [
         "for": 3, "vit": 4, "agi": 8, "int": 4, "per": 6,
     },
     {
-        "id": "rastreador",
-        "nome": "Rastreador",
+        "id": "patrulheiro",
+        "nome": "Patrulheiro",
         "descricao": "Olhos que cortam a escuridão.",
         "for": 4, "vit": 5, "agi": 6, "int": 4, "per": 8,
     },

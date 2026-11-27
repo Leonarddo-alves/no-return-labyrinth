@@ -35,6 +35,7 @@ var _membros: Label
 var _ess_mochila: Label
 var _combate: Label
 var _cerco: Label
+var _durabilidade: Label
 var _log_painel: PanelContainer
 var _log_linhas: Array = []
 var _log_textos: Array[String] = []
@@ -98,7 +99,7 @@ func _montar() -> void:
         _barras[chave] = barra
 
         var valor := ThemeFactory.rotulo("0", 11, ThemeFactory.COR_TEXTO)
-        valor.custom_minimum_size = Vector2(76, 0)
+        valor.custom_minimum_size = Vector2(106, 0)
         valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
         valor.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         h.add_child(valor)
@@ -213,6 +214,11 @@ func _montar() -> void:
     _cerco.visible = false
     avisos.add_child(_cerco)
 
+    _durabilidade = ThemeFactory.titulo("", 12, Color(0.920, 0.800, 0.280), 2)
+    _durabilidade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _durabilidade.visible = false
+    avisos.add_child(_durabilidade)
+
     # Rodapé fixo: log no canto inferior esquerdo e atalhos ao lado.
     # Margens de 16px nunca são cortadas, em nenhuma resolução.
     _rodape = VBoxContainer.new()
@@ -302,7 +308,7 @@ func registrar_evento(texto: String) -> void:
 
 
 func configurar_minimapa(mapa: Caverna, run) -> void:
-    if run == null or not run.eh_rastreador():
+    if run == null:
         return
     if _minimapa == null:
         _minimapa = Minimap.new()
@@ -317,6 +323,15 @@ func alternar_minimapa() -> int:
     return _minimapa.alternar()
 
 
+func definir_estado_minimapa(novo: int) -> void:
+    if _minimapa != null:
+        _minimapa.definir_estado(novo)
+
+
+func estado_minimapa() -> int:
+    return _minimapa.estado if _minimapa != null else 2
+
+
 func atualizar(run) -> void:
     if run == null or run.player == null:
         return
@@ -327,7 +342,10 @@ func atualizar(run) -> void:
     _definir("estamina", p.estamina_atual, p.estamina_maxima(), "%d/%d" % [roundi(p.estamina_atual), roundi(p.estamina_maxima())])
     _definir("fome", s.fome, 100.0, "%.1f%%" % s.fome)
     _definir("cansaco", s.cansaco, 100.0, "%.1f%%" % s.cansaco)
-    _definir("sanidade", s.sanidade, 100.0, "%.1f%%" % s.sanidade)
+    var nome_san := s.nome_faixa_sanidade()
+    var txt_san := "%.0f%% %s" % [s.sanidade, nome_san] if nome_san != "" else "%.1f%%" % s.sanidade
+    _definir("sanidade", s.sanidade, 100.0, txt_san)
+    (_valores["sanidade"] as Label).add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else ThemeFactory.COR_TEXTO)
     _definir("tocha", s.tocha, 100.0, "%.1f%%" % s.tocha)
 
     _relogio.text = run.clock.texto_relogio()
@@ -359,6 +377,13 @@ func atualizar(run) -> void:
     elif adjacentes == 2:
         _cerco.text = "FLANQUEADO!"
         _cerco.add_theme_color_override("font_color", Color(0.900, 0.580, 0.320))
+    if _durabilidade != null and p.inventario != null:
+        var alerta_dur := p.inventario.pior_alerta_durabilidade()
+        var nivel_dur := int(alerta_dur.get("nivel", 0))
+        _durabilidade.visible = nivel_dur > 0
+        if nivel_dur > 0:
+            _durabilidade.text = String(alerta_dur.get("texto", ""))
+            _durabilidade.add_theme_color_override("font_color", alerta_dur.get("cor", Color(0.92, 0.80, 0.28)))
     if _minimapa != null:
         _minimapa.atualizar(run)
 

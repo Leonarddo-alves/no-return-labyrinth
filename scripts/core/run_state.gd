@@ -22,12 +22,43 @@ var descansos := 0
 var motivo_fim := ""
 
 const GIZ_INICIAL := 30
-const FENDA_DURACAO := 36
+const FENDA_DURACAO := 12
 const NOMES_GIZ := ["X", "Ponto", "Círculo"]
 
-## 20 minutos no relógio da dungeon = 2 turnos de exploração.
+## 2 turnos de exploração (60 minutos na escala de 30 min/turno).
 const ORBE_TURNOS := 2
-const ORBE_MINUTOS_POR_TURNO := 10
+const ORBE_MINUTOS_POR_TURNO := Consts.MINUTOS_POR_TURNO
+
+const CONFIG_CAMINHO := "user://config.cfg"
+
+var ataque_automatico := false
+var comida_automatica := false
+var limiar_fome_auto: int = 35
+var comida_auto_arriscada := false
+var aviso_sem_comida_auto_dado := false
+
+
+func _ready() -> void:
+    carregar_configuracoes()
+
+
+func carregar_configuracoes() -> void:
+    var cfg := ConfigFile.new()
+    if cfg.load(CONFIG_CAMINHO) != OK:
+        return
+    ataque_automatico = bool(cfg.get_value("gameplay", "ataque_automatico", false))
+    comida_automatica = bool(cfg.get_value("gameplay", "comida_automatica", false))
+    limiar_fome_auto = clampi(int(cfg.get_value("gameplay", "limiar_fome_auto", 35)), 10, 80)
+    comida_auto_arriscada = bool(cfg.get_value("gameplay", "comida_auto_arriscada", false))
+
+
+func salvar_configuracoes() -> void:
+    var cfg := ConfigFile.new()
+    cfg.set_value("gameplay", "ataque_automatico", ataque_automatico)
+    cfg.set_value("gameplay", "comida_automatica", comida_automatica)
+    cfg.set_value("gameplay", "limiar_fome_auto", clampi(limiar_fome_auto, 10, 80))
+    cfg.set_value("gameplay", "comida_auto_arriscada", comida_auto_arriscada)
+    cfg.save(CONFIG_CAMINHO)
 
 var semente_caverna := 0
 var giz_usos := GIZ_INICIAL
@@ -44,6 +75,19 @@ var multiplicador_drop_essencia := 1.0
 
 ## Essências flutuando sobre cadáveres: {"id", "celula", "turnos"}.
 var orbes: Array[Dictionary] = []
+
+## Pilhas de saque garantido no chão: {"celula", "origem", "itens"}.
+var saques: Array[Dictionary] = []
+
+## Pontos de Interesse da caverna (cadáveres, altares, cogumelos, acampamentos).
+var pois: Array[Dictionary] = []
+
+## Alucinações de vultos falsos na borda da visão (Delírio/Colapso).
+var vultos_falsos: Array[Vector2i] = []
+
+## Mapa de cadáver equipado no slot inferior do minimapa.
+var mapa_ativo: Dictionary = {}
+var usar_pergaminho_patrulheiro := false
 
 ## Mochila largada no chão: {"celula", "itens"} — vazio quando não há.
 var mochila_largada := {}
@@ -80,10 +124,16 @@ func iniciar_run() -> void:
     fenda_aviso_dado = false
     multiplicador_drop_essencia = 1.0
     orbes = []
+    saques = []
+    pois = []
+    vultos_falsos = []
+    mapa_ativo = {}
+    usar_pergaminho_patrulheiro = false
     mochila_largada = {}
     cerbero_invocado = false
     cerbero_morto = false
     aviso_cerbero = ""
+    aviso_sem_comida_auto_dado = false
 
 
 func raio_visao() -> float:
@@ -94,8 +144,8 @@ func raio_visao() -> float:
     return 2.0 + per * 0.15 + luz
 
 
-func eh_rastreador() -> bool:
-    return classe_id == "rastreador"
+func eh_patrulheiro() -> bool:
+    return classe_id == "patrulheiro"
 
 
 func eh_ladino() -> bool:
@@ -203,3 +253,39 @@ func recolher_mochila() -> Array:
     var itens: Array = mochila_largada.get("itens", [])
     mochila_largada = {}
     return itens
+
+
+# ---------------------------------------------------------------- saque no chão
+
+func adicionar_saque(origem: String, celula: Vector2i, itens_lista: Array) -> Dictionary:
+    if itens_lista.is_empty():
+        return {}
+    for s in saques:
+        if Vector2i(s.get("celula", Vector2i(-1, -1))) == celula:
+            var existentes: Array = s.get("itens", [])
+            for item in itens_lista:
+                existentes.append(item)
+            s["itens"] = existentes
+            return s
+    var pilha := {"celula": celula, "origem": origem, "itens": itens_lista}
+    saques.append(pilha)
+    return pilha
+
+
+func saque_adjacente(origem: Vector2i) -> Dictionary:
+    for s in saques:
+        if Vector2i(s.get("celula", Vector2i(-1, -1))) == origem and not Array(s.get("itens", [])).is_empty():
+            return s
+    for s in saques:
+        var c: Vector2i = s.get("celula", Vector2i(-1, -1))
+        if absi(c.x - origem.x) + absi(c.y - origem.y) == 1 and not Array(s.get("itens", [])).is_empty():
+            return s
+    return {}
+
+
+func limpar_saques_vazios() -> void:
+    var restantes: Array[Dictionary] = []
+    for s in saques:
+        if not Array(s.get("itens", [])).is_empty():
+            restantes.append(s)
+    saques = restantes

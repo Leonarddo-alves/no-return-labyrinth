@@ -16,7 +16,7 @@ static func dano_corpo_a_corpo(p: PlayerCharacter, rng: RandomNumberGenerator) -
             base = 5.0 + float(p.agilidade) * 1.4
         "sacerdote":
             base = 4.0 + float(p.forca) * 1.1 + float(p.inteligencia) * 0.3
-        "rastreador":
+        "patrulheiro":
             base = 4.0 + float(p.forca) * 0.9 + float(p.agilidade) * 0.6
         "mago":
             base = 3.0 + float(p.forca) * 0.8 + float(p.inteligencia) * 0.25
@@ -26,7 +26,7 @@ static func dano_corpo_a_corpo(p: PlayerCharacter, rng: RandomNumberGenerator) -
 static func dano_distancia(p: PlayerCharacter, rng: RandomNumberGenerator) -> float:
     var base := 4.0 + float(p.forca)
     match RunState.classe_id:
-        "rastreador":
+        "patrulheiro":
             base = 6.0 + float(p.percepcao) * 1.2 + float(p.agilidade) * 0.4
         "mago":
             base = 7.0 + float(p.inteligencia) * 1.4
@@ -34,7 +34,7 @@ static func dano_distancia(p: PlayerCharacter, rng: RandomNumberGenerator) -> fl
 
 
 static func pode_atacar_a_distancia() -> bool:
-    return RunState.classe_id == "rastreador" or RunState.classe_id == "mago"
+    return RunState.classe_id == "patrulheiro" or RunState.classe_id == "mago"
 
 
 static func alcance_distancia() -> int:

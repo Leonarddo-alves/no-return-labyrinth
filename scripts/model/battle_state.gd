@@ -3,24 +3,24 @@ extends RefCounted
 ## Combate frontal estilo Fear & Hunger: mira por partes do corpo, estamina,
 ## telegrafias e amputação do jogador. Nenhum nó de cena aqui.
 
-const CUSTO_ATAQUE := 12.0
-const CUSTO_DEFENDER := 8.0
-const CUSTO_INTIMIDAR := 10.0
-const CUSTO_FUGIR := 15.0
+const CUSTO_ATAQUE := 22.0
+const CUSTO_DEFENDER := 12.0
+const CUSTO_INTIMIDAR := 12.0
+const CUSTO_FUGIR := 18.0
 const CUSTOS_HABILIDADE := {
-    "barbaro": 20.0,
-    "guerreiro": 18.0,
-    "ladino": 18.0,
-    "rastreador": 18.0,
-    "mago": 22.0,
-    "sacerdote": 20.0,
+    "barbaro": 34.0,
+    "guerreiro": 28.0,
+    "ladino": 30.0,
+    "patrulheiro": 30.0,
+    "mago": 35.0,
+    "sacerdote": 28.0,
 }
 
 const HABILIDADES := {
     "barbaro": {"nome": "Corte Devastador", "dica": "Ataca o Tronco e um membro adjacente."},
     "guerreiro": {"nome": "Estocada Precisa", "dica": "+35% de precisão contra Braços ou Cabeça."},
     "ladino": {"nome": "Corte de Tendão", "dica": "Dano alto nas Pernas e aplica Sangramento."},
-    "rastreador": {"nome": "Tiro Certeiro", "dica": "Ignora penalidades de precisão e acerta qualquer parte."},
+    "patrulheiro": {"nome": "Tiro Certeiro", "dica": "Ignora penalidades de precisão e acerta qualquer parte."},
     "mago": {"nome": "Chama Arcana", "dica": "Dano mágico que queima o alvo por 2 turnos."},
     "sacerdote": {"nome": "Prece de Clareza", "dica": "Restaura Sanidade e estanca Sangramento."},
 }
@@ -40,11 +40,15 @@ var iniciativa_jogador := true
 var iniciativa_texto := ""
 var turno := 1
 var turno_jogador := true
+var ataques_usados: int = 0
 var defesa_ativa := false
 var rede_turnos := 0
 var resultado := ""
 var log_linhas: Array[String] = []
 var mortos: Array[Inimigo] = []
+var pausar_auto_durabilidade := false
+var motivo_durabilidade := ""
+var pausar_auto_panico := false
 
 
 func iniciar(run_ref, lista: Array, jogador_iniciativa: bool, rng_ref: RandomNumberGenerator) -> void:
@@ -69,11 +73,15 @@ func iniciar(run_ref, lista: Array, jogador_iniciativa: bool, rng_ref: RandomNum
     iniciativa_texto = "Você tomou a iniciativa!" if jogador_iniciativa else "Emboscada inimiga!"
     turno = 1
     turno_jogador = jogador_iniciativa
+    ataques_usados = 0
     resultado = ""
     defesa_ativa = false
     rede_turnos = 0
     log_linhas.clear()
     mortos.clear()
+    pausar_auto_durabilidade = false
+    motivo_durabilidade = ""
+    pausar_auto_panico = false
     registrar(iniciativa_texto)
     run.player.em_combate = true
     if jogador_iniciativa:
@@ -157,10 +165,92 @@ func status_cerco() -> String:
 
 
 func custo_habilidade() -> float:
-    return float(CUSTOS_HABILIDADE.get(run.classe_id, 20.0))
+    return float(CUSTOS_HABILIDADE.get(run.classe_id, 28.0))
+
+
+func custo_fugir() -> float:
+    if run != null and run.survival != null and run.survival.faixa_sanidade() >= 3:
+        return CUSTO_FUGIR * 2.0
+    return CUSTO_FUGIR
+
+
+func max_ataques_turno() -> int:
+    if run == null or run.player == null:
+        return 2
+    return run.player.get_max_ataques_turno()
+
+
+func ataques_restantes() -> int:
+    return maxi(0, max_ataques_turno() - ataques_usados)
+
+
+func pode_atacar_no_turno() -> bool:
+    return ataques_restantes() > 0
+
+
+func tem_inimigo_telegrafando() -> bool:
+    for e in vivos():
+        if not e.telegrafo.is_empty():
+            return true
+        for chave in e.partes:
+            var parte: Dictionary = e.partes[chave]
+            if bool(parte.get("telegrafo", false)):
+                return true
+    return false
+
+
+func escolher_melhor_parte_auto() -> Dictionary:
+    var melhor := {}
+    var melhor_chance := -1
+    var melhor_letal := -1
+    var melhor_hp_parte := INF
+    var melhor_hp_inimigo := INF
+    for i in inimigos.size():
+        var e: Inimigo = inimigos[i]
+        if e == null or not e.vivo:
+            continue
+        var hp_inimigo := e.integridade_partes()
+        for chave in e.partes:
+            var id_parte := String(chave)
+            if not e.parte_viva(id_parte):
+                continue
+            var parte: Dictionary = e.partes[id_parte]
+            var chance := chance_acerto(e, id_parte, "basico")
+            var tipo := String(parte.get("tipo", ""))
+            var letal := 0
+            if tipo == "tronco" or (tipo == "cabeca" and e.variante != "cerbero"):
+                letal = 2
+            elif tipo == "cabeca":
+                letal = 1
+            var hp_parte := float(parte.get("hp", 0.0))
+            var supera := false
+            if chance > melhor_chance:
+                supera = true
+            elif chance == melhor_chance:
+                if letal > melhor_letal:
+                    supera = true
+                elif letal == melhor_letal:
+                    if hp_parte < melhor_hp_parte - 0.01:
+                        supera = true
+                    elif absf(hp_parte - melhor_hp_parte) <= 0.01 and hp_inimigo < melhor_hp_inimigo:
+                        supera = true
+            if supera:
+                melhor_chance = chance
+                melhor_letal = letal
+                melhor_hp_parte = hp_parte
+                melhor_hp_inimigo = hp_inimigo
+                melhor = {"indice": i, "parte": id_parte, "chance": chance}
+    return melhor
 
 
 func habilidade_info() -> Dictionary:
+    if run != null and run.player != null and run.player.eh_sacerdote_corrompido():
+        return {
+            "nome": "Prece Profana",
+            "dica": "Custa 12 Vida + 16 Est: restaura Sanidade e fere todos os inimigos nas trevas.",
+            "custo": 16.0,
+            "custo_hp": 12.0,
+        }
     var base: Dictionary = HABILIDADES.get(run.classe_id, HABILIDADES["barbaro"])
     return {"nome": String(base["nome"]), "dica": String(base["dica"]), "custo": custo_habilidade()}
 
@@ -175,13 +265,25 @@ func dano_base_jogador() -> float:
             base = 6.0 + float(p.atributo_efetivo("FOR")) * 0.95
         "ladino":
             base = 5.0 + float(p.atributo_efetivo("AGI")) * 0.80
-        "rastreador":
+        "patrulheiro":
             base = 5.0 + float(p.atributo_efetivo("PER")) * 0.65 + float(p.atributo_efetivo("AGI")) * 0.20
         "mago":
             base = 5.0 + float(p.atributo_efetivo("INT")) * 0.75
         "sacerdote":
             base = 5.0 + float(p.atributo_efetivo("FOR")) * 0.55 + float(p.atributo_efetivo("INT")) * 0.50
-    return base * p.multiplicador_dano_arma() * p.multiplicador_aptidao()
+    return base * p.multiplicador_dano_arma() * p.multiplicador_aptidao() * p.multiplicador_durabilidade_arma()
+
+
+func _desgastar_equipamento(slot: String, minimo: int, maximo: int) -> void:
+    if run == null or run.player == null or run.player.inventario == null:
+        return
+    var pontos := rng.randi_range(minimo, maximo)
+    var res: Dictionary = run.player.inventario.desgastar_slot(slot, pontos)
+    for aviso in res.get("avisos", []):
+        registrar(String(aviso))
+    if bool(res.get("pausar_auto", false)):
+        pausar_auto_durabilidade = true
+        motivo_durabilidade = "equipamento quebrou" if bool(res.get("quebrou", false)) else "durabilidade crítica (<5%)"
 
 
 func dano_chute() -> float:
@@ -214,16 +316,23 @@ func chance_acerto(e: Inimigo, parte_id: String, modo := "basico") -> int:
             chance += 10
     if modo == "guerreiro" and (tipo == "cabeca" or tipo == "braco"):
         chance += 35
-    if modo == "rastreador":
-        chance = 100
     if p.bracos_intactos() == 0:
         chance -= 15
     elif p.bracos_intactos() == 1:
         chance -= 5
     if p.atributo_efetivo("PER") >= 7:
         chance += 3
-    if p.tem_passiva("Mira de Fresta") and (tipo == "mao" or tipo == "cabeca" or modo == "rastreador"):
+    if p.tem_passiva("Mira de Fresta") and (tipo == "mao" or tipo == "cabeca" or modo == "patrulheiro"):
         chance += roundi(10.0 * EssenciaDB.extracao("arqueiro", p))
+    var faixa_san: int = run.survival.faixa_sanidade() if (run != null and run.survival != null) else 0
+    if faixa_san == 1 and (tipo == "cabeca" or tipo == "braco" or tipo == "mao"):
+        chance -= 10
+    elif faixa_san == 2:
+        chance -= 20
+    elif faixa_san >= 3:
+        chance -= 30
+    if modo == "patrulheiro":
+        chance = 100
     return clampi(chance, 5, 100)
 
 
@@ -234,13 +343,20 @@ func atacar(indice: int, parte_id: String) -> Dictionary:
         return {"ok": false, "texto": "O alvo já está morto."}
     if not e.parte_viva(parte_id):
         return {"ok": false, "texto": "Essa parte já foi destruída."}
+    if not pode_atacar_no_turno():
+        return {"ok": false, "texto": "Limite de ataques do turno atingido (%d/%d)." % [ataques_restantes(), max_ataques_turno()]}
     if p.estamina_atual < CUSTO_ATAQUE:
-        return {"ok": false, "texto": "Sem fôlego para atacar (12 de Estamina)."}
+        return {"ok": false, "texto": "Sem fôlego para atacar (%.0f de Estamina)." % CUSTO_ATAQUE}
     p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_ATAQUE)
+    ataques_usados += 1
+    if run.survival.gastar_fome_acao_combate(p):
+        registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
     registrar("Você ataca %s." % String(e.parte(parte_id).get("nome", "o corpo")))
     if p.bracos_intactos() == 0:
         return _resolver_golpe(e, parte_id, dano_chute(), "basico", 1.0, "Você chuta")
-    return _resolver_golpe(e, parte_id, dano_base_jogador(), "basico", 1.0, "Você golpeia")
+    var res_atk := _resolver_golpe(e, parte_id, dano_base_jogador(), "basico", 1.0, "Você golpeia")
+    _desgastar_equipamento("mao_principal", 1, 2)
+    return res_atk
 
 
 func habilidade(indice: int, parte_id: String) -> Dictionary:
@@ -248,9 +364,41 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
     var p: PlayerCharacter = run.player
     var custo := custo_habilidade()
     if run.classe_id == "sacerdote":
+        if p.eh_sacerdote_corrompido():
+            var custo_est := 16.0
+            var custo_hp := 12.0
+            if p.estamina_atual < custo_est:
+                return {"ok": false, "texto": "Sem fôlego para a Prece Profana (16 de Estamina)."}
+            if p.hp_atual <= custo_hp:
+                return {"ok": false, "texto": "Vida insuficiente para sacrificar na Prece Profana (12 Vida)."}
+            p.estamina_atual = maxf(0.0, p.estamina_atual - custo_est)
+            p.hp_atual = maxf(1.0, p.hp_atual - custo_hp)
+            if run.survival.gastar_fome_acao_combate(p):
+                registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
+            run.survival.sanidade = minf(100.0, run.survival.sanidade + 24.0)
+            if p.ferimentos.has("sangramento"):
+                p.ferimentos.erase("sangramento")
+                p.estabilizar_trauma()
+            var dano_sombrio := roundf(10.0 + float(p.atributo_efetivo("INT")) * 1.1)
+            var matou_algum := false
+            var ultimo_morto: Inimigo = null
+            for alvo_e in vivos():
+                var id_tr := alvo_e.id_tronco()
+                var parte_tr: Dictionary = alvo_e.parte(id_tr)
+                if not parte_tr.is_empty():
+                    parte_tr["hp"] = maxf(0.0, float(parte_tr.get("hp", 0.0)) - dano_sombrio)
+                    alvo_e.partes[id_tr] = parte_tr
+                    if float(parte_tr["hp"]) <= 0.0:
+                        _matar(alvo_e, "prece profana")
+                        matou_algum = true
+                        ultimo_morto = alvo_e
+            registrar("Prece Profana (-12 Vida): +24 Sanidade e onda sombria (-%d nos inimigos)!" % roundi(dano_sombrio))
+            return {"ok": true, "texto": "O sangue responde à prece profana.", "matou": matou_algum, "alvo": ultimo_morto}
         if p.estamina_atual < custo:
-            return {"ok": false, "texto": "Sem fôlego para a prece (20 de Estamina)."}
+            return {"ok": false, "texto": "Sem fôlego para a prece (%.0f de Estamina)." % custo}
         p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
+        if run.survival.gastar_fome_acao_combate(p):
+            registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
         run.survival.sanidade = minf(100.0, run.survival.sanidade + 22.0)
         if p.ferimentos.has("sangramento"):
             p.ferimentos.erase("sangramento")
@@ -261,26 +409,38 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
         return {"ok": false, "texto": "Escolha um alvo para a habilidade."}
     if not e.parte_viva(parte_id):
         return {"ok": false, "texto": "Essa parte já foi destruída."}
+    if not pode_atacar_no_turno():
+        return {"ok": false, "texto": "Limite de ataques do turno atingido (%d/%d)." % [ataques_restantes(), max_ataques_turno()]}
     if p.bracos_intactos() == 0:
         return {"ok": false, "texto": "Sem braços, você não consegue usar a habilidade."}
     if p.estamina_atual < custo:
         return {"ok": false, "texto": "Sem fôlego para a habilidade (%.0f de Estamina)." % custo}
     p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
+    ataques_usados += 1
+    if run.survival.gastar_fome_acao_combate(p):
+        registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
+    var res_hab: Dictionary
     match run.classe_id:
         "barbaro":
-            return _habilidade_barbaro(e, parte_id)
+            res_hab = _habilidade_barbaro(e, parte_id)
+            _desgastar_equipamento("mao_principal", 1, 2)
         "guerreiro":
             registrar("Estocada Precisa!")
-            return _resolver_golpe(e, parte_id, dano_base_jogador() * 1.15, "guerreiro", 1.0, "Você estoca")
+            res_hab = _resolver_golpe(e, parte_id, dano_base_jogador() * 1.15, "guerreiro", 1.0, "Você estoca")
+            _desgastar_equipamento("mao_principal", 1, 2)
         "ladino":
-            return _habilidade_ladino(e)
-        "rastreador":
+            res_hab = _habilidade_ladino(e)
+            _desgastar_equipamento("mao_principal", 1, 2)
+        "patrulheiro":
             registrar("Tiro Certeiro!")
-            return _resolver_golpe(e, parte_id, dano_base_jogador() * 1.20, "rastreador", 1.0, "Sua flecha crava")
+            res_hab = _resolver_golpe(e, parte_id, dano_base_jogador() * 1.20, "patrulheiro", 1.0, "Sua flecha crava")
+            _desgastar_equipamento("mao_principal", 1, 2)
         "mago":
-            return _habilidade_mago(e, parte_id)
+            res_hab = _habilidade_mago(e, parte_id)
         _:
-            return _resolver_golpe(e, parte_id, dano_base_jogador(), "basico", 1.0, "Você golpeia")
+            res_hab = _resolver_golpe(e, parte_id, dano_base_jogador(), "basico", 1.0, "Você golpeia")
+            _desgastar_equipamento("mao_principal", 1, 2)
+    return res_hab
 
 
 func _habilidade_barbaro(e: Inimigo, parte_id: String) -> Dictionary:
@@ -411,9 +571,11 @@ func _matar(e: Inimigo, causa: String) -> void:
 func defender() -> Dictionary:
     var p: PlayerCharacter = run.player
     if p.estamina_atual < CUSTO_DEFENDER:
-        return {"ok": false, "texto": "Sem fôlego para defender (8 de Estamina)."}
+        return {"ok": false, "texto": "Sem fôlego para defender (%.0f de Estamina)." % CUSTO_DEFENDER}
     p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_DEFENDER)
     defesa_ativa = true
+    _desgastar_equipamento("mao_secundaria", 1, 2)
+    _desgastar_equipamento("armadura", 1, 2)
     registrar("Você se protege: -60% de dano e bloqueia amputações neste turno.")
     return {"ok": true, "texto": "Postura defensiva."}
 
@@ -421,7 +583,7 @@ func defender() -> Dictionary:
 func intimidar() -> Dictionary:
     var p: PlayerCharacter = run.player
     if p.estamina_atual < CUSTO_INTIMIDAR:
-        return {"ok": false, "texto": "Sem fôlego para intimidar (10 de Estamina)."}
+        return {"ok": false, "texto": "Sem fôlego para intimidar (%.0f de Estamina)." % CUSTO_INTIMIDAR}
     var alvo: Inimigo = null
     var melhor := INF
     for e in vivos():
@@ -458,14 +620,17 @@ func fugir() -> bool:
     if rede_turnos > 0:
         registrar("Você está preso na rede do Caçador e não pode fugir!")
         return false
-    if p.estamina_atual < CUSTO_FUGIR:
-        registrar("Sem fôlego para fugir (15 de Estamina).")
+    var custo := custo_fugir()
+    if p.estamina_atual < custo:
+        registrar("Sem fôlego para fugir (%.0f de Estamina)." % custo)
         return false
     var mult := p.multiplicador_fuga()
     if mult <= 0.0:
         registrar("Sem as duas pernas, a fuga é impossível.")
         return false
-    p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_FUGIR)
+    p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
+    if run.survival.gastar_fome_acao_combate(p):
+        registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
     var chance := 0.30 + float(p.atributo_efetivo("AGI")) * 0.045 + float(p.atributo_efetivo("PER")) * 0.01 - float(vivos().size()) * 0.05
     if p.tem_passiva("Instinto de Fuga"):
         chance += 0.15 * EssenciaDB.extracao("comum", p)
@@ -489,12 +654,30 @@ func iniciar_turno_jogador(primeiro := false) -> void:
     var p: PlayerCharacter = run.player
     turno_jogador = true
     defesa_ativa = false
+    ataques_usados = 0
+    pausar_auto_panico = false
     if not primeiro:
         turno += 1
-    var ganho := 18.0 + float(p.atributo_efetivo("VIT")) * 2.0
+    if run.survival.gastar_fome_rodada_combate(p):
+        registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
+    var ganho := 16.0 + float(p.atributo_efetivo("VIT"))
     if run.survival.fome < 20.0:
         ganho *= 0.5
     p.estamina_atual = minf(p.estamina_maxima(), p.estamina_atual + ganho)
+    var faixa_san: int = run.survival.faixa_sanidade()
+    if not primeiro:
+        if faixa_san >= 3:
+            var res_colapso := p.adicionar_corrupcao_fe(5)
+            for msg in res_colapso.get("mensagens", []):
+                registrar(String(msg))
+        elif run.survival.sanidade < 15.0:
+            var res_corr := p.adicionar_corrupcao_fe(2)
+            for msg in res_corr.get("mensagens", []):
+                registrar(String(msg))
+    if faixa_san >= 2 and not p.imune_panico() and rng.randf() < 0.15:
+        ataques_usados += 1
+        pausar_auto_panico = true
+        registrar("Pânico! Suas mãos tremem e você hesita (-1 ataque neste turno).")
     if p.trauma_mutilacao and not p.imune_panico():
         var dreno_choque := 0.12 * float(run.survival.multiplicador) * 2.5
         run.survival.sanidade = maxf(0.0, run.survival.sanidade - dreno_choque)
@@ -564,7 +747,6 @@ func _telegrafo_ritual(e: Inimigo) -> Dictionary:
 
 func planejar_turno_inimigos() -> Array[Dictionary]:
     var acoes: Array[Dictionary] = []
-    var p: PlayerCharacter = run.player
     for e in inimigos:
         if not e.vivo:
             continue
@@ -636,7 +818,6 @@ func _resolver_telegrafo(e: Inimigo) -> Dictionary:
 
 
 func _acao_padrao(e: Inimigo) -> Dictionary:
-    var p: PlayerCharacter = run.player
     match e.variante:
         "arqueiro":
             if e.parte_cortada("braco_arco"):
@@ -727,9 +908,11 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             info["dano"] = roundf(dano_m)
             info["sanidade"] = san_m
         "mutilacao":
-            var dano := float(acao.get("dano", 0.0))
+            var dano := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura()
             p.hp_atual = maxf(0.0, p.hp_atual - roundf(dano))
             info["dano"] = roundf(dano)
+            _desgastar_equipamento("armadura", 1, 3)
+            _desgastar_equipamento("mao_secundaria", 1, 2)
             if bool(acao.get("defendido", false)):
                 registrar("Você bloqueia a mutilação com a guarda erguida!")
             else:
@@ -752,13 +935,14 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra a investida (precisão reduzida)!" % e.nome)
             else:
-                var dano_v := float(acao.get("dano", 0.0))
+                var dano_v := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura()
                 if defesa_ativa:
                     dano_v *= 0.4
                 var real_v := roundf(dano_v)
                 p.hp_atual = maxf(0.0, p.hp_atual - real_v)
                 p.estamina_atual = maxf(0.0, p.estamina_atual - 6.0)
                 p.aplicar_ferimento("infeccao")
+                _desgastar_equipamento("armadura", 1, 2)
                 info["dano"] = real_v
         "olhar_abissal":
             var san_o := float(acao.get("sanidade", 15.0))
@@ -769,11 +953,13 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra o golpe (precisão reduzida)!" % e.nome)
             else:
-                var dano_a := float(acao.get("dano", 0.0))
+                var dano_a := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura()
                 if defesa_ativa:
                     dano_a *= 0.4
                 var real := roundf(dano_a * rng.randf_range(0.92, 1.08))
                 p.hp_atual = maxf(0.0, p.hp_atual - real)
+                _desgastar_equipamento("armadura", 1, 3)
+                _desgastar_equipamento("mao_secundaria", 1, 2)
                 info["dano"] = real
                 var ferimento := String(acao.get("ferimento", ""))
                 if ferimento != "" and not defesa_ativa and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
@@ -921,6 +1107,8 @@ func usar_essencia(ess_id: String, indice: int, parte_id: String) -> Dictionary:
     var dados := EssenciaDB.ativa(ess_id)
     if dados.is_empty():
         return {"ok": false, "texto": "Essa Essência não tem habilidade ativa."}
+    if not pode_atacar_no_turno():
+        return {"ok": false, "texto": "Limite de ataques do turno atingido (%d/%d)." % [ataques_restantes(), max_ataques_turno()]}
     var custo := float(dados.get("custo", 16.0))
     if p.estamina_atual < custo:
         return {"ok": false, "texto": "Sem fôlego para %s (%.0f de Estamina)." % [String(dados.get("nome", "")), custo]}
@@ -928,6 +1116,9 @@ func usar_essencia(ess_id: String, indice: int, parte_id: String) -> Dictionary:
     var e := vivo(indice)
     var hab_id := String(dados.get("id", ""))
     p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
+    ataques_usados += 1
+    if run.survival.gastar_fome_acao_combate(p):
+        registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
     match hab_id:
         "lancar_rede":
             if e == null:

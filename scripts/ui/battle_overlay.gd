@@ -40,10 +40,15 @@ var _ocupado := false
 var _modo := "ataque"
 var _essencia_id := ""
 var _mortos_emitidos: Array[Inimigo] = []
+var _auto_rodando := false
+var _auto_indice := -1
+var _auto_parte := ""
+var _membros_perdidos_inicio_auto := 0
 
 var _cabecalho: PanelContainer
 var _subtitulo: Label
 var _titulo_turno: Label
+var _ataques_label: Label
 var _zona_jogador: PanelContainer
 var _zona_inimigos: PanelContainer
 var _zona_inferior: PanelContainer
@@ -143,6 +148,9 @@ func _montar() -> void:
     _subtitulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     _subtitulo.clip_text = true
     linha_topo.add_child(_subtitulo)
+    _ataques_label = ThemeFactory.rotulo("Ataques: 2/2", 12, ThemeFactory.COR_DESTAQUE)
+    _ataques_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    linha_topo.add_child(_ataques_label)
     _titulo_turno = ThemeFactory.titulo("SEU TURNO", 14, ThemeFactory.COR_TEXTO, 3)
     _titulo_turno.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     linha_topo.add_child(_titulo_turno)
@@ -283,7 +291,7 @@ func _adicionar_barra(pai: VBoxContainer, nome: String, cor: Color) -> Label:
     h.add_child(barra)
     _barras_ultima = barra
     var valor := ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO)
-    valor.custom_minimum_size = Vector2(62, 0)
+    valor.custom_minimum_size = Vector2(88, 0)
     valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     h.add_child(valor)
     return valor
@@ -320,18 +328,19 @@ func _montar_rodape(pai: PanelContainer) -> void:
     linha_botoes.add_theme_constant_override("separation", 6)
     col.add_child(linha_botoes)
     var acoes := [
-        ["atacar", "1  ATACAR", "%.0f" % BattleState.CUSTO_ATAQUE],
-        ["habilidade", "2  HABILIDADE", "%.0f" % float(BattleState.CUSTOS_HABILIDADE.get("barbaro", 20.0))],
-        ["defender", "3  DEFENDER", "%.0f" % BattleState.CUSTO_DEFENDER],
-        ["intimidar", "4  INTIMIDAR", "%.0f" % BattleState.CUSTO_INTIMIDAR],
-        ["fugir", "5  FUGIR", "%.0f" % BattleState.CUSTO_FUGIR],
-        ["encerrar", "6  ENCERRAR TURNO", ""],
+        ["atacar", "1 ATACAR", "%.0f" % BattleState.CUSTO_ATAQUE],
+        ["habilidade", "2 HABILIDADE", "%.0f" % float(BattleState.CUSTOS_HABILIDADE.get("barbaro", 34.0))],
+        ["defender", "3 DEFENDER", "%.0f" % BattleState.CUSTO_DEFENDER],
+        ["intimidar", "4 INTIMIDAR", "%.0f" % BattleState.CUSTO_INTIMIDAR],
+        ["fugir", "5 FUGIR", "%.0f" % BattleState.CUSTO_FUGIR],
+        ["encerrar", "6 ENCERRAR", ""],
+        ["auto", "Auto: OFF", ""],
     ]
     for item in acoes:
         var b := Button.new()
-        b.text = String(item[1]) if String(item[2]) == "" else "%s  |  %s Est" % [String(item[1]), String(item[2])]
-        b.custom_minimum_size = Vector2(0, 32)
-        b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        b.text = String(item[1]) if String(item[2]) == "" else "%s | %s" % [String(item[1]), String(item[2])]
+        b.custom_minimum_size = Vector2(96 if String(item[0]) == "auto" else 0, 32)
+        b.size_flags_horizontal = Control.SIZE_SHRINK_END if String(item[0]) == "auto" else Control.SIZE_EXPAND_FILL
         b.add_theme_font_size_override("font_size", 10)
         b.clip_text = true
         match String(item[0]):
@@ -347,6 +356,9 @@ func _montar_rodape(pai: PanelContainer) -> void:
                 b.pressed.connect(_botao_fugir)
             "encerrar":
                 b.pressed.connect(_botao_encerrar)
+            "auto":
+                b.tooltip_text = "Ataque Automático: repete ataques básicos na parte selecionada e encerra o turno. Pausa em telégrafos, morte/corte, HP < 35% ou amputação."
+                b.pressed.connect(_botao_auto)
         linha_botoes.add_child(b)
         _botoes[String(item[0])] = b
 # ---------------------------------------------------------------- cartoes
@@ -483,6 +495,12 @@ func _ao_clicar_parte(indice: int, chave: String) -> void:
     var e := _estado.vivo(indice)
     if e == null:
         return
+    if _modo == "ataque" and _run != null and bool(_run.ataque_automatico):
+        _auto_indice = indice
+        _auto_parte = chave
+        _membros_perdidos_inicio_auto = _estado.run.player.membros_perdidos()
+        _executar_ciclo_automatico()
+        return
     var resultado: Dictionary
     match _modo:
         "habilidade":
@@ -557,13 +575,15 @@ func _reconstruir_habilidades() -> void:
     var tit := ThemeFactory.rotulo("HABILIDADES — %s" % p.classe_base, 10, ThemeFactory.COR_DESTAQUE)
     _lista_habilidades.add_child(tit)
 
+    var sem_ataques := not _estado.pode_atacar_no_turno()
     var b_classe := Button.new()
     b_classe.text = "%s  |  %.0f Est  |  %s" % [info["nome"], info["custo"], info["dica"]]
     b_classe.alignment = HORIZONTAL_ALIGNMENT_LEFT
     b_classe.clip_text = true
     b_classe.custom_minimum_size = Vector2(0, 30)
     b_classe.add_theme_font_size_override("font_size", 10)
-    b_classe.disabled = p.estamina_atual < float(info["custo"])
+    var ofensiva_classe: bool = String(_estado.run.classe_id) != "sacerdote"
+    b_classe.disabled = p.estamina_atual < float(info["custo"]) or (ofensiva_classe and sem_ataques)
     b_classe.pressed.connect(_escolher_habilidade_classe)
     _lista_habilidades.add_child(b_classe)
 
@@ -581,7 +601,7 @@ func _reconstruir_habilidades() -> void:
         bt.clip_text = true
         bt.custom_minimum_size = Vector2(0, 28)
         bt.add_theme_font_size_override("font_size", 10)
-        bt.disabled = p.estamina_atual < custo
+        bt.disabled = p.estamina_atual < custo or sem_ataques
         bt.pressed.connect(_escolher_essencia.bind(id))
         _lista_habilidades.add_child(bt)
 
@@ -664,6 +684,111 @@ func _botao_encerrar() -> void:
     _executar_turno_inimigos()
 
 
+func _botao_auto() -> void:
+    if _run == null or not _aberto:
+        return
+    _run.ataque_automatico = not bool(_run.ataque_automatico)
+    _run.salvar_configuracoes()
+    if not bool(_run.ataque_automatico):
+        _auto_rodando = false
+        _logar("Ataque automático desativado.")
+        _atualizar()
+        return
+    _modo = "ataque"
+    _essencia_id = ""
+    _menu_habilidades.visible = false
+    _membros_perdidos_inicio_auto = _estado.run.player.membros_perdidos()
+    _logar("Ataque automático ativado (mirando maior % de acerto).")
+    _atualizar()
+    if _pode_agir():
+        _executar_ciclo_automatico()
+
+
+func _alvo_auto_valido() -> bool:
+    if _estado == null or _auto_indice < 0 or _auto_parte == "":
+        return false
+    var e := _estado.vivo(_auto_indice)
+    return e != null and e.parte_viva(_auto_parte)
+
+
+func _motivo_interrupcao_auto() -> String:
+    if _estado == null or not _aberto:
+        return "Combate encerrado."
+    var p: PlayerCharacter = _estado.run.player
+    if p.hp_atual < p.hp_maximo() * 0.35:
+        return "HP abaixo de 35%"
+    if p.membros_perdidos() > _membros_perdidos_inicio_auto:
+        return "amputação sofrida"
+    if _estado.pausar_auto_panico:
+        _estado.pausar_auto_panico = false
+        return "hesitação por pânico (Sanidade baixa)"
+    if _estado.pausar_auto_durabilidade:
+        var m := _estado.motivo_durabilidade
+        _estado.pausar_auto_durabilidade = false
+        _estado.motivo_durabilidade = ""
+        return m if m != "" else "equipamento em estado crítico"
+    if p.arma_quebrada():
+        return "arma quebrada (0%)"
+    var arma := p.inventario.entrada_equipada("mao_principal") if p.inventario != null else {}
+    if not arma.is_empty() and int(arma.get("durabilidade_max", 0)) > 0 and Inventory.durabilidade_ratio(arma) < 0.05:
+        return "arma com durabilidade crítica (<5%)"
+    if _estado.tem_inimigo_telegrafando():
+        return "inimigo telegrafando golpe pesado"
+    return ""
+
+
+func _interromper_auto(motivo: String) -> void:
+    _auto_rodando = false
+    if _run != null:
+        _run.ataque_automatico = false
+        _run.salvar_configuracoes()
+    if motivo != "":
+        _logar("Auto-ataque pausado (%s)." % motivo)
+        _dica_alvo.text = "Auto-ataque pausado: %s." % motivo
+    _atualizar()
+
+
+func _executar_ciclo_automatico() -> void:
+    if _auto_rodando or not _pode_agir():
+        return
+    var motivo_inicial := _motivo_interrupcao_auto()
+    if motivo_inicial != "":
+        _interromper_auto(motivo_inicial)
+        return
+    _auto_rodando = true
+    _atualizar()
+    while _aberto and _estado != null and _estado.turno_jogador and _run != null and bool(_run.ataque_automatico):
+        var motivo := _motivo_interrupcao_auto()
+        if motivo != "":
+            _interromper_auto(motivo)
+            return
+        if _estado.vivos().is_empty():
+            break
+        if not _estado.pode_atacar_no_turno() or _estado.run.player.estamina_atual < BattleState.CUSTO_ATAQUE:
+            break
+        var melhor := _estado.escolher_melhor_parte_auto()
+        if melhor.is_empty():
+            break
+        _auto_indice = int(melhor["indice"])
+        _auto_parte = String(melhor["parte"])
+        var resultado := _estado.atacar(_auto_indice, _auto_parte)
+        _consumir_resultado(_auto_indice, _auto_parte, resultado)
+        if not _aberto or _estado == null or _estado.acabou():
+            _auto_rodando = false
+            return
+        await get_tree().create_timer(0.35).timeout
+        if not _aberto or _estado == null or not bool(_run.ataque_automatico):
+            _auto_rodando = false
+            return
+        var motivo_pos := _motivo_interrupcao_auto()
+        if motivo_pos != "":
+            _interromper_auto(motivo_pos)
+            return
+    _auto_rodando = false
+    if _aberto and _estado != null and _estado.turno_jogador and not _estado.acabou() and _run != null and bool(_run.ataque_automatico):
+        _botao_encerrar()
+
+
 func _cancelar_modo() -> void:
     _modo = "ataque"
     _essencia_id = ""
@@ -682,7 +807,7 @@ func _restaurar_dica() -> void:
 
 
 func _pode_agir() -> bool:
-    if not _aberto or _ocupado or _estado == null or not _estado.turno_jogador:
+    if not _aberto or _ocupado or _auto_rodando or _estado == null or not _estado.turno_jogador:
         return false
     if _estado.resultado != "":
         return false
@@ -693,8 +818,8 @@ func _modo_chance() -> String:
     if _modo == "habilidade":
         if _estado.run.classe_id == "guerreiro":
             return "guerreiro"
-        if _estado.run.classe_id == "rastreador":
-            return "rastreador"
+        if _estado.run.classe_id == "patrulheiro":
+            return "patrulheiro"
     return "basico"
 # ---------------------------------------------------------------- abertura
 
@@ -703,6 +828,10 @@ func abrir(estado: BattleState) -> void:
     _run = estado.run
     _aberto = true
     _ocupado = false
+    _auto_rodando = false
+    _auto_indice = -1
+    _auto_parte = ""
+    _membros_perdidos_inicio_auto = estado.run.player.membros_perdidos()
     _modo = "ataque"
     _essencia_id = ""
     _mortos_emitidos.clear()
@@ -722,6 +851,10 @@ func abrir(estado: BattleState) -> void:
         await get_tree().create_timer(0.7).timeout
         if _aberto:
             _executar_turno_inimigos()
+    elif _run != null and bool(_run.ataque_automatico):
+        await get_tree().create_timer(0.35).timeout
+        if _aberto and bool(_run.ataque_automatico):
+            _executar_ciclo_automatico()
 
 
 # ---------------------------------------------------------------- turno inimigo
@@ -764,6 +897,14 @@ func _executar_turno_inimigos() -> void:
         return
     _restaurar_dica()
     _atualizar()
+    if _run != null and bool(_run.ataque_automatico):
+        var motivo := _motivo_interrupcao_auto()
+        if motivo != "":
+            _interromper_auto(motivo)
+        else:
+            await get_tree().create_timer(0.25).timeout
+            if _aberto and bool(_run.ataque_automatico):
+                _executar_ciclo_automatico()
 
 
 func _verificar_fim() -> bool:
@@ -814,6 +955,11 @@ func _atualizar() -> void:
     var p: PlayerCharacter = _estado.run.player
     _titulo_turno.text = "SEU TURNO" if _estado.turno_jogador else "TURNO INIMIGO"
     _titulo_turno.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO if _estado.turno_jogador else ThemeFactory.COR_ALERTA)
+    if _ataques_label != null:
+        var rest := _estado.ataques_restantes()
+        var mx := _estado.max_ataques_turno()
+        _ataques_label.text = "Ataques: %d/%d" % [rest, mx]
+        _ataques_label.add_theme_color_override("font_color", Color(0.930, 0.420, 0.320) if rest <= 0 else ThemeFactory.COR_DESTAQUE)
 
     if _retrato.texture == null:
         _retrato.texture = PixelArt.gerar_emblema(_estado.run.classe_id)
@@ -822,7 +968,11 @@ func _atualizar() -> void:
 
     _definir_barra(_hs, _hs_txt, p.hp_atual, p.hp_maximo(), "%d/%d" % [roundi(p.hp_atual), roundi(p.hp_maximo())])
     _definir_barra(_est, _est_txt, p.estamina_atual, p.estamina_maxima(), "%d/%d" % [roundi(p.estamina_atual), roundi(p.estamina_maxima())])
-    _definir_barra(_san, _san_txt, _estado.run.survival.sanidade, 100.0, "%d%%" % roundi(_estado.run.survival.sanidade))
+    var s: SurvivalState = _estado.run.survival
+    var nome_san: String = s.nome_faixa_sanidade()
+    var txt_san := "%d%% %s" % [roundi(s.sanidade), nome_san] if nome_san != "" else "%d%%" % roundi(s.sanidade)
+    _definir_barra(_san, _san_txt, s.sanidade, 100.0, txt_san)
+    _san_txt.add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else ThemeFactory.COR_TEXTO)
 
     for id in _membros_labels:
         var label: Label = _membros_labels[id]
@@ -905,7 +1055,7 @@ func _atualizar_cartao(dados: Dictionary) -> void:
         var prefixo := "! " if telegrafo else ""
         botao.text = "%s%s  %d%%" % [prefixo, nome_parte, chance]
         botao.tooltip_text = "%s  -  %d/%d  -  acerto %d%%" % [String(parte.get("nome", chave)), roundi(hp), roundi(hp_max), chance]
-        botao.disabled = _ocupado or not _estado.turno_jogador
+        botao.disabled = _ocupado or _auto_rodando or not _estado.turno_jogador or (_modo == "ataque" and not _estado.pode_atacar_no_turno())
         if telegrafo:
             botao.add_theme_color_override("font_color", Color(0.980, 0.400, 0.300))
             botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.190, 0.045, 0.038, 0.96), Color(0.960, 0.240, 0.200)))
@@ -918,18 +1068,35 @@ func _atualizar_cartao(dados: Dictionary) -> void:
 
 
 func _atualizar_botoes() -> void:
-    var pode := _estado.turno_jogador and not _ocupado and _estado.resultado == ""
+    var pode := _estado.turno_jogador and not _ocupado and not _auto_rodando and _estado.resultado == ""
+    var pode_ofensivo := pode and _estado.pode_atacar_no_turno()
     for chave in _botoes:
-        (_botoes[chave] as Button).disabled = not pode
+        if chave == "auto":
+            (_botoes[chave] as Button).disabled = not _aberto or _estado.resultado != ""
+        elif chave == "atacar":
+            (_botoes[chave] as Button).disabled = not pode_ofensivo
+        else:
+            (_botoes[chave] as Button).disabled = not pode
     if _botoes.has("habilidade"):
         var bh: Button = _botoes["habilidade"]
-        bh.text = "2  HABILIDADE  |  %.0f Est" % _estado.custo_habilidade()
+        bh.text = "2 HABILIDADE | %.0f" % _estado.custo_habilidade()
+    if _botoes.has("fugir"):
+        var bf: Button = _botoes["fugir"]
+        bf.text = "5 FUGIR | %.0f" % _estado.custo_fugir()
+    if _botoes.has("auto") and _run != null:
+        var ba: Button = _botoes["auto"]
+        var ligado := bool(_run.ataque_automatico)
+        ba.text = "Auto: ON" if ligado else "Auto: OFF"
+        ba.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
+            Color(0.145, 0.115, 0.055, 0.96) if ligado else Color(0.048, 0.051, 0.062, 0.93),
+            ThemeFactory.COR_DESTAQUE if ligado else ThemeFactory.COR_BORDA
+        ))
     for chave in ["atacar", "habilidade", "defender", "intimidar", "fugir"]:
         if not _botoes.has(chave):
             continue
         var b: Button = _botoes[chave]
         var ativo := false
-        if chave == "atacar" and _modo == "ataque":
+        if chave == "atacar" and _modo == "ataque" and _estado.pode_atacar_no_turno():
             ativo = true
         elif chave == "habilidade" and (_modo == "habilidade" or _modo == "essencia" or _menu_habilidades.visible):
             ativo = true

@@ -7,7 +7,7 @@ Base modular: dados e regras puras não conhecem a cena; a cena apenas orquestra
 - `scripts/model/`: `player_character.gd` (ficha, fórmulas, ferimentos, XP e bestiário), `survival_state.gd` (fome/cansaço/tocha/sanidade/desmaio/descanso), `turn_clock.gd` (1008 turnos), `inimigo.gd` (dados do goblin), `armadilha.gd`, `combat_state.gd` (inimigos, armadilhas, cerco e ruído), `combat_rules.gd` (dano, esquiva, cerco, custos) e `goblin_db.gd` (variantes, escala e povoamento).
 - `scripts/world/`: `caverna.gd` (gerador procedural 90x90 fixo por run + LOS por Bresenham), `fog_of_war.gd` (shadowcasting e memória), `cave_view.gd` (chão, paredes, portais, giz, névoa), `player_actor.gd` (animação, tocha), `enemy_actor.gd` (sprite, barra de HP, alerta) e `enemy_field.gd` (camada de inimigos/armadilhas). `cave_map.gd` é só o fundo do menu.
 - `scripts/game/`: `game.gd` (turnos, entrada, combate do jogador, sobrevivência, visão, portais, morte) e `combate.gd` (IA dos goblins: campo de distâncias, visão, perseguição por som, cerco, buffs, maldições e armadilhas).
-- `scripts/ui/`: `main_menu.gd`, `hud.gd`, `minimap.gd` (só Rastreador), `character_sheet.gd` (com distribuição de pontos), `dialog_modal.gd`, `transition_screen.gd`, `end_screen.gd` (Puxão, Derrota e morte com resumo), `theme_factory.gd`.
+- `scripts/ui/`: `main_menu.gd`, `hud.gd`, `minimap.gd` (só Patrulheiro), `character_sheet.gd` (com distribuição de pontos e paladar), `dialog_modal.gd`, `transition_screen.gd`, `end_screen.gd` (Puxão, Derrota e morte com resumo), `theme_factory.gd`, `pause_menu.gd`, `loot_panel.gd`.
 - `scripts/art/`: `pixel_art.gd`, `cave_art.gd`, `goblin_art.gd`, `noise_util.gd`. Tudo desenhado por código.
 
 ## Fluxo de um turno
@@ -26,12 +26,12 @@ transparente (visão atual). A névoa vive em `CanvasLayer` próprio para não r
 
 ## Combate
 - Corpo a corpo por bump: 4 de estamina e 1 passo; dano por classe (FOR, ou AGI no Ladino).
-- À distância por clique: Rastreador e Mago, alcance 4 m, alvo visível, 6 de estamina e 2 passos.
-- Sacerdote: prece com H, fora de combate, recarga de 15 turnos (cura ferimento leve ou +18 sanidade).
+- À distância por clique: Patrulheiro e Mago, alcance 4 m, alvo visível, 6 de estamina e 2 passos.
+- Sacerdote: prece com H, fora de combate, recarga de 5 turnos (cura ferimento leve ou +18 sanidade).
 - `em_combate` fica ativo com goblin alertado ou dentro da névoa atual; desliga descanso e poções.
 - Cerco: 2 adjacentes = Flanqueado (esquiva pela metade, +25% dano); 3+ = Cercado (esquiva zero, +50% dano, Fratura com chance dobrada).
 - Ruído: passo 3 m, golpe 8 m. A IA persegue o ponto do som com um campo de distâncias próprio mesmo sem visão.
-- Armadilhas: invisíveis até reveladas (PER >= 6 iluminado a 1–2 m, ou passivo de Ladino/Rastreador); E adjacente desarma de graça.
+- Armadilhas: invisíveis até reveladas (PER >= 6 iluminado a 1–2 m, ou passivo de Ladino/Patrulheiro); E adjacente desarma de graça.
 - Ferimentos: Sangramento (3 HP/turno por alguns turnos), Fratura (-1 m até tratar ou dormir) e Infecção (fome 2x).
 - Poções: 3 iniciais, Q só fora de combate (40% do HP máximo, -12 sanidade vezes a dificuldade).
 - XP único por variante em `PlayerCharacter.bestiario_abatidos`: cheio na 1ª morte, 1 XP depois. Nível a cada 100*nível, +2 pontos livres na Ficha (C).

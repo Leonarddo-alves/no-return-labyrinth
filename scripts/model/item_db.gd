@@ -1,6 +1,6 @@
 class_name ItemDB
 extends RefCounted
-## Catálogo de itens do Andar 1: equipamentos, consumíveis, tesouros e itens nomeados.
+## Catálogo de itens do Andar 1: equipamentos, consumíveis, tesouros, saques e itens nomeados.
 ## Sem trava de classe: cada peça apenas declara a aptidão recomendada.
 
 const SLOTS := ["mao_principal", "mao_secundaria", "armadura", "colar", "anel"]
@@ -15,109 +15,202 @@ const NOMES_SLOTS := {
 
 const DEFS := {
     "tocha": {
-        "nome": "Tocha", "tipo": "tocha", "slot": "mao_secundaria", "peso": 0.6,
+        "nome": "Tocha", "tipo": "tocha", "slot": "mao_secundaria", "peso": 0.6, "valor_ouro": 5,
         "descricao": "Ilumina a caverna. Ocupe a mão secundária para manter a luz viva.",
     },
     "machado": {
         "nome": "Machado de Batalha", "tipo": "arma", "slot": "mao_principal", "peso": 3.5, "maos": 1,
+        "durabilidade_max": 75, "valor_ouro": 55,
         "aptidao": {"atributo": "FOR", "valor": 6}, "descricao": "Peso brutal em uma só mão.",
     },
     "espada_longa": {
         "nome": "Espada Longa", "tipo": "arma", "slot": "mao_principal", "peso": 2.8, "maos": 1,
+        "durabilidade_max": 75, "valor_ouro": 60,
         "aptidao": {"atributo": "FOR", "valor": 5}, "descricao": "Aço equilibrado, confiável.",
     },
     "adaga": {
         "nome": "Adaga Curta", "tipo": "arma", "slot": "mao_principal", "peso": 0.9, "maos": 1,
+        "durabilidade_max": 55, "valor_ouro": 40,
         "aptidao": {"atributo": "AGI", "valor": 5}, "descricao": "Rápida, silenciosa, cruel.",
     },
     "faca": {
         "nome": "Faca de Caça", "tipo": "arma", "slot": "mao_principal", "peso": 0.6, "maos": 1,
+        "durabilidade_max": 48, "valor_ouro": 30,
         "aptidao": {"atributo": "AGI", "valor": 3}, "descricao": "Uma lâmina simples e gasta.",
     },
     "maca": {
         "nome": "Maça Sagrada", "tipo": "arma", "slot": "mao_principal", "peso": 2.4, "maos": 1,
+        "durabilidade_max": 70, "valor_ouro": 52,
         "aptidao": {"atributo": "FOR", "valor": 4}, "descricao": "Ferro abençoado contra a carne.",
     },
     "cajado_curto": {
         "nome": "Cajado Curto", "tipo": "arma", "slot": "mao_principal", "peso": 1.4, "maos": 1,
+        "durabilidade_max": 55, "valor_ouro": 45,
         "aptidao": {"atributo": "INT", "valor": 5}, "descricao": "Um canal para a magia instável.",
     },
     "arco_curto": {
         "nome": "Arco Curto", "tipo": "arma", "slot": "mao_principal", "peso": 1.8, "maos": 2,
+        "durabilidade_max": 60, "valor_ouro": 50,
         "aptidao": {"atributo": "AGI", "valor": 5}, "descricao": "Ocupa as duas mãos; a tocha precisa ser guardada.",
     },
     "escudo": {
         "nome": "Escudo de Madeira", "tipo": "escudo", "slot": "mao_secundaria", "peso": 3.2,
+        "durabilidade_max": 65, "valor_ouro": 42, "defesa": 0.14,
         "aptidao": {"atributo": "FOR", "valor": 5}, "descricao": "Protege, mas a tocha fica guardada.",
     },
     "armadura_couro": {
         "nome": "Armadura de Couro", "tipo": "armadura", "slot": "armadura", "peso": 4.0,
+        "durabilidade_max": 70, "valor_ouro": 65, "defesa": 0.12,
         "bonus": {"VIT": 1},
         "aptidao": {"atributo": "VIT", "valor": 5}, "descricao": "Couro curtido sobre a pele.",
     },
     "manto_simples": {
         "nome": "Manto Simples", "tipo": "armadura", "slot": "armadura", "peso": 1.5,
+        "durabilidade_max": 50, "valor_ouro": 36, "defesa": 0.06,
         "bonus": {"INT": 1},
         "aptidao": {"atributo": "INT", "valor": 4}, "descricao": "Tecido gasto, cheiro de pó.",
     },
-    "racao": {
-        "nome": "Ração de Comida", "tipo": "racao", "peso": 0.5, "empilhavel": true, "usa": true,
-        "descricao": "Recupera Fome fora de combate.",
+    # Equipamentos dropados por monstros do Andar 1
+    "adaga_enferrujada": {
+        "nome": "Adaga Enferrujada", "tipo": "arma", "slot": "mao_principal", "peso": 0.8, "maos": 1,
+        "durabilidade_max": 36, "valor_ouro": 22,
+        "aptidao": {"atributo": "AGI", "valor": 3}, "descricao": "Lâmina corroída de goblin comum.",
     },
+    "espada_curta_lascada": {
+        "nome": "Espada Curta Lascada", "tipo": "arma", "slot": "mao_principal", "peso": 1.8, "maos": 1,
+        "durabilidade_max": 42, "valor_ouro": 30,
+        "aptidao": {"atributo": "FOR", "valor": 4}, "descricao": "Fio denteado, mas ainda corta carne.",
+    },
+    "arco_curto_gasto": {
+        "nome": "Arco Curto Gasto", "tipo": "arma", "slot": "mao_principal", "peso": 1.7, "maos": 2,
+        "durabilidade_max": 40, "valor_ouro": 36,
+        "aptidao": {"atributo": "AGI", "valor": 4}, "descricao": "Madeira ressecada. Ocupa as duas mãos.",
+    },
+    "adaga_leve": {
+        "nome": "Adaga Leve", "tipo": "arma", "slot": "mao_principal", "peso": 0.6, "maos": 1,
+        "durabilidade_max": 44, "valor_ouro": 32,
+        "aptidao": {"atributo": "AGI", "valor": 4}, "descricao": "Lâmina secundária dos arqueiros goblins.",
+    },
+    "couro_remendado": {
+        "nome": "Armadura de Couro Remendado", "tipo": "armadura", "slot": "armadura", "peso": 3.8,
+        "durabilidade_max": 52, "valor_ouro": 48, "defesa": 0.10,
+        "bonus": {"VIT": 1},
+        "aptidao": {"atributo": "VIT", "valor": 4}, "descricao": "Retalhos costurados com tendões de caça.",
+    },
+    "cajado_osso": {
+        "nome": "Cajado de Osso", "tipo": "arma", "slot": "mao_principal", "peso": 1.5, "maos": 1,
+        "durabilidade_max": 45, "valor_ouro": 52,
+        "bonus": {"INT": 1},
+        "aptidao": {"atributo": "INT", "valor": 5}, "descricao": "Entalhado em fêmur escurecido por rituais.",
+    },
+    "amuleto_tosco": {
+        "nome": "Amuleto Tosco", "tipo": "colar", "slot": "colar", "peso": 0.4, "valor_ouro": 42,
+        "bonus": {"PER": 1},
+        "descricao": "Dentes e pedra polida pendurados em cordão de couro.",
+    },
+    "clava_pesada": {
+        "nome": "Clava Pesada", "tipo": "arma", "slot": "mao_principal", "peso": 5.5, "maos": 2,
+        "durabilidade_max": 68, "valor_ouro": 85,
+        "bonus": {"FOR": 2},
+        "aptidao": {"atributo": "FOR", "valor": 7}, "descricao": "Tronco ferrado de Hobgoblin. Ocupa as duas mãos.",
+    },
+    "escudo_ferro_amassado": {
+        "nome": "Escudo de Ferro Amassado", "tipo": "escudo", "slot": "mao_secundaria", "peso": 4.5,
+        "durabilidade_max": 64, "valor_ouro": 75, "defesa": 0.20,
+        "bonus": {"VIT": 1},
+        "aptidao": {"atributo": "FOR", "valor": 6}, "descricao": "Pesado e marcado por golpes, mas aguenta impacto.",
+    },
+    "armadura_pesada_gasta": {
+        "nome": "Armadura Pesada Gasta", "tipo": "armadura", "slot": "armadura", "peso": 7.5,
+        "durabilidade_max": 76, "valor_ouro": 115, "defesa": 0.22,
+        "bonus": {"VIT": 2},
+        "aptidao": {"atributo": "VIT", "valor": 6}, "descricao": "Placas amassadas de ferro bruto.",
+    },
+    "presas_cerbero": {
+        "nome": "Presas do Cérbero", "tipo": "tesouro", "peso": 1.4, "valor_ouro": 220,
+        "descricao": "Troféu raro de três presas gigantes. Vale uma fortuna na cidade.",
+    },
+    # Consumíveis e tesouros
     "oleo_tocha": {
-        "nome": "Óleo de Tocha", "tipo": "oleo", "peso": 0.6, "empilhavel": true, "usa": true,
+        "nome": "Óleo de Tocha", "tipo": "oleo", "peso": 0.6, "empilhavel": true, "usa": true, "valor_ouro": 14,
         "descricao": "Recarrega o combustível da tocha.",
     },
+    "pedra_magica_pequena": {
+        "nome": "Pedra Mágica Pequena", "tipo": "tesouro", "peso": 0.2, "empilhavel": true, "valor_ouro": 15,
+        "descricao": "Lasca luminosa pequena. Vale ouro na cidade.",
+    },
     "pedra_magica": {
-        "nome": "Pedra Mágica", "tipo": "tesouro", "peso": 0.3, "empilhavel": true,
+        "nome": "Pedra Mágica", "tipo": "tesouro", "peso": 0.3, "empilhavel": true, "valor_ouro": 30,
         "descricao": "Fragmento luminoso. Vale ouro na cidade.",
     },
+    "pedra_magica_media": {
+        "nome": "Pedra Mágica Média", "tipo": "tesouro", "peso": 0.5, "empilhavel": true, "valor_ouro": 60,
+        "descricao": "Núcleo mágico polido. Bom valor na cidade.",
+    },
+    "pedra_magica_grande": {
+        "nome": "Pedra Mágica Grande", "tipo": "tesouro", "peso": 0.9, "empilhavel": true, "valor_ouro": 140,
+        "descricao": "Gema mágica densa de criatura lendária.",
+    },
     "frasco_essencia": {
-        "nome": "Frasco de Essência", "tipo": "frasco", "peso": 0.5,
+        "nome": "Frasco de Essência", "tipo": "frasco", "peso": 0.5, "valor_ouro": 300,
         "descricao": "Só um Mago sabe guardar uma Essência sem absorvê-la.",
     },
     "essencia_guardada": {
-        "nome": "Essência Engarrafada", "tipo": "essencia_guardada", "peso": 0.1,
+        "nome": "Essência Engarrafada", "tipo": "essencia_guardada", "peso": 0.1, "valor_ouro": 500,
         "descricao": "Uma Essência preservada no frasco.",
     },
     "item_desconhecido": {
-        "nome": "Item Não-Identificado", "tipo": "desconhecido", "peso": 0.5,
+        "nome": "Item Não-Identificado", "tipo": "desconhecido", "peso": 0.5, "valor_ouro": 40,
         "descricao": "Não se sabe o que é. Pode estar amaldiçoado.",
     },
+    "mapa_cadaver": {
+        "nome": "Mapa Rabiscado de Explorador", "tipo": "mapa", "peso": 0.2, "valor_ouro": 18,
+        "descricao": "Um pergaminho encontrado em um cadáver. Pode ser equipado no slot inferior (M) — mas nem todo mapa é confiável.",
+    },
+    # Itens Nomeados do Andar 1
     "coleira_ferro": {
-        "nome": "Coleira de Ferro do Cérbero", "tipo": "colar", "slot": "colar", "peso": 1.2,
+        "nome": "Coleira de Ferro do Cérbero", "tipo": "colar", "slot": "colar", "peso": 1.2, "valor_ouro": 450,
         "nomeado": true, "bonus": {"VIT": 7}, "intimidacao": 8, "sanidade_escuro": 0.5,
         "descricao": "+7 VIT, +8 Intimidação. Reduz em 50% a perda de Sanidade no escuro.",
     },
     "presa_trplice": {
         "nome": "Presa Tríplice de Kael", "tipo": "arma", "slot": "mao_principal", "peso": 1.0, "maos": 1,
+        "durabilidade_max": 95, "valor_ouro": 520,
         "nomeado": true, "bonus": {"AGI": 10}, "olho_avaliador": 6, "critico_sangramento": true,
         "aptidao": {"atributo": "AGI", "valor": 6},
         "descricao": "+10 AGI, +6 Olho de Avaliador. Críticos aplicam Sangramento ou Veneno.",
     },
     "adaga_dentada": {
         "nome": "Adaga Dentada de Snik", "tipo": "arma", "slot": "mao_principal", "peso": 0.8, "maos": 1,
+        "durabilidade_max": 90, "valor_ouro": 420,
         "nomeado": true, "bonus": {"AGI": 9}, "passo_fantasma": 6, "revela_armadilhas": 2.0,
         "aptidao": {"atributo": "AGI", "valor": 6},
         "descricao": "+9 AGI, +6 Passo Fantasma. Revela armadilhas no escuro em até 2 m.",
     },
     "cajado_totemico": {
         "nome": "Cajado Totêmico de Grak", "tipo": "arma", "slot": "mao_principal", "peso": 2.2, "maos": 2,
+        "durabilidade_max": 95, "valor_ouro": 460,
         "nomeado": true, "bonus": {"INT": 11}, "senso_magico": 6, "detecao_magica": 4, "avisa_fenda": true,
         "aptidao": {"atributo": "INT", "valor": 7},
         "descricao": "+11 INT, +6 Senso Mágico, +4 Detecção Mágica. Avisa a direção de Fendas Instáveis.",
     },
 }
 
-const EQUIPAVEIS_ALEATORIOS := ["espada_longa", "adaga", "arco_curto", "escudo", "armadura_couro", "manto_simples"]
+const EQUIPAVEIS_ALEATORIOS := [
+    "espada_longa", "adaga", "arco_curto", "escudo", "armadura_couro", "manto_simples", "amuleto_tosco",
+]
 
 
 static func dados(id: String) -> Dictionary:
-    return DEFS.get(id, {})
+    if DEFS.has(id):
+        return DEFS[id]
+    if FoodDB.eh_comida(id):
+        return FoodDB.dados(id)
+    return {}
 
 
 static func existe(id: String) -> bool:
-    return DEFS.has(id)
+    return DEFS.has(id) or FoodDB.eh_comida(id)
 
 
 static func nome(id: String) -> String:
@@ -125,6 +218,8 @@ static func nome(id: String) -> String:
 
 
 static func tipo(id: String) -> String:
+    if FoodDB.eh_comida(id):
+        return "comida"
     return String(dados(id).get("tipo", "misc"))
 
 
@@ -132,7 +227,10 @@ static func slot(id: String) -> String:
     return String(dados(id).get("slot", ""))
 
 
-static func peso(id: String) -> float:
+static func peso(id: String, entrada := {}) -> float:
+    if FoodDB.eh_comida(id):
+        var tam := String(entrada.get("tamanho", FoodDB.dados(id).get("tamanho", "Media")))
+        return FoodDB.peso_tamanho(tam)
     return float(dados(id).get("peso", 0.0))
 
 
@@ -157,6 +255,8 @@ static func descricao(id: String) -> String:
 
 
 static func empilhavel(id: String) -> bool:
+    if FoodDB.eh_comida(id):
+        return false
     return bool(dados(id).get("empilhavel", false))
 
 
@@ -165,7 +265,88 @@ static func equipavel(id: String) -> bool:
 
 
 static func usa(id: String) -> bool:
+    if FoodDB.eh_comida(id):
+        return true
     return bool(dados(id).get("usa", false))
+
+
+static func tem_durabilidade(id: String) -> bool:
+    var t := tipo(id)
+    return (t == "arma" or t == "escudo" or t == "armadura") and int(dados(id).get("durabilidade_max", 0)) > 0
+
+
+static func durabilidade_max(id: String) -> int:
+    return int(dados(id).get("durabilidade_max", 0))
+
+
+static func valor_ouro(id: String) -> int:
+    return int(dados(id).get("valor_ouro", 25))
+
+
+static func defesa_item(id: String) -> float:
+    return float(dados(id).get("defesa", 0.0))
+
+
+static func criar_equipamento_com_durabilidade(id: String, frac_dur := 1.0) -> Dictionary:
+    var entrada := {"id": id, "qtd": 1, "identificado": true, "amaldicoado": false}
+    if tem_durabilidade(id):
+        var dmax := durabilidade_max(id)
+        var atual := clampi(roundi(float(dmax) * frac_dur), 1, dmax)
+        entrada["durabilidade_max"] = dmax
+        entrada["durabilidade_atual"] = atual
+        var r := float(atual) / float(dmax)
+        entrada["aviso_50"] = r < 0.50
+        entrada["aviso_25"] = r < 0.25
+        entrada["aviso_5"] = r < 0.05
+        entrada["quebrado"] = atual <= 0
+    return entrada
+
+
+static func gerar_saque_inimigo(variante: String, rng: RandomNumberGenerator) -> Array:
+    var itens: Array = []
+    match variante:
+        "comum":
+            var arma := "adaga_enferrujada" if rng.randf() < 0.55 else "espada_curta_lascada"
+            itens.append(criar_equipamento_com_durabilidade(arma, rng.randf_range(0.30, 0.75)))
+            itens.append(FoodDB.criar_entrada("carne_goblin_pequena", "Pequena", 1))
+            if rng.randf() < 0.60:
+                itens.append({"id": "pedra_magica_pequena", "qtd": 1, "identificado": true, "amaldicoado": false})
+        "arqueiro":
+            var arma := "arco_curto_gasto" if rng.randf() < 0.55 else "adaga_leve"
+            itens.append(criar_equipamento_com_durabilidade(arma, rng.randf_range(0.30, 0.75)))
+            itens.append(FoodDB.criar_entrada("carne_goblin_pequena", "Pequena", 1))
+            itens.append({"id": "pedra_magica", "qtd": 1, "identificado": true, "amaldicoado": false})
+        "cacador":
+            var eq := "faca" if rng.randf() < 0.50 else "couro_remendado"
+            itens.append(criar_equipamento_com_durabilidade(eq, rng.randf_range(0.30, 0.75)))
+            var carne := "carne_goblin_media" if rng.randf() < 0.50 else "carne_goblin_pequena"
+            itens.append(FoodDB.criar_entrada(carne, "", 1))
+            itens.append({"id": "pedra_magica", "qtd": 1, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.05:
+                itens.append(criar_equipamento_com_durabilidade("adaga_dentada", rng.randf_range(0.55, 0.85)))
+        "xama":
+            var eq := "cajado_osso" if rng.randf() < 0.55 else "amuleto_tosco"
+            itens.append(criar_equipamento_com_durabilidade(eq, rng.randf_range(0.30, 0.75)))
+            itens.append(FoodDB.criar_entrada("carne_goblin_pequena", "Pequena", 1))
+            itens.append({"id": "pedra_magica_media", "qtd": 1, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.06:
+                itens.append(criar_equipamento_com_durabilidade("cajado_totemico", rng.randf_range(0.55, 0.85)))
+        "hobgoblin":
+            var opcoes := ["clava_pesada", "escudo_ferro_amassado", "armadura_pesada_gasta"]
+            var eq := String(opcoes[rng.randi_range(0, opcoes.size() - 1)])
+            itens.append(criar_equipamento_com_durabilidade(eq, rng.randf_range(0.30, 0.75)))
+            itens.append(FoodDB.criar_entrada("carne_hobgoblin_media", "Media", 1))
+            itens.append({"id": "pedra_magica_grande", "qtd": 1, "identificado": true, "amaldicoado": false})
+        "cerbero":
+            itens.append({"id": "presas_cerbero", "qtd": 1, "identificado": true, "amaldicoado": false})
+            itens.append(FoodDB.criar_entrada("carne_cerbero_grande", "Grande", 1))
+            var nomeado_id := CerberoDB.nomeado_aleatorio(rng)
+            itens.append(criar_equipamento_com_durabilidade(nomeado_id, 1.0))
+    if variante != "cerbero" and rng.randf() < 0.14:
+        var amaldicoado := rng.randf() < 0.28
+        var resultado := String(EQUIPAVEIS_ALEATORIOS[rng.randi_range(0, EQUIPAVEIS_ALEATORIOS.size() - 1)])
+        itens.append({"id": "item_desconhecido", "qtd": 1, "identificado": false, "amaldicoado": amaldicoado, "resultado": resultado})
+    return itens
 
 
 static func kit_inicial(classe_id: String) -> Dictionary:
@@ -186,7 +367,7 @@ static func kit_inicial(classe_id: String) -> Dictionary:
         "ladino":
             equipados["mao_principal"] = "adaga"
             extra.append("faca")
-        "rastreador":
+        "patrulheiro":
             equipados["mao_principal"] = "faca"
             extra.append("arco_curto")
         "mago":
@@ -197,8 +378,9 @@ static func kit_inicial(classe_id: String) -> Dictionary:
             equipados["mao_principal"] = "maca"
     var mochila: Array = []
     for id in extra:
-        mochila.append({"id": id, "qtd": 1, "identificado": true, "amaldicoado": false})
-    mochila.append({"id": "racao", "qtd": 3, "identificado": true, "amaldicoado": false})
+        mochila.append(criar_equipamento_com_durabilidade(String(id), 1.0))
+    for comida in FoodDB.entradas_iniciais(classe_id):
+        mochila.append(comida)
     mochila.append({"id": "oleo_tocha", "qtd": 2, "identificado": true, "amaldicoado": false})
     mochila.append({"id": "pedra_magica", "qtd": 2, "identificado": true, "amaldicoado": false})
     return {"equipados": equipados, "mochila": mochila}

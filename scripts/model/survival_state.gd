@@ -3,22 +3,29 @@ extends RefCounted
 ## Sobrevivência: fome, cansaço, combustível da tocha e sanidade.
 ## Todas as taxas por turno são escaladas pelo multiplicador da dificuldade.
 
-const FOME_POR_TURNO := 0.15
-const CANSACO_POR_TURNO := 1.2
-const CANSACO_PASSO_EXTRA := 0.7
-const TOCHA_POR_TURNO := 0.9
-const SANIDADE_POR_TURNO := 0.12
+const FOME_POR_TURNO := 1.5
+const FOME_POR_METRO := 0.4
+const FOME_POR_METRO_SOBRECARGA := 0.8
+const FOME_RODADA_COMBATE := 2.0
+const FOME_ACAO_COMBATE := 1.5
+const CANSACO_POR_TURNO := 2.8
+const CANSACO_PASSO_EXTRA := 1.4
+const TOCHA_POR_TURNO := 2.2
+const SANIDADE_POR_TURNO := 0.30
 const SANIDADE_BREU_MULT := 3.0
 
 const LIMIAR_FOME_CRITICA := 20.0
 const DANO_FOME_CRITICA := 2.0
 const LIMIAR_EXAUSTAO := 85.0
 
-const RECUPERACAO_ESTAMINA := 8.0
-const DESCANSO_TURNOS := 20
-const DESCANSO_REDUCAO_CANSACO := 45.0
+const RECUPERACAO_ESTAMINA := 10.0
+const DESCANSO_TURNOS := 24
+const DESCANSO_REDUCAO_CANSACO := 75.0
+const DESCANSO_FOME := 25.0
+const DESCANSO_TOCHA := 30.0
+const DESCANSO_SANIDADE := 4.0
 const DESMAIO_TURNOS := 3
-const DESMAIO_REDUCAO_CANSACO := 12.0
+const DESMAIO_REDUCAO_CANSACO := 18.0
 
 var fome := 100.0
 var cansaco := 0.0
@@ -34,13 +41,35 @@ func configurar(dificuldade: Dictionary) -> void:
     limite_desmaio = float(dificuldade.get("limite_desmaio", 100.0))
 
 
-func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0) -> Dictionary:
+func consumir_fome(jogador: PlayerCharacter, quantidade: float) -> bool:
+    var antes := fome
+    var dreno := quantidade * multiplicador
+    if jogador != null and jogador.ferimentos.has("infeccao"):
+        dreno *= 2.0
+    fome = maxf(0.0, fome - dreno)
+    return antes >= LIMIAR_FOME_CRITICA and fome < LIMIAR_FOME_CRITICA
+
+
+func gastar_fome_passo(jogador: PlayerCharacter) -> bool:
+    var base := FOME_POR_METRO_SOBRECARGA if (jogador != null and jogador.sobrecarregado()) else FOME_POR_METRO
+    return consumir_fome(jogador, base)
+
+
+func gastar_fome_acao_combate(jogador: PlayerCharacter) -> bool:
+    return consumir_fome(jogador, FOME_ACAO_COMBATE)
+
+
+func gastar_fome_rodada_combate(jogador: PlayerCharacter) -> bool:
+    return consumir_fome(jogador, FOME_RODADA_COMBATE)
+
+
+func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0, cobrar_fome := true) -> Dictionary:
     var eventos := {}
 
-    var dreno_fome := FOME_POR_TURNO * multiplicador
-    if jogador.ferimentos.has("infeccao"):
-        dreno_fome *= 2.0
-    fome = maxf(0.0, fome - dreno_fome)
+    if cobrar_fome:
+        var entrou_critica := consumir_fome(jogador, FOME_POR_TURNO)
+        if entrou_critica:
+            eventos["alerta_fome"] = true
 
     var ganho := CANSACO_POR_TURNO
     if andou_todos:
@@ -95,21 +124,36 @@ func recuperar_estamina_fim_turno(jogador: PlayerCharacter) -> float:
 
 
 func descansar(jogador: PlayerCharacter) -> Dictionary:
-    var turnos := 0
     var eventos := {}
-    var cancelar_ganho := -CANSACO_POR_TURNO * multiplicador
-    for i in DESCANSO_TURNOS:
-        var ev := processar_turno(jogador, false, cancelar_ganho)
-        for chave in ev:
-            eventos[chave] = ev[chave]
-        turnos += 1
-        if jogador.hp_atual <= 0.0:
-            break
+    var entrou_critica := consumir_fome(jogador, DESCANSO_FOME)
+    if entrou_critica:
+        eventos["alerta_fome"] = true
+
+    var tocha_antes := tocha
+    tocha = maxf(0.0, tocha - DESCANSO_TOCHA * multiplicador)
+    if tocha_antes > 0.0 and tocha <= 0.0:
+        eventos["tocha_apagada"] = true
+
+    var dreno_san := DESCANSO_SANIDADE + jogador.dreno_sanidade_amaldicoado() * 4.0
+    if tocha <= 0.0:
+        dreno_san *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
+    if jogador.trauma_mutilacao and not jogador.imune_panico():
+        dreno_san *= 2.0
+    sanidade = maxf(0.0, sanidade - dreno_san * multiplicador)
+
+    if fome < LIMIAR_FOME_CRITICA:
+        jogador.hp_atual = maxf(0.0, jogador.hp_atual - DANO_FOME_CRITICA * 3.0)
+        eventos["fome_critica"] = true
+
+    if jogador.regenera_fora_combate() and jogador.hp_atual > 0.0:
+        jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + float(DESCANSO_TURNOS))
+        eventos["regen_cerbero"] = true
+
     cansaco = maxf(0.0, cansaco - DESCANSO_REDUCAO_CANSACO)
     jogador.estamina_atual = jogador.estamina_maxima()
     jogador.curar_ferimento("fratura")
     jogador.curar_ferimento("infeccao")
-    return {"turnos": turnos, "eventos": eventos}
+    return {"turnos": DESCANSO_TURNOS, "eventos": eventos}
 
 
 func pode_desmaiar() -> bool:
@@ -126,3 +170,36 @@ func fome_critica() -> bool:
 
 func tocha_ratio() -> float:
     return clampf(tocha / 100.0, 0.0, 1.0)
+
+
+## 0 = Estável (>40%), 1 = Abalado (21-40%), 2 = Delírio (1-20%), 3 = Colapso (0%)
+func faixa_sanidade() -> int:
+    if sanidade <= 0.0:
+        return 3
+    if sanidade <= 20.0:
+        return 2
+    if sanidade <= 40.0:
+        return 1
+    return 0
+
+
+func nome_faixa_sanidade() -> String:
+    match faixa_sanidade():
+        1:
+            return "Abalado"
+        2:
+            return "Delírio"
+        3:
+            return "Colapso"
+    return ""
+
+
+func cor_faixa_sanidade() -> Color:
+    match faixa_sanidade():
+        1:
+            return Color(0.900, 0.740, 0.340)
+        2:
+            return Color(0.760, 0.440, 0.920)
+        3:
+            return Color(0.950, 0.280, 0.260)
+    return Color(0.280, 0.540, 0.540)

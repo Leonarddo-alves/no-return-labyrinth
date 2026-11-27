@@ -254,7 +254,7 @@ static func gerar_emblema(id: String) -> ImageTexture:
             _linha(img, 18, 19, 15, 16, ouro)
             _linha(img, 19, 21, 17, 19, madeira)
             _pintar(img, 20, 22, ouro)
-        "rastreador":
+        "patrulheiro":
             for i in 13:
                 var ang := -1.15 + float(i) * 0.19
                 _pintar(img, int(10.0 + cos(ang) * 6.0), int(12.0 + sin(ang) * 9.5), madeira)

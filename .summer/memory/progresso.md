@@ -49,3 +49,27 @@ Etapa 5 (Layout de combate em 3 zonas, Essências, Mochila/Nomeados e Boss Cérb
 - Inventário (I), Equipado vs Mochila, Tocha na Mão Secundária, sem trava de classe com penalidade de aptidão, sobrecarga (-2m e +50% cansaço), Largar/Recolher Mochila (B/E), Itens Não-Identificados/Amaldiçoados com trava real em equipar/desequipar, e os 4 Itens Nomeados do Andar 1 com efeitos ativos em combate/exploração.
 - Boss opcional Cérbero (gatilho oculto no Dia 7 com 5 variantes abatidas, fuga dos Goblins, perseguição ativa no mapa, Aura de Pavor -6 Sanidade, 5 partes, Patas reduzem esquiva e abrem vulnerabilidade do Corpo, regeneração das 3 cabeças em 2t, 500 XP, 75% Essência, Catalisador de Fenda e Item Nomeado).
 - GDD oficial salvo em `GDD.md` na raiz e referenciado em `AGENTS.md`.
+
+Ajustes pós-Etapa 5 (Balanceamento e QoL):
+- Limite dinâmico de ataques por turno em `PlayerCharacter` (base 2 + itens + essências, teto 5), contador `"Ataques: X/Y"` na tela de combate, custos/recuperação de Estamina recalibrados (`22 / 28-35 / 12 / 12 / 18`, regen `16 + VIT`).
+- Escala do dia atualizada para 30 min/turno (48 turnos/dia, 336 turnos em 7 dias), dormir no chão (R) de 12h (24 turnos, -25 Fome, -30 Tocha, -75 Cansaço), e fome baseada em atividade (-1.5/turno, -0.4/m ou -0.8/m sobrecarregado, -2.0/rodada de combate e -1.5/ação).
+- Indicador visual flutuante de passos (`● ● ○ ○  2/4m`) no `PlayerActor` com destaque em 1 passo restante.
+- Movimentação contínua ao segurar WASD/Setas (0.18s inicial / 0.11s repetição) com freios de segurança obrigatórios.
+- Menu de pausa (`Esc`) em `PauseMenu` com Configurações (`Ataque Automático`) + botão `[Auto: OFF/ON]` na barra de combate com interrupções de segurança (telégrafo, parte/alvo destruído, HP < 35%, amputação).
+
+Sistemas de Profundidade (Patrulheiro, Classes Secretas, Corrupção do Sacerdote, Saque, Durabilidade e Comida/Paladar):
+- Renomeação completa de `Rastreador` para `Patrulheiro` em todos os scripts, UI e docs.
+- `classes_secretas: Array[String]` com limite oculto de 3 (`MAX_CLASSES_SECRETAS_OCULTO`) e verificação de conflito sagrado/profano + mensagem diegética no log.
+- Corrupção Oculta do Sacerdote (`corrupcao_fe`, estágios 0–4, `cargo_igreja`, `prestigio_igreja`), gatilhos silenciosos (carne de monstro, item amaldiçoado, Essência Xamã/Cérbero, combate com Sanidade < 15%), mensagens diegéticas e conversão no Estágio 4 para `Sacerdote Corrompido` + `Prece Profana`.
+- Loot garantido de todos os inimigos (`ItemDB.gerar_saque_inimigo` com durabilidade 30%–75%) + `LootPanel` automático pós-combate e reabrível por `E` no marcador do chão (`ItensField`).
+- Durabilidade em armas/escudos/armaduras com alertas progressivos `<50%`/`<25%`/`<5%`/`0%` (pausando Auto-Ataque em `<5%` e `0%`), alerta no HUD e ganchos `calcular_custo_reparo()`/`reparar_completo()`.
+- `FoodDB`: comida por tamanho/estado com envelhecimento pelo relógio (inclusive 12h de sono), comidas iniciais por classe, paladar híbrido (classe + sorteio individual sem conflito com comida inicial), carne de monstro por tolerância e sistema de vômito por nojo com 4m de ruído.
+
+Melhorias de Automação (Combate Inteligente + Auto-Comida):
+- `BattleState.escolher_melhor_parte_auto()` seleciona automaticamente a parte intacta com maior % de acerto (desempate: letais Cabeça/Tronco -> menor HP da parte -> menor HP do inimigo) sem precisar de clique manual, recalculando no meio do turno se a parte/inimigo cair; mantém todas as interrupções de segurança (telégrafo, HP < 35%, amputação, arma < 5% ou quebrada).
+- Comida Automática persistida em `user://config.cfg` (`PauseMenu` + indicador rápido em `InventoryScreen`): toggle, limiar regulável 10%–80% (passos de 5%, padrão 35%) e sub-toggle `Permitir comida arriscada`. Prioridade em `FoodDB.escolher_comida_automatica()` (Frescas com menor validade restante -> Passadas seguras -> arriscadas se permitido), disparando apenas fora de combate com aviso anti-spam.
+
+Aprofundamento das Cavernas (Sanidade em 3 Faixas, POIs e Mapas de Cadáver):
+- Sanidade em 3 faixas (`SurvivalState.faixa_sanidade()`, HUD + Combate): Abalado (21-40%: -10% precisão em partes pequenas + sussurros paranoicos), Delírio (1-20%: Vultos Falsos na borda da visão que dissipam a <=2m com -3 Sanidade sem combate, -20% precisão, 15% hesitação/pânico -1 ataque pausando Auto-Ataque), Colapso (0%: Vultos frequentes, -30% precisão, Fugir 2x Estamina=36, 20% passo em pânico aleatório, corrupção oculta acelerada no Sacerdote).
+- 12 Pontos de Interesse (`PoiDB`, `PoiModal`, `ItensField`) fora da zona segura de 10m: 5 Cadáveres de Exploradores (equipamento 20-60%, suprimentos, bilhete de lore, 65% Mapa de Cadáver), 2 Altares Profanados (Rezar/Purificar vs Profanar/Vasculhar), 3 Colônias de Cogumelos (Comestível/Alucinógeno/Venenoso revelados por Patrulheiro ou PER>=7) e 2 Acampamentos Abandonados (suprimento + redução drástica de emboscada ao dormir com R a <=2m).
+- Mapas de Cadáver (`MapDB`, `Minimap` modo pergaminho): slot inferior oculto para não-Patrulheiros até coletar pergaminho (auto-equipado se vazio, `I` abrir/descartar, `M` alternar/ocultar); Patrulheiro preserva 100% seu mapa real vivo podendo alternar `M` para pergaminhos. 3 tipos secretos com nomes neutros (Tipo A Incompleto 45%, Tipo B Errado 35%, Tipo C Louco 20% com -5 Sanidade na 1ª visualização) e detecção orgânica de contradições riscadas em tinta vermelha.

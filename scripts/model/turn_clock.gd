@@ -1,6 +1,6 @@
 class_name TurnClock
 extends RefCounted
-## Relógio da distorção espaço-tempo: 10 minutos por turno, 7 dias (1008 turnos).
+## Relógio da distorção espaço-tempo: 30 minutos por turno, 7 dias (336 turnos).
 
 var turno := 0
 

@@ -8,10 +8,10 @@ const ART_TILE := 16                   # pixels de arte por metro (escala 2x)
 const MAP_LARGURA := 35
 const MAP_ALTURA := 35
 
-const MINUTOS_POR_TURNO := 10
+const MINUTOS_POR_TURNO := 30
 const DIAS_TOTAL := 7
-const TURNOS_POR_DIA := 144            # 24h / 10 min
-const TURNOS_TOTAL := 1008             # 7 dias = 168 horas
+const TURNOS_POR_DIA := 48             # 24h / 30 min
+const TURNOS_TOTAL := 336              # 7 dias = 168 horas
 
 const MOVIMENTO_TETO := 5
 const ESTAMINA_POR_METRO := 2.0

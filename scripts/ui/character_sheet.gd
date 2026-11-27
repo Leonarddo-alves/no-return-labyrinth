@@ -63,12 +63,14 @@ func _montar() -> void:
     corpo.add_child(esquerda)
 
     _adicionar_linha(esquerda, "classe_base", "Classe Base", "—")
-    _adicionar_linha(esquerda, "classe_secreta", "Classe Secreta", "—")
+    _adicionar_linha(esquerda, "classe_secreta", "Classes Secretas", "—")
     _adicionar_linha(esquerda, "nivel", "Nível / XP", "—")
     _adicionar_linha(esquerda, "pocoes", "Poções", "—")
     _adicionar_linha(esquerda, "ferimentos", "Ferimentos", "—")
     _adicionar_linha(esquerda, "peso", "Peso", "—")
     _adicionar_linha(esquerda, "movimento", "Movimento Máximo", "—")
+    _adicionar_linha(esquerda, "paladar_gosta", "Paladar (Gosta)", "—")
+    _adicionar_linha(esquerda, "paladar_nojo", "Paladar (Nojo)", "—")
 
     var titulo_membros := ThemeFactory.rotulo("MEMBROS", 11, ThemeFactory.COR_TEXTO_FRACO)
     esquerda.add_child(titulo_membros)
@@ -169,7 +171,7 @@ func atualizar(run) -> void:
     _run = run
     var p: PlayerCharacter = run.player
     _valores["classe_base"].text = p.classe_base
-    _valores["classe_secreta"].text = p.classe_secreta
+    _valores["classe_secreta"].text = p.classes_secretas_texto()
     _valores["nivel"].text = "Nível %d  ·  %d/%d XP" % [p.nivel, p.xp, p.xp_para_proximo()]
     _valores["pocoes"].text = "%d  (Q fora de combate)" % p.pocoes
     _valores["ferimentos"].text = p.ferimentos_texto()
@@ -179,6 +181,10 @@ func atualizar(run) -> void:
         botao.disabled = p.pontos_atributo <= 0
     _valores["peso"].text = "%.1f / %d kg" % [p.peso_atual, roundi(p.capacidade_peso())]
     _valores["movimento"].text = "%d m por turno" % p.movimento_maximo_turno()
+    _valores["paladar_gosta"].text = FoodDB.texto_tags(p.paladar_gostos)
+    _valores["paladar_gosta"].add_theme_font_size_override("font_size", 11)
+    _valores["paladar_nojo"].text = FoodDB.texto_tags(p.paladar_nojos)
+    _valores["paladar_nojo"].add_theme_font_size_override("font_size", 11)
     for id in _membros_labels:
         var label: Label = _membros_labels[id]
         if p.membro_intacto(id):
@@ -237,7 +243,7 @@ func _atualizar_essencias(p: PlayerCharacter) -> void:
         efeitos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         linha.add_child(efeitos)
         custo = maxi(custo, p.custo_remocao_essencia(id))
-    if p.classe_secreta == PlayerCharacter.CLASSE_SECRETA_QUIMERA:
+    if p.tem_classe_secreta(PlayerCharacter.CLASSE_SECRETA_QUIMERA):
         _ess_nota.text = "Quimera desperta: 9 slots. Seladas — só um Xamã na cidade as remove, com perda de Sanidade. Custo atual: %d de ouro (dobra por cópia)." % custo
     elif p.essencias_preenchidas() > 0:
         _ess_nota.text = "Selada — só pode ser removida pagando um Xamã na cidade, com perda de Sanidade. Custo atual: %d de ouro (dobra por cópia)." % custo

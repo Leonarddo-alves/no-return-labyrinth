@@ -26,11 +26,11 @@ func construir(mapa: Caverna, combate: CombatState) -> void:
 func adicionar_inimigo(inimigo: Inimigo) -> void:
     if inimigo == null or _mapa == null or _atores.has(inimigo):
         return
-    var ator := EnemyActor.new()
-    ator.inimigo = inimigo
-    ator.position = _mapa.celula_para_mundo(inimigo.celula)
-    add_child(ator)
-    _atores[inimigo] = ator
+    var novo_ator := EnemyActor.new()
+    novo_ator.inimigo = inimigo
+    novo_ator.position = _mapa.celula_para_mundo(inimigo.celula)
+    add_child(novo_ator)
+    _atores[inimigo] = novo_ator
 
 
 func _criar_sprite_armadilha(armadilha: Armadilha) -> void:
@@ -71,24 +71,24 @@ func ator_em(celula: Vector2i) -> EnemyActor:
 
 
 func mover(inimigo: Inimigo, destino: Vector2i) -> void:
-    var ator: EnemyActor = _atores.get(inimigo)
-    if ator == null or _mapa == null:
+    var no_ator: EnemyActor = _atores.get(inimigo)
+    if no_ator == null or _mapa == null:
         return
-    ator.mover_para(_mapa.celula_para_mundo(destino))
+    no_ator.mover_para(_mapa.celula_para_mundo(destino))
 
 
 func flutuar(inimigo: Inimigo, texto: String, cor: Color) -> void:
-    var ator: EnemyActor = _atores.get(inimigo)
-    if ator == null:
+    var no_ator: EnemyActor = _atores.get(inimigo)
+    if no_ator == null:
         return
-    ator.flutuar(texto, cor)
+    no_ator.flutuar(texto, cor)
 
 
 func derrubar(inimigo: Inimigo) -> void:
-    var ator: EnemyActor = _atores.get(inimigo)
-    if ator == null:
+    var no_ator: EnemyActor = _atores.get(inimigo)
+    if no_ator == null:
         return
-    ator.morrer()
+    no_ator.morrer()
 
 
 func sincronizar(run) -> void:
@@ -96,11 +96,11 @@ func sincronizar(run) -> void:
         return
     var nevoa: FogOfWar = run.nevoa
     for inimigo in _combate.inimigos:
-        var ator: EnemyActor = _atores.get(inimigo)
-        if ator == null:
+        var no_ator: EnemyActor = _atores.get(inimigo)
+        if no_ator == null:
             continue
-        ator.visible = inimigo.vivo and nevoa.visivel_em(inimigo.celula)
-        ator.atualizar()
+        no_ator.visible = inimigo.vivo and nevoa.visivel_em(inimigo.celula)
+        no_ator.atualizar()
     for armadilha in _combate.armadilhas:
         var sprite: Sprite2D = _armadilhas.get(armadilha)
         if sprite == null:

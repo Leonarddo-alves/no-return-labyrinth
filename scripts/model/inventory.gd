@@ -1,7 +1,7 @@
 class_name Inventory
 extends RefCounted
-## Mochila e equipamentos do jogador. Itens são dicionários:
-## {"id": String, "qtd": int, "identificado": bool, "amaldicoado": bool, "resultado": String?}
+## Mochila, equipamentos, durabilidade e validade de comidas.
+## Itens são dicionários com metadados de durabilidade/estado/maldição.
 
 var equipados: Dictionary = {}
 var mochila: Array = []
@@ -20,14 +20,34 @@ func configurar_kit(classe_id: String) -> void:
         if id == "":
             equipados[slot] = null
         else:
-            equipados[slot] = _entrada(id, 1, true, false)
+            equipados[slot] = ItemDB.criar_equipamento_com_durabilidade(id, 1.0)
     mochila.clear()
     for e in kit.get("mochila", []):
-        mochila.append(Dictionary(e).duplicate(true))
+        var copia := Dictionary(e).duplicate(true)
+        _garantir_durabilidade(copia)
+        mochila.append(copia)
 
 
 func _entrada(id: String, qtd := 1, identificado := true, amaldicoado := false) -> Dictionary:
-    return {"id": id, "qtd": maxi(1, qtd), "identificado": identificado, "amaldicoado": amaldicoado}
+    if FoodDB.eh_comida(id):
+        return FoodDB.criar_entrada(id, "", qtd)
+    var e := {"id": id, "qtd": maxi(1, qtd), "identificado": identificado, "amaldicoado": amaldicoado}
+    _garantir_durabilidade(e)
+    return e
+
+
+func _garantir_durabilidade(e: Dictionary) -> void:
+    var id := String(e.get("id", ""))
+    if not ItemDB.tem_durabilidade(id):
+        return
+    if not e.has("durabilidade_max"):
+        var dmax := ItemDB.durabilidade_max(id)
+        e["durabilidade_max"] = dmax
+        e["durabilidade_atual"] = dmax
+        e["aviso_50"] = false
+        e["aviso_25"] = false
+        e["aviso_5"] = false
+        e["quebrado"] = false
 
 
 func adicionar(id: String, qtd := 1, identificado := true, amaldicoado := false, extras := {}) -> Dictionary:
@@ -39,6 +59,7 @@ func adicionar(id: String, qtd := 1, identificado := true, amaldicoado := false,
     var entrada := _entrada(id, qtd, identificado, amaldicoado)
     for chave in extras:
         entrada[chave] = extras[chave]
+    _garantir_durabilidade(entrada)
     mochila.append(entrada)
     return entrada
 
@@ -57,6 +78,7 @@ func adicionar_entrada(entrada: Dictionary) -> void:
                 return
     var copia := entrada.duplicate(true)
     copia["qtd"] = qtd
+    _garantir_durabilidade(copia)
     mochila.append(copia)
 
 
@@ -90,7 +112,7 @@ func remover_entrada(entrada: Dictionary, qtd := 1) -> bool:
 func peso_mochila() -> float:
     var total := 0.0
     for e in mochila:
-        total += ItemDB.peso(String(e.get("id", ""))) * float(e.get("qtd", 1))
+        total += ItemDB.peso(String(e.get("id", "")), e) * float(e.get("qtd", 1))
     return total
 
 
@@ -99,7 +121,7 @@ func peso_equipado() -> float:
     for slot in equipados:
         var e = equipados[slot]
         if e != null:
-            total += ItemDB.peso(String(e.get("id", "")))
+            total += ItemDB.peso(String(e.get("id", "")), e)
     return total
 
 
@@ -115,10 +137,157 @@ func item_equipado(slot: String) -> String:
 
 func tem_equipado(id: String) -> bool:
     for slot in equipados:
-        if item_equipado(slot) == id:
+        if item_equipado(slot) == id and not item_quebrado(entrada_equipada(slot)):
             return true
     return false
 
+
+# ---------------------------------------------------------------- durabilidade
+
+static func durabilidade_ratio(entrada: Dictionary) -> float:
+    if entrada == null or entrada.is_empty():
+        return 1.0
+    var dmax := int(entrada.get("durabilidade_max", 0))
+    if dmax <= 0:
+        return 1.0
+    return clampf(float(entrada.get("durabilidade_atual", dmax)) / float(dmax), 0.0, 1.0)
+
+
+static func item_quebrado(entrada: Dictionary) -> bool:
+    if entrada == null or entrada.is_empty():
+        return false
+    var dmax := int(entrada.get("durabilidade_max", 0))
+    if dmax <= 0:
+        return false
+    return bool(entrada.get("quebrado", false)) or int(entrada.get("durabilidade_atual", dmax)) <= 0
+
+
+static func estado_durabilidade(entrada: Dictionary) -> Dictionary:
+    if entrada == null or entrada.is_empty() or int(entrada.get("durabilidade_max", 0)) <= 0:
+        return {"tag": "", "cor": Color(0.84, 0.80, 0.72), "mult": 1.0, "nivel": 0}
+    if item_quebrado(entrada):
+        return {"tag": "[QUEBRADO]", "cor": Color(0.95, 0.24, 0.22), "mult": 0.0, "nivel": 4}
+    var r := durabilidade_ratio(entrada)
+    if r < 0.05:
+        return {"tag": "[Crítico]", "cor": Color(0.95, 0.28, 0.24), "mult": 0.50, "nivel": 3}
+    if r < 0.25:
+        return {"tag": "[Danificado]", "cor": Color(0.95, 0.56, 0.22), "mult": 0.65, "nivel": 2}
+    if r < 0.50:
+        return {"tag": "[Desgastado]", "cor": Color(0.92, 0.80, 0.28), "mult": 0.80, "nivel": 1}
+    return {"tag": "", "cor": Color(0.84, 0.80, 0.72), "mult": 1.0, "nivel": 0}
+
+
+static func texto_durabilidade(entrada: Dictionary) -> String:
+    if entrada == null or entrada.is_empty():
+        return ""
+    var dmax := int(entrada.get("durabilidade_max", 0))
+    if dmax <= 0:
+        return ""
+    var atual := int(entrada.get("durabilidade_atual", dmax))
+    var pct := roundi(durabilidade_ratio(entrada) * 100.0)
+    var est := estado_durabilidade(entrada)
+    var tag := String(est.get("tag", ""))
+    if tag != "":
+        return "%d%% (%d/%d) %s" % [pct, atual, dmax, tag]
+    return "%d%% (%d/%d)" % [pct, atual, dmax]
+
+
+static func calcular_custo_reparo(entrada: Dictionary) -> int:
+    if entrada == null or entrada.is_empty():
+        return 0
+    var id := String(entrada.get("id", ""))
+    var dmax := int(entrada.get("durabilidade_max", 0))
+    if dmax <= 0:
+        return 0
+    var atual := int(entrada.get("durabilidade_atual", dmax))
+    if atual >= dmax:
+        return 0
+    var faltante := 1.0 - (float(atual) / float(dmax))
+    var base := float(ItemDB.valor_ouro(id)) * 0.65 * faltante
+    if item_quebrado(entrada):
+        base *= 2.2
+    return maxi(5, roundi(base))
+
+
+static func reparar_completo(entrada: Dictionary) -> void:
+    if entrada == null or entrada.is_empty():
+        return
+    var dmax := int(entrada.get("durabilidade_max", 0))
+    if dmax <= 0:
+        return
+    entrada["durabilidade_atual"] = dmax
+    entrada["aviso_50"] = false
+    entrada["aviso_25"] = false
+    entrada["aviso_5"] = false
+    entrada["quebrado"] = false
+
+
+func desgastar_slot(slot: String, pontos: int) -> Dictionary:
+    var e := entrada_equipada(slot)
+    if e.is_empty() or pontos <= 0:
+        return {"avisos": [], "pausar_auto": false, "quebrou": false}
+    var dmax := int(e.get("durabilidade_max", 0))
+    if dmax <= 0 or item_quebrado(e):
+        return {"avisos": [], "pausar_auto": false, "quebrou": false}
+    var atual := maxi(0, int(e.get("durabilidade_atual", dmax)) - pontos)
+    e["durabilidade_atual"] = atual
+    var r := float(atual) / float(dmax)
+    var nome := ItemDB.nome(String(e.get("id", "")))
+    var avisos: Array[String] = []
+    var pausar := false
+    var quebrou := false
+
+    if atual <= 0:
+        e["quebrado"] = true
+        e["aviso_5"] = true
+        e["aviso_25"] = true
+        e["aviso_50"] = true
+        pausar = true
+        quebrou = true
+        avisos.append("%s QUEBROU! Visite o Ferreiro da cidade para reparar." % nome)
+    elif r < 0.05 and not bool(e.get("aviso_5", false)):
+        e["aviso_5"] = true
+        e["aviso_25"] = true
+        e["aviso_50"] = true
+        pausar = true
+        avisos.append("CRÍTICO (<5%%): %s está prestes a quebrar (-50%% eficácia)!" % nome)
+    elif r < 0.25 and not bool(e.get("aviso_25", false)):
+        e["aviso_25"] = true
+        e["aviso_50"] = true
+        avisos.append("Danificado (<25%%): %s perdeu 35%% de eficácia." % nome)
+    elif r < 0.50 and not bool(e.get("aviso_50", false)):
+        e["aviso_50"] = true
+        avisos.append("Desgastado (<50%%): %s perdeu 20%% de eficácia." % nome)
+    return {"avisos": avisos, "pausar_auto": pausar, "quebrou": quebrou}
+
+
+func pior_alerta_durabilidade() -> Dictionary:
+    var pior_nivel := 0
+    var texto := ""
+    var cor := Color(0.84, 0.80, 0.72)
+    for slot in ItemDB.SLOTS:
+        var e := entrada_equipada(slot)
+        if e.is_empty():
+            continue
+        var est := estado_durabilidade(e)
+        var nivel := int(est.get("nivel", 0))
+        if nivel > pior_nivel:
+            pior_nivel = nivel
+            texto = "%s %s" % [ItemDB.nome(String(e.get("id", ""))), String(est.get("tag", ""))]
+            cor = est.get("cor", cor)
+    return {"nivel": pior_nivel, "texto": texto, "cor": cor}
+
+
+# ---------------------------------------------------------------- validade comida
+
+func envelhecer_comidas(turnos: int) -> void:
+    if turnos <= 0:
+        return
+    for e in mochila:
+        FoodDB.envelhecer_entrada(e, turnos)
+
+
+# ---------------------------------------------------------------- equipar / desequipar
 
 func equipar(entrada: Dictionary) -> Dictionary:
     if entrada == null or entrada.is_empty():
@@ -158,13 +327,16 @@ func equipar(entrada: Dictionary) -> Dictionary:
     var nova := entrada.duplicate(true)
     nova["id"] = id
     nova["qtd"] = 1
+    _garantir_durabilidade(nova)
     equipados[slot] = nova
+    var equipou_amaldicoado := bool(nova.get("amaldicoado", false))
     var texto := "%s equipado em %s." % [ItemDB.nome(id), String(ItemDB.NOMES_SLOTS.get(slot, slot))]
-    if desconhecido and bool(entrada.get("amaldicoado", false)):
+    if desconhecido and equipou_amaldicoado:
         texto = "Um frio sobe pelo seu braço: o item se prende ao slot!"
     return {
         "ok": true,
         "texto": texto,
+        "amaldicoado": equipou_amaldicoado,
         "tocha_guardada": guardou_tocha or (slot == "mao_principal" and ItemDB.maos(id) == 2),
     }
 
@@ -203,6 +375,7 @@ func identificar(entrada: Dictionary) -> Dictionary:
         if resultado == "":
             resultado = String(ItemDB.EQUIPAVEIS_ALEATORIOS[randi() % ItemDB.EQUIPAVEIS_ALEATORIOS.size()])
         entrada["id"] = resultado
+        _garantir_durabilidade(entrada)
     entrada["identificado"] = true
     var nome := ItemDB.nome(String(entrada.get("id", "")))
     if bool(entrada.get("amaldicoado", false)):
