@@ -187,8 +187,11 @@ func atualizar(run) -> void:
         else:
             label.text = "AMPUTADO (Regenerável na Catedral da Cidade ou por Sacerdote avançado)"
             label.add_theme_color_override("font_color", Color(0.930, 0.330, 0.280))
+    var bonus_eq := p.bonus_equipamento()
     for chave in ["FOR", "VIT", "AGI", "INT", "PER"]:
-        _valores["atrib_" + chave].text = str(p.atributos()[chave])
+        var base_val := int(p.atributos()[chave])
+        var extra_eq := int(bonus_eq.get(chave, 0))
+        _valores["atrib_" + chave].text = "%d (+%d)" % [base_val, extra_eq] if extra_eq > 0 else str(base_val)
     _atualizar_essencias(p)
 
 

@@ -128,16 +128,22 @@ func variantes_abatidas() -> int:
 
 # ---------------------------------------------------------------- essências no chão
 
-func adicionar_orbe(essencia_id: String, celula: Vector2i) -> Dictionary:
+func adicionar_orbe(essencia_id: String, celula: Vector2i, protegido_combate := false) -> Dictionary:
     var orbe := {
         "id": essencia_id,
         "celula": celula,
         "turnos": ORBE_TURNOS,
         "nome": EssenciaDB.nome(essencia_id),
         "rank": EssenciaDB.rank(essencia_id),
+        "protegido_combate": protegido_combate,
     }
     orbes.append(orbe)
     return orbe
+
+
+func liberar_orbes_combate() -> void:
+    for orbe in orbes:
+        orbe["protegido_combate"] = false
 
 
 func orbe_em(celula: Vector2i) -> Dictionary:
@@ -171,6 +177,9 @@ func avancar_orbes() -> Array[String]:
     var avisos: Array[String] = []
     var restantes: Array[Dictionary] = []
     for orbe in orbes:
+        if bool(orbe.get("protegido_combate", false)):
+            restantes.append(orbe)
+            continue
         orbe["turnos"] = int(orbe.get("turnos", 0)) - 1
         if int(orbe["turnos"]) <= 0:
             avisos.append("A %s se dissipa no ar." % String(orbe.get("nome", "essência")))

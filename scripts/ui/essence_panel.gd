@@ -43,7 +43,7 @@ func _montar() -> void:
     col.add_theme_constant_override("separation", 8)
     painel.add_child(col)
 
-    var tit := ThemeFactory.titulo("ESSENCIA FLUTUANTE", 13, ThemeFactory.COR_TEXTO_FRACO, 3)
+    var tit := ThemeFactory.titulo("ESSÊNCIA FLUTUANTE", 13, ThemeFactory.COR_TEXTO_FRACO, 3)
     tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(tit)
 
@@ -74,7 +74,7 @@ func _montar() -> void:
     col.add_child(linha)
 
     _botao_absorver = Button.new()
-    _botao_absorver.text = "ABSORVER ESSENCIA"
+    _botao_absorver.text = "ABSORVER ESSÊNCIA"
     _botao_absorver.custom_minimum_size = Vector2(0, 40)
     _botao_absorver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _botao_absorver.add_theme_font_size_override("font_size", 12)
@@ -119,13 +119,14 @@ func abrir(run, orbe: Dictionary) -> void:
     var rank := EssenciaDB.rank(id)
     _nome.text = EssenciaDB.nome(id)
     _nome.add_theme_color_override("font_color", EssenciaDB.cor_rank(id))
-    _rank.text = "[%s]  -  inferida no cadáver" % rank
+    var mins := maxi(0, int(_run.minutos_orbe(_orbe)))
+    _rank.text = "[%s]  ·  flutuando sobre o cadáver (%dm restantes)" % [rank, mins]
     _rank.add_theme_color_override("font_color", EssenciaDB.cor_rank(id))
     if p.conhece_essencia(id):
         var extra := "\n" + EssenciaDB.extracao_texto(id, p)
         _info.text = EssenciaDB.efeitos_texto(id) + extra
     else:
-        _info.text = "Efeitos: ???\nEssa Essência é inédita para você. Os efeitos só aparecem na Ficha (C) depois de absorver."
+        _info.text = "%s [%s] — Efeitos: ???\nEssa Essência é inédita para você. Os efeitos reais só aparecem na Ficha (C) depois de absorver." % [EssenciaDB.nome(id), rank]
     var bonus := EssenciaDB.resumo_bonus(id)
     if p.conhece_essencia(id) and bonus != "":
         _aviso.text = "Absorver não tem rejeição: %s. O slot fica selado para sempre.\nVocê tem %d de %d slots livres." % [
@@ -135,7 +136,8 @@ func abrir(run, orbe: Dictionary) -> void:
         _aviso.text = "Absorver não tem rejeição: os efeitos ficam ocultos até a absorção. O slot fica selado para sempre.\nVocê tem %d de %d slots livres." % [
             p.slots_livres(), p.essencias_slots_max,
         ]
-    _botao_guardar.disabled = not (_run.eh_mago() and p.inventario != null and p.inventario.contar("frasco_essencia") > 0)
+    var eh_mago: bool = _run.eh_mago() or p.classe_base == "Mago"
+    _botao_guardar.disabled = not (eh_mago and p.inventario != null and p.inventario.contar("frasco_essencia") > 0)
     _botao_guardar.tooltip_text = "Apenas o Mago, com um Frasco de Essência na mochila, pode guardar."
     visible = true
     modulate.a = 0.0

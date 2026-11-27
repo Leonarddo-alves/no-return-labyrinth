@@ -42,3 +42,10 @@ antes, com alerta vermelho na parte; cortar o membro ou Defender cancela. Amputa
 pernas -2 m e fuga reduzida. Ficha C lista membros em vermelho; Game Over mostra membros perdidos.
 Poções Q só fora de combate (40% HP, estanca Sangramento, -12 Sanidade). XP único e level-up
 com +2 pontos continuam. HUD e log com margem fixa de 16 px; HUD oculto durante a batalha.
+
+Etapa 5 (Layout de combate em 3 zonas, Essências, Mochila/Nomeados e Boss Cérbero) — implementada e auditada 100%:
+- Layout de combate em 3 zonas fixas (30% Jogador/Aliados, 70% Cards compactos de até 3 inimigos sem sobrepor sprite, rodapé fixo com log e ações 1-6 + menu Habilidade com Essências ativas).
+- Essências flutuantes (2%/3%/5%/7%/12% nos Goblins, 75% no Cérbero, multiplicador_drop_essencia), orbe de 20 min (2 turnos protegidos contra avanço do combate), névoa de informação (???), Frasco do Mago, extração por build (incluindo PER/AGI no Caçador), slots selados e desbloqueio automático de Quimera (4 Lendárias idênticas + 1 Boss -> 9 slots).
+- Inventário (I), Equipado vs Mochila, Tocha na Mão Secundária, sem trava de classe com penalidade de aptidão, sobrecarga (-2m e +50% cansaço), Largar/Recolher Mochila (B/E), Itens Não-Identificados/Amaldiçoados com trava real em equipar/desequipar, e os 4 Itens Nomeados do Andar 1 com efeitos ativos em combate/exploração.
+- Boss opcional Cérbero (gatilho oculto no Dia 7 com 5 variantes abatidas, fuga dos Goblins, perseguição ativa no mapa, Aura de Pavor -6 Sanidade, 5 partes, Patas reduzem esquiva e abrem vulnerabilidade do Corpo, regeneração das 3 cabeças em 2t, 500 XP, 75% Essência, Catalisador de Fenda e Item Nomeado).
+- GDD oficial salvo em `GDD.md` na raiz e referenciado em `AGENTS.md`.

@@ -81,7 +81,12 @@ static func turno_inimigos(run, rng: RandomNumberGenerator) -> Array[Dictionary]
             inimigo.recarga_ritual -= 1
 
         var enxerga := enxerga_jogador(mapa, inimigo, run.posicao)
-        if enxerga:
+        if inimigo.variante == "cerbero":
+            inimigo.alertado = true
+            inimigo.alerta_turnos = 9999
+            inimigo.alvo_som = run.posicao
+            inimigo.tem_alvo_som = true
+        elif enxerga:
             inimigo.alertado = true
             inimigo.alerta_turnos = 7
             inimigo.alvo_som = run.posicao
@@ -103,7 +108,7 @@ static func turno_inimigos(run, rng: RandomNumberGenerator) -> Array[Dictionary]
             acoes.append({"tipo": "encontro", "inimigo": inimigo, "emboscada": not enxerga})
             return acoes
 
-        var alvo: Vector2i = run.posicao if enxerga else inimigo.alvo_som
+        var alvo: Vector2i = run.posicao if (enxerga or inimigo.variante == "cerbero") else inimigo.alvo_som
         var campo_alvo := _campo_para(mapa, alvo, campos)
         var indice_atual := inimigo.celula.y * mapa.largura + inimigo.celula.x
         if indice_atual < 0 or indice_atual >= campo_alvo.size() or campo_alvo[indice_atual] < 0:

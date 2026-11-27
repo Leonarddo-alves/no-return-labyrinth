@@ -12,23 +12,23 @@ const ALTURA_RODAPE := 150.0
 const ALTURA_HABILIDADES := 200.0
 
 const NOMES_CURTOS := {
-    "braco_adaga": "Braco Adaga",
-    "braco_arco": "Braco Arco",
-    "mao_armadilhas": "Mao Armadilhas",
-    "braco_faca": "Braco Faca",
-    "braco_cajado": "Braco Cajado",
-    "braco_clava": "Braco Clava",
-    "braco_escudo": "Braco Escudo",
-    "cabeca_rubra": "Cabeca Rubra",
-    "cabeca_putrida": "Cabeca Putrida",
-    "cabeca_sombria": "Cabeca Sombria",
+    "braco_adaga": "Braço Adaga",
+    "braco_arco": "Braço Arco",
+    "mao_armadilhas": "Mão Armadilhas",
+    "braco_faca": "Braço Faca",
+    "braco_cajado": "Braço Cajado",
+    "braco_clava": "Braço Clava",
+    "braco_escudo": "Braço Escudo",
+    "cabeca_rubra": "Cabeça Rubra",
+    "cabeca_putrida": "Cabeça Pútrida",
+    "cabeca_sombria": "Cabeça Sombria",
     "patas": "Patas",
     "corpo": "Corpo",
 }
 
 const NOMES_MEMBROS_CURTOS := {
-    "braco_esq": "Braco Esq.",
-    "braco_dir": "Braco Dir.",
+    "braco_esq": "Braço Esq.",
+    "braco_dir": "Braço Dir.",
     "perna_esq": "Perna Esq.",
     "perna_dir": "Perna Dir.",
 }
@@ -209,7 +209,7 @@ func _montar_jogador(pai: PanelContainer) -> void:
     col.add_theme_constant_override("separation", 5)
     pai.add_child(col)
 
-    var titulo := ThemeFactory.rotulo("VOCE", 10, ThemeFactory.COR_TEXTO_FRACO)
+    var titulo := ThemeFactory.rotulo("VOCÊ", 10, ThemeFactory.COR_TEXTO_FRACO)
     col.add_child(titulo)
 
     var cabeca := HBoxContainer.new()
@@ -365,9 +365,12 @@ func _construir_cartoes() -> void:
 
 
 func _criar_cartao(indice: int, e: Inimigo) -> Dictionary:
+    var total_inimigos := _estado.inimigos.size() if _estado != null else 1
+    var largura_card := 220.0 if total_inimigos >= 3 else 270.0
+    var lado_sprite := 88.0 if total_inimigos >= 3 else 104.0
     var painel := PanelContainer.new()
-    painel.custom_minimum_size = Vector2(270, 238)
-    painel.size_flags_horizontal = Control.SIZE_FILL
+    painel.custom_minimum_size = Vector2(largura_card, 238)
+    painel.size_flags_horizontal = Control.SIZE_EXPAND_FILL if total_inimigos >= 3 else Control.SIZE_FILL
     painel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.034, 0.034, 0.042, 0.96), ThemeFactory.COR_BORDA))
 
@@ -396,7 +399,7 @@ func _criar_cartao(indice: int, e: Inimigo) -> Dictionary:
     col.add_child(corpo)
 
     var moldura := PanelContainer.new()
-    moldura.custom_minimum_size = Vector2(104, 104)
+    moldura.custom_minimum_size = Vector2(lado_sprite, lado_sprite)
     moldura.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     moldura.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.050, 0.045, 0.046, 0.92), ThemeFactory.COR_BORDA))
     corpo.add_child(moldura)
@@ -551,7 +554,7 @@ func _reconstruir_habilidades() -> void:
     var p: PlayerCharacter = _estado.run.player
     var info := _estado.habilidade_info()
 
-    var tit := ThemeFactory.rotulo("HABILIDADES - class %s" % _estado.run.classe_id.capitalize(), 10, ThemeFactory.COR_DESTAQUE)
+    var tit := ThemeFactory.rotulo("HABILIDADES — %s" % p.classe_base, 10, ThemeFactory.COR_DESTAQUE)
     _lista_habilidades.add_child(tit)
 
     var b_classe := Button.new()
@@ -566,13 +569,13 @@ func _reconstruir_habilidades() -> void:
 
     var ativas := _estado.essencias_ativas_info()
     if not ativas.is_empty():
-        var subt := ThemeFactory.rotulo("ESSENCIAS", 10, ThemeFactory.COR_TEXTO_FRACO)
+        var subt := ThemeFactory.rotulo("ESSÊNCIAS", 10, ThemeFactory.COR_TEXTO_FRACO)
         _lista_habilidades.add_child(subt)
     for ativa in ativas:
         var id := String(ativa.get("id", ""))
         var custo := float(ativa.get("custo", 0.0))
         var bt := Button.new()
-        bt.text = "%s  |  %.0f Est  |  extracao %d%%" % [String(ativa.get("nome", "")), custo, roundi(float(ativa.get("extracao", 0.0)) * 100.0)]
+        bt.text = "%s  |  %.0f Est  |  extração %d%%" % [String(ativa.get("nome", "")), custo, roundi(float(ativa.get("extracao", 0.0)) * 100.0)]
         bt.tooltip_text = String(ativa.get("dica", ""))
         bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
         bt.clip_text = true
@@ -815,7 +818,7 @@ func _atualizar() -> void:
     if _retrato.texture == null:
         _retrato.texture = PixelArt.gerar_emblema(_estado.run.classe_id)
     _nome_classe.text = "%s  -  Nv %d" % [p.classe_base, p.nivel]
-    _nivel.text = "XP %d/%d  |  Pocoes %d (fora de combate)" % [p.xp, p.xp_para_proximo(), p.pocoes]
+    _nivel.text = "XP %d/%d  |  Poções %d (fora de combate)" % [p.xp, p.xp_para_proximo(), p.pocoes]
 
     _definir_barra(_hs, _hs_txt, p.hp_atual, p.hp_maximo(), "%d/%d" % [roundi(p.hp_atual), roundi(p.hp_maximo())])
     _definir_barra(_est, _est_txt, p.estamina_atual, p.estamina_maxima(), "%d/%d" % [roundi(p.estamina_atual), roundi(p.estamina_maxima())])
@@ -835,11 +838,13 @@ func _atualizar() -> void:
         estados.append("Preso na rede (%d)" % _estado.rede_turnos)
     if _estado.defesa_ativa:
         estados.append("Defendendo")
+    if p.panico_party_aura and not p.imune_panico():
+        estados.append("Pânico nos Fracos")
     if p.trauma_mutilacao:
-        estados.append("Choque de mutilacao")
+        estados.append("Choque de mutilação")
     if p.ferimentos.has("sangramento"):
         estados.append("Sangrando")
-    _status.text = "  -  ".join(estados)
+    _status.text = "  ·  ".join(estados)
 
     for i in _cartoes.size():
         _atualizar_cartao(_cartoes[i])
@@ -887,9 +892,11 @@ func _atualizar_cartao(dados: Dictionary) -> void:
         if not viva:
             var reg := int(e.regeneracao.get(String(chave), 0))
             if reg > 0:
-                botao.text = "%s CORTADA - %dt" % [nome_parte, reg]
+                botao.text = "%s CORTADA (%dt)" % [nome_parte, reg]
+                botao.tooltip_text = "%s: CORTADA — Regenera em %dt" % [String(parte.get("nome", chave)), reg]
             else:
                 botao.text = "%s CORTADO" % nome_parte
+                botao.tooltip_text = "%s: destruída" % String(parte.get("nome", chave))
             botao.disabled = true
             botao.add_theme_color_override("font_color", Color(0.820, 0.280, 0.240))
             botao.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.060, 0.030, 0.030, 0.85), Color(0.480, 0.180, 0.160)))

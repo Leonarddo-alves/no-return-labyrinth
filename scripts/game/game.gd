@@ -268,8 +268,7 @@ func _encerrar_turno(manual: bool) -> void:
 	var andou_todos := RunState.metros_restantes <= 0
 	if manual and RunState.metros_restantes > 0:
 		RunState.survival.recuperar_estamina_fim_turno(RunState.player)
-	var cansaco_extra := RunState.player.cansaco_extra_sobrecarga(RunState.survival.multiplicador)
-	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, cansaco_extra)
+	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0)
 	RunState.clock.avancar(1)
 	_avancar_tempo_orbes(1)
 	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
@@ -421,10 +420,11 @@ func _verificar_fenda() -> void:
 	if RunState.fenda_ativa and not estava:
 		hud.registrar_evento("Você ouve uma distorção arcana ecoar pela caverna...")
 		_mostrar_banner("UMA FENDA SE ABRE", "Algo dourado e roxo pulsa em algum lugar da caverna.", 2.8)
-		if RunState.player.avisa_fenda() and not RunState.fenda_aviso_dado:
-			RunState.fenda_aviso_dado = true
-			hud.registrar_evento("O Cajado Totêmico pulsa: a Fenda Oculta respira ao %s." % _direcao_para(mapa.celula_fenda))
+	if RunState.fenda_ativa and RunState.player.avisa_fenda() and not RunState.fenda_aviso_dado:
+		RunState.fenda_aviso_dado = true
+		hud.registrar_evento("O Cajado Totêmico pulsa: a Fenda Oculta respira ao %s." % _direcao_para(mapa.celula_fenda))
 	elif estava and not RunState.fenda_ativa:
+		RunState.fenda_aviso_dado = false
 		hud.registrar_evento("A Fenda Oculta se fechou.")
 
 
@@ -463,7 +463,7 @@ func _roolar_drops(inimigo: Inimigo) -> void:
 	var chance := EssenciaDB.drop_chance(inimigo.variante) * RunState.multiplicador_drop_essencia
 	if chance > 0.0 and _rng.randf() < chance:
 		var ess_id := EssenciaDB.do_variante(inimigo.variante)
-		RunState.adicionar_orbe(ess_id, inimigo.celula)
+		RunState.adicionar_orbe(ess_id, inimigo.celula, batalha.visible)
 		hud.registrar_evento("Uma orbe luminosa flutua sobre o cadáver: %s [%s]." % [EssenciaDB.nome(ess_id), EssenciaDB.rank(ess_id)])
 		hud.registrar_evento("Ela permanecerá 20 minutos (2 turnos). Pressione E ao pisar ou ficar ao lado.")
 	if _rng.randf() < 0.35:
@@ -762,8 +762,8 @@ func _registrar_morte_batalha(inimigo: Inimigo) -> void:
 		var nomeado := CerberoDB.nomeado_aleatorio(_rng)
 		RunState.player.inventario.adicionar(nomeado, 1, true, false)
 		RunState.player.atualizar_peso()
-		hud.registrar_evento("O Cérberus tomba. Você recolhe %s e um Catalisador de Fenda." % ItemDB.nome(nomeado))
-		_mostrar_banner("O CÉRBERUS TOMBA", "O uivo triplo morre. A caverna inteira parece respirar de novo.", 3.2)
+		hud.registrar_evento("O Cérbero tomba. Você recolhe %s e um Catalisador de Fenda." % ItemDB.nome(nomeado))
+		_mostrar_banner("O CÉRBERO TOMBA", "O uivo triplo morre. A caverna inteira parece respirar de novo.", 3.2)
 	_roolar_drops(inimigo)
 	hud.atualizar(RunState)
 
@@ -780,13 +780,12 @@ func _batalha_encerrada(resultado: String) -> void:
 		for _i in rondas:
 			if RunState.player.hp_atual <= 0.0:
 				break
-			var ev := RunState.survival.processar_turno(
-				RunState.player, false, RunState.player.cansaco_extra_sobrecarga(RunState.survival.multiplicador)
-			)
+			var ev := RunState.survival.processar_turno(RunState.player, false, 0.0)
 			for chave in ev:
 				eventos[chave] = ev[chave]
 			RunState.clock.avancar(1)
 			_avancar_tempo_orbes(1)
+	RunState.liberar_orbes_combate()
 	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
 	if resultado == "fuga":
 		_mover_fuga(estado)
@@ -794,7 +793,7 @@ func _batalha_encerrada(resultado: String) -> void:
 	elif resultado == "vitoria":
 		hud.registrar_evento("O combate terminou. A caverna volta a respirar.")
 	if estado.mortos.size() > 0:
-		hud.registrar_evento("%d goblin(s) tombaram neste combate." % estado.mortos.size())
+		hud.registrar_evento("%d inimigo(s) tombaram neste combate." % estado.mortos.size())
 	_atualizar_tudo()
 	_reagir_eventos(eventos)
 	if resultado == "morte" or RunState.player.hp_atual <= 0.0:
@@ -890,7 +889,7 @@ func _verificar_armadilha(celula: Vector2i) -> Inimigo:
 
 
 func _revelar_armadilhas() -> void:
-	var percebe := RunState.player.percepcao >= 6 or RunState.eh_ladino() or RunState.eh_rastreador()
+	var percebe := RunState.player.atributo_efetivo("PER") >= 6 or RunState.eh_ladino() or RunState.eh_rastreador()
 	var raio_item := RunState.player.revela_armadilhas()
 	if not percebe and raio_item <= 0.0:
 		return
