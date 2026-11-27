@@ -5,7 +5,9 @@ extends Control
 signal atributo_alterado
 
 var _valores := {}
-var _slots: Array[Label] = []
+var _slots_box: VBoxContainer
+var _ess_contagem: Label
+var _ess_nota: Label
 var _botoes_atributo := {}
 var _pontos: Label
 var _run
@@ -112,27 +114,24 @@ func _montar() -> void:
 
     col.add_child(HSeparator.new())
 
+    var linha_tit_ess := HBoxContainer.new()
+    col.add_child(linha_tit_ess)
     var tit_ess := ThemeFactory.rotulo("ESSÊNCIAS", 11, ThemeFactory.COR_TEXTO_FRACO)
-    col.add_child(tit_ess)
-    var slots := HBoxContainer.new()
-    slots.add_theme_constant_override("separation", 8)
-    col.add_child(slots)
-    for i in Consts.ESSENCIAS_SLOTS:
-        var slot := PanelContainer.new()
-        slot.custom_minimum_size = Vector2(0, 54)
-        slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        slot.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.032, 0.040), ThemeFactory.COR_BORDA))
-        slots.add_child(slot)
-        var caixa := VBoxContainer.new()
-        caixa.alignment = BoxContainer.ALIGNMENT_CENTER
-        slot.add_child(caixa)
-        var numero := ThemeFactory.rotulo("%d" % (i + 1), 10, ThemeFactory.COR_TEXTO_FRACO)
-        numero.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        caixa.add_child(numero)
-        var estado := ThemeFactory.rotulo("Vazio", 13, ThemeFactory.COR_TEXTO_FRACO)
-        estado.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        caixa.add_child(estado)
-        _slots.append(estado)
+    tit_ess.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    linha_tit_ess.add_child(tit_ess)
+    _ess_contagem = ThemeFactory.rotulo("0/5", 11, ThemeFactory.COR_DESTAQUE)
+    linha_tit_ess.add_child(_ess_contagem)
+    var rolagem_ess := ScrollContainer.new()
+    rolagem_ess.custom_minimum_size = Vector2(0, 130)
+    rolagem_ess.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    col.add_child(rolagem_ess)
+    _slots_box = VBoxContainer.new()
+    _slots_box.add_theme_constant_override("separation", 3)
+    _slots_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    rolagem_ess.add_child(_slots_box)
+    _ess_nota = ThemeFactory.rotulo("Selada — só pode ser removida pagando um Xamã na cidade, com perda de Sanidade.", 9, Color(0.560, 0.500, 0.420))
+    _ess_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    col.add_child(_ess_nota)
 
 
 func _adicionar_linha(pai: VBoxContainer, chave: String, nome: String, inicial: String) -> void:
@@ -190,13 +189,8 @@ func atualizar(run) -> void:
             label.add_theme_color_override("font_color", Color(0.930, 0.330, 0.280))
     for chave in ["FOR", "VIT", "AGI", "INT", "PER"]:
         _valores["atrib_" + chave].text = str(p.atributos()[chave])
-    for i in _slots.size():
-        if i < p.essencias.size() and p.essencias[i] != null:
-            _slots[i].text = str(p.essencias[i])
-            _slots[i].add_theme_color_override("font_color", ThemeFactory.COR_DESTAQUE)
-        else:
-            _slots[i].text = "Vazio"
-            _slots[i].add_theme_color_override("font_color", ThemeFactory.COR_TEXTO_FRACO)
+    _atualizar_essencias(p)
+
 
 
 func _gastar_ponto(chave: String) -> void:
@@ -205,3 +199,44 @@ func _gastar_ponto(chave: String) -> void:
     if _run.player.gastar_ponto(chave):
         atualizar(_run)
         atributo_alterado.emit()
+
+
+func _atualizar_essencias(p: PlayerCharacter) -> void:
+    if _slots_box == null:
+        return
+    for filho in _slots_box.get_children():
+        filho.queue_free()
+    _ess_contagem.text = "%d/%d slots" % [p.essencias_preenchidas(), p.essencias_slots_max]
+    var custo := 0
+    for i in p.essencias_slots_max:
+        var linha := VBoxContainer.new()
+        linha.add_theme_constant_override("separation", 0)
+        _slots_box.add_child(linha)
+        var topo := HBoxContainer.new()
+        topo.add_theme_constant_override("separation", 8)
+        linha.add_child(topo)
+        var numero := ThemeFactory.rotulo("%d" % (i + 1), 10, ThemeFactory.COR_TEXTO_FRACO)
+        numero.custom_minimum_size = Vector2(18, 0)
+        topo.add_child(numero)
+        var id := p.essencia_em(i)
+        if id == "":
+            var vazio := ThemeFactory.rotulo("Vazio", 11, ThemeFactory.COR_TEXTO_FRACO)
+            vazio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            topo.add_child(vazio)
+            continue
+        var nome := ThemeFactory.rotulo("%s  [%s]" % [EssenciaDB.nome(id), EssenciaDB.rank(id)], 11, EssenciaDB.cor_rank(id))
+        nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        nome.clip_text = true
+        topo.add_child(nome)
+        var extra := ThemeFactory.rotulo(EssenciaDB.extracao_texto(id, p), 9, Color(0.620, 0.570, 0.470))
+        topo.add_child(extra)
+        var efeitos := ThemeFactory.rotulo(EssenciaDB.efeitos_texto(id), 9, Color(0.650, 0.610, 0.520))
+        efeitos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        linha.add_child(efeitos)
+        custo = maxi(custo, p.custo_remocao_essencia(id))
+    if p.classe_secreta == PlayerCharacter.CLASSE_SECRETA_QUIMERA:
+        _ess_nota.text = "Quimera desperta: 9 slots. Seladas — só um Xamã na cidade as remove, com perda de Sanidade. Custo atual: %d de ouro (dobra por cópia)." % custo
+    elif p.essencias_preenchidas() > 0:
+        _ess_nota.text = "Selada — só pode ser removida pagando um Xamã na cidade, com perda de Sanidade. Custo atual: %d de ouro (dobra por cópia)." % custo
+    else:
+        _ess_nota.text = "Selada — só pode ser removida pagando um Xamã na cidade, com perda de Sanidade."

@@ -160,6 +160,9 @@ static func _agir_mapa(run, e: Inimigo, enxerga: bool, campo: PackedInt32Array, 
         "hobgoblin":
             _alertar_vizinhos(run, e, run.posicao)
             return _mover(run, e, true, campo, ocupadas)
+        "cerbero":
+            _alertar_vizinhos(run, e, run.posicao)
+            return _mover(run, e, true, campo, ocupadas)
         _:
             if enxerga and e.hp_ratio() < 0.30:
                 e.fugindo = true

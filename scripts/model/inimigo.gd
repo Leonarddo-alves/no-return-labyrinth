@@ -36,6 +36,7 @@ var partes: Dictionary = {}
 var sangramento_turnos := 0
 var queimando_turnos := 0
 var imovel_turnos := 0
+var regeneracao: Dictionary = {}
 
 
 func receber_dano(quantidade: float) -> float:
@@ -79,8 +80,12 @@ func parte_cortada(id: String) -> bool:
     return p.is_empty() or float(p.get("hp", 0.0)) <= 0.0
 
 
+func id_pernas() -> String:
+    return "patas" if variante == "cerbero" else "pernas"
+
+
 func pernas_cortadas() -> bool:
-    return parte_cortada("pernas")
+    return parte_cortada(id_pernas())
 
 
 func integridade_partes() -> float:

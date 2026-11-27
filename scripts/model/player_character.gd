@@ -3,7 +3,10 @@ extends RefCounted
 ## Ficha modular do personagem. Só dados e fórmulas: nenhuma regra de cena aqui.
 
 const CLASSE_SECRETA_VAZIA := "Nenhuma"
+const CLASSE_SECRETA_QUIMERA := "Quimera"
+const CUSTO_REMOCAO_BASE := 120
 
+var classe_id := ""
 var classe_base := "Nenhuma"
 var classe_secreta := CLASSE_SECRETA_VAZIA
 
@@ -19,6 +22,8 @@ var estamina_atual := 0.0
 var bonus_alcance_essencia := 0
 var essencias_slots_max := Consts.ESSENCIAS_SLOTS
 var essencias: Array = []
+var essencias_conhecidas: Dictionary = {}
+var regen_fora_combate := 0
 
 var em_combate := false
 var possui_chave_fenda := false
@@ -33,6 +38,8 @@ var ferimentos := {}
 var pocoes := 3
 var pontos_atributo := 0
 var reducao_movimento := 0
+
+var inventario: Inventory = null
 
 var membros_intactos := {
     "braco_esq": true,
@@ -52,9 +59,10 @@ const NOMES_MEMBROS := {
 }
 
 
-static func criar(classe_id: String) -> PlayerCharacter:
+static func criar(classe_ref: String) -> PlayerCharacter:
     var personagem := PlayerCharacter.new()
-    var dados := GameDB.classe(classe_id)
+    var dados := GameDB.classe(classe_ref)
+    personagem.classe_id = classe_ref
     personagem.classe_base = String(dados.get("nome", "Nenhuma"))
     personagem.classe_secreta = CLASSE_SECRETA_VAZIA
     personagem.forca = int(dados.get("for", 0))
@@ -66,31 +74,183 @@ static func criar(classe_id: String) -> PlayerCharacter:
     personagem.essencias = []
     for i in personagem.essencias_slots_max:
         personagem.essencias.append(null)
+    personagem.pocoes = 3
+    personagem.inventario = Inventory.new()
+    personagem.inventario.configurar_kit(classe_ref)
+    if classe_ref == "mago" and personagem.inventario.contar("frasco_essencia") <= 0:
+        personagem.inventario.adicionar("frasco_essencia", 1)
+    personagem.atualizar_peso()
     personagem.hp_atual = personagem.hp_maximo()
     personagem.estamina_atual = personagem.estamina_maxima()
     return personagem
 
 
+# ---------------------------------------------------------------- atributos
+
+func atributo_base(chave: String) -> int:
+    match chave:
+        "FOR":
+            return forca
+        "VIT":
+            return vitalidade
+        "AGI":
+            return agilidade
+        "INT":
+            return inteligencia
+        "PER":
+            return percepcao
+    return 0
+
+
+func bonus_equipamento() -> Dictionary:
+    var total := {"FOR": 0, "VIT": 0, "AGI": 0, "INT": 0, "PER": 0}
+    if inventario == null:
+        return total
+    for slot in ItemDB.SLOTS:
+        var id := inventario.item_equipado(slot)
+        if id == "":
+            continue
+        var b := ItemDB.bonus(id)
+        for chave in b:
+            if total.has(chave):
+                total[chave] = int(total[chave]) + int(b[chave])
+    return total
+
+
+func atributo_efetivo(chave: String) -> int:
+    return atributo_base(chave) + int(bonus_equipamento().get(chave, 0))
+
+
 func hp_maximo() -> float:
-    return 60.0 + float(vitalidade) * 10.0
+    return 60.0 + float(atributo_efetivo("VIT")) * 10.0
 
 
 func estamina_maxima() -> float:
-    return 40.0 + float(agilidade) * 6.0
+    return 40.0 + float(atributo_efetivo("AGI")) * 6.0
 
 
 func capacidade_peso() -> float:
-    return 50.0 + float(forca) * 10.0
+    return 50.0 + float(atributo_efetivo("FOR")) * 10.0
 
 
 func alcance_base_turno() -> int:
-    return mini(Consts.MOVIMENTO_TETO, 2 + int(floor(float(agilidade) / 2.0)))
+    return mini(Consts.MOVIMENTO_TETO, 2 + int(floor(float(atributo_efetivo("AGI")) / 2.0)))
 
 
 func movimento_maximo_turno() -> int:
     var penalidade_pernas := (2 - pernas_intactas()) * 2
-    return maxi(1, alcance_base_turno() + bonus_alcance_essencia - reducao_movimento - penalidade_pernas)
+    var base := alcance_base_turno() + bonus_alcance_essencia - reducao_movimento - penalidade_pernas
+    if sobrecarregado():
+        base -= 2
+    return maxi(1, base)
 
+
+# ---------------------------------------------------------------- equipamento
+
+func item_equipado(slot: String) -> String:
+    if inventario == null:
+        return ""
+    return inventario.item_equipado(slot)
+
+
+func tem_equipado(id: String) -> bool:
+    if inventario == null:
+        return false
+    return inventario.tem_equipado(id)
+
+
+func aptidao_penalizada() -> bool:
+    if inventario == null:
+        return false
+    for slot in ItemDB.SLOTS:
+        var id := inventario.item_equipado(slot)
+        if id == "":
+            continue
+        var apt := ItemDB.aptidao(id)
+        if apt.is_empty():
+            continue
+        var chave := String(apt.get("atributo", "FOR"))
+        if atributo_efetivo(chave) < int(apt.get("valor", 0)):
+            return true
+    return false
+
+
+func multiplicador_aptidao() -> float:
+    return 0.85 if aptidao_penalizada() else 1.0
+
+
+func tocha_na_mao() -> bool:
+    return item_equipado("mao_secundaria") == "tocha"
+
+
+func cobertura_luz() -> float:
+    return 1.0 if tocha_na_mao() else 0.55
+
+
+func reducao_sanidade_escuro() -> float:
+    if tem_equipado("coleira_ferro"):
+        return 0.5
+    return 1.0
+
+
+func revela_armadilhas() -> float:
+    if inventario == null:
+        return 0.0
+    for slot in ItemDB.SLOTS:
+        var id := inventario.item_equipado(slot)
+        if id == "":
+            continue
+        var raio := float(ItemDB.dados(id).get("revela_armadilhas", 0.0))
+        if raio > 0.0:
+            return raio
+    return 0.0
+
+
+func olho_avaliador() -> int:
+    return 6 if tem_equipado("presa_trplice") else 0
+
+
+func avisa_fenda() -> bool:
+    return tem_equipado("cajado_totemico")
+
+
+func critico_sangramento() -> bool:
+    return tem_equipado("presa_trplice")
+
+
+# ---------------------------------------------------------------- mochila
+
+func peso_mochila() -> float:
+    if inventario == null:
+        return 0.0
+    return inventario.peso_mochila()
+
+
+func atualizar_peso() -> void:
+    peso_atual = peso_mochila()
+
+
+func sobrecarregado() -> bool:
+    return peso_atual > capacidade_peso()
+
+
+func cansaco_extra_sobrecarga(multiplicador: float) -> float:
+    if not sobrecarregado():
+        return 0.0
+    return 0.6 * multiplicador
+
+
+func dreno_sanidade_amaldicoado() -> float:
+    if inventario == null:
+        return 0.0
+    var total := 0.0
+    for slot in ItemDB.SLOTS:
+        if inventario.slot_amaldicoado(slot):
+            total += 2.0
+    return total
+
+
+# ---------------------------------------------------------------- membros
 
 func membro_intacto(id: String) -> bool:
     return bool(membros_intactos.get(id, false))
@@ -146,11 +306,12 @@ func multiplicador_dano_arma() -> float:
 
 func multiplicador_luz_tocha() -> float:
     var bracos := bracos_intactos()
+    var base := 1.0
     if bracos <= 0:
-        return 0.45
-    if bracos == 1:
-        return 0.65
-    return 1.0
+        base = 0.45
+    elif bracos == 1:
+        base = 0.65
+    return base * cobertura_luz()
 
 
 func multiplicador_fuga() -> float:
@@ -191,6 +352,19 @@ func atributos() -> Dictionary:
     }
 
 
+func atributos_efetivos() -> Dictionary:
+    var bonus := bonus_equipamento()
+    return {
+        "FOR": forca + int(bonus.get("FOR", 0)),
+        "VIT": vitalidade + int(bonus.get("VIT", 0)),
+        "AGI": agilidade + int(bonus.get("AGI", 0)),
+        "INT": inteligencia + int(bonus.get("INT", 0)),
+        "PER": percepcao + int(bonus.get("PER", 0)),
+    }
+
+
+# ---------------------------------------------------------------- essências
+
 func essencias_preenchidas() -> int:
     var total := 0
     for e in essencias:
@@ -198,6 +372,147 @@ func essencias_preenchidas() -> int:
             total += 1
     return total
 
+
+func slots_livres() -> int:
+    return essencias_slots_max - essencias_preenchidas()
+
+
+func _indice_livre() -> int:
+    for i in essencias.size():
+        if essencias[i] == null:
+            return i
+    return -1
+
+
+func quantidade_essencia(id: String) -> int:
+    var total := 0
+    for e in essencias:
+        if e != null and String(e) == id:
+            total += 1
+    return total
+
+
+func tem_essencia(id: String) -> bool:
+    return quantidade_essencia(id) > 0
+
+
+func essencia_em(slot: int) -> String:
+    if slot < 0 or slot >= essencias.size() or essencias[slot] == null:
+        return ""
+    return String(essencias[slot])
+
+
+func essencias_ativas() -> Array[Dictionary]:
+    var lista: Array[Dictionary] = []
+    for e in essencias:
+        if e == null:
+            continue
+        var id := String(e)
+        var ativa := EssenciaDB.ativa(id)
+        if ativa.is_empty():
+            continue
+        lista.append({
+            "id": id,
+            "nome": String(ativa.get("nome", "")),
+            "custo": float(ativa.get("custo", 0.0)),
+            "dica": String(ativa.get("dica", "")),
+            "extracao": EssenciaDB.extracao(id, self),
+        })
+    return lista
+
+
+func conhece_essencia(id: String) -> bool:
+    return bool(essencias_conhecidas.get(id, false))
+
+
+func tem_passiva(nome_passiva: String) -> bool:
+    for e in essencias:
+        if e != null and EssenciaDB.passiva(String(e)) == nome_passiva:
+            return true
+    return false
+
+
+func imune_panico() -> bool:
+    return tem_essencia("cerbero")
+
+
+func regenera_fora_combate() -> bool:
+    return tem_essencia("cerbero")
+
+
+func absorver_essencia(id: String) -> Dictionary:
+    if not EssenciaDB.existe(id):
+        return {"ok": false, "texto": "Essência desconhecida."}
+    var livre := _indice_livre()
+    if livre < 0:
+        return {"ok": false, "texto": "Todos os slots estão selados. Só um Xamã na cidade remove essências."}
+    var dados := EssenciaDB.dados(id)
+    var bonus: Dictionary = dados.get("bonus", {})
+    for chave in bonus:
+        match chave:
+            "FOR":
+                forca += int(bonus[chave])
+            "VIT":
+                vitalidade += int(bonus[chave])
+            "AGI":
+                agilidade += int(bonus[chave])
+            "INT":
+                inteligencia += int(bonus[chave])
+            "PER":
+                percepcao += int(bonus[chave])
+    var ganho_alcance := EssenciaDB.bonus_alcance(id)
+    bonus_alcance_essencia += ganho_alcance
+    essencias[livre] = id
+    essencias_conhecidas[id] = true
+    hp_atual = minf(hp_maximo(), hp_atual + float(bonus.get("VIT", 0)) * 10.0)
+    estamina_atual = minf(estamina_maxima(), estamina_atual + float(bonus.get("AGI", 0)) * 6.0)
+    var quimera := _verificar_quimera()
+    return {
+        "ok": true,
+        "slot": livre,
+        "quimera": quimera,
+        "alcance": ganho_alcance,
+        "texto": "Você absorve %s [%s]." % [EssenciaDB.nome(id), EssenciaDB.rank(id)],
+    }
+
+
+func _verificar_quimera() -> bool:
+    if classe_secreta == CLASSE_SECRETA_QUIMERA:
+        return false
+    if essencias_preenchidas() < 5:
+        return false
+    var contagem := {}
+    var lendario_id := ""
+    var boss := 0
+    for e in essencias:
+        if e == null:
+            return false
+        var id := String(e)
+        contagem[id] = int(contagem.get(id, 0)) + 1
+        var rank := EssenciaDB.rank(id)
+        if rank == "Lendário":
+            lendario_id = id
+        elif rank == "Boss":
+            boss += 1
+    if boss < 1 or lendario_id == "":
+        return false
+    if int(contagem.get(lendario_id, 0)) < 4:
+        return false
+    classe_secreta = CLASSE_SECRETA_QUIMERA
+    essencias_slots_max = 9
+    while essencias.size() < essencias_slots_max:
+        essencias.append(null)
+    return true
+
+
+func custo_remocao_essencia(id: String) -> int:
+    var copias := quantidade_essencia(id)
+    if copias <= 0:
+        return 0
+    return CUSTO_REMOCAO_BASE * int(pow(2.0, float(copias - 1)))
+
+
+# ---------------------------------------------------------------- progressão
 
 func xp_para_proximo() -> int:
     return 100 * nivel
@@ -241,6 +556,8 @@ func gastar_ponto(chave: String) -> bool:
     pontos_atributo -= 1
     return true
 
+
+# ---------------------------------------------------------------- ferimentos
 
 func tem_ferimento(id: String) -> bool:
     return ferimentos.has(id)

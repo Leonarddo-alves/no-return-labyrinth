@@ -21,11 +21,14 @@ func _ready() -> void:
     add_child(_sombra)
 
     _sprite = Sprite2D.new()
-    _sprite.texture = GoblinArt.gerar(inimigo.variante if inimigo != null else "comum")
+    var variante := inimigo.variante if inimigo != null else "comum"
+    _sprite.texture = CerberoArt.gerar() if variante == "cerbero" else GoblinArt.gerar(variante)
     _sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     var escala := Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE)
     if inimigo != null and inimigo.variante == "hobgoblin":
         escala *= 1.22
+    elif inimigo != null and inimigo.variante == "cerbero":
+        escala *= 1.9
     _sprite.scale = escala
     _sprite.position = Vector2(0, -3)
     add_child(_sprite)
@@ -41,7 +44,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
     if inimigo == null:
         return
-    if inimigo.barra_visivel():
+    if inimigo.barra_visivel() and inimigo.variante != "cerbero":
         var largura := 24.0
         draw_rect(Rect2(-largura * 0.5 - 1.0, -27.0, largura + 2.0, 5.0), Color(0, 0, 0, 0.78), true)
         draw_rect(Rect2(-largura * 0.5, -26.0, largura * inimigo.hp_ratio(), 3.0), Color(0.720, 0.230, 0.200), true)

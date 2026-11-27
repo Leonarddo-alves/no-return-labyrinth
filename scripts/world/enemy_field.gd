@@ -18,13 +18,19 @@ func construir(mapa: Caverna, combate: CombatState) -> void:
     if mapa == null or combate == null:
         return
     for inimigo in combate.inimigos:
-        var ator := EnemyActor.new()
-        ator.inimigo = inimigo
-        ator.position = mapa.celula_para_mundo(inimigo.celula)
-        add_child(ator)
-        _atores[inimigo] = ator
+        adicionar_inimigo(inimigo)
     for armadilha in combate.armadilhas:
         _criar_sprite_armadilha(armadilha)
+
+
+func adicionar_inimigo(inimigo: Inimigo) -> void:
+    if inimigo == null or _mapa == null or _atores.has(inimigo):
+        return
+    var ator := EnemyActor.new()
+    ator.inimigo = inimigo
+    ator.position = _mapa.celula_para_mundo(inimigo.celula)
+    add_child(ator)
+    _atores[inimigo] = ator
 
 
 func _criar_sprite_armadilha(armadilha: Armadilha) -> void:

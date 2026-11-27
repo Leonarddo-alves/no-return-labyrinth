@@ -32,6 +32,7 @@ var _giz: Label
 var _pocoes: Label
 var _ferimentos: Label
 var _membros: Label
+var _ess_mochila: Label
 var _combate: Label
 var _cerco: Label
 var _log_painel: PanelContainer
@@ -149,6 +150,17 @@ func _montar() -> void:
     _membros.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     linha_membros.add_child(_membros)
 
+    var linha_ess := HBoxContainer.new()
+    linha_ess.add_theme_constant_override("separation", 8)
+    col.add_child(linha_ess)
+    var rot_ess := ThemeFactory.rotulo("ESSÊNCIAS", 11, ThemeFactory.COR_TEXTO_FRACO)
+    rot_ess.custom_minimum_size = Vector2(72, 0)
+    linha_ess.add_child(rot_ess)
+    _ess_mochila = ThemeFactory.rotulo("0/5  ·  Mochila 0.0 kg", 10, Color(0.760, 0.680, 0.460))
+    _ess_mochila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _ess_mochila.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    linha_ess.add_child(_ess_mochila)
+
     painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 
     var painel_dir := PanelContainer.new()
@@ -226,7 +238,7 @@ func _montar() -> void:
 
     var dicas := ThemeFactory.rotulo(
         "WASD / setas  mover · atacar   ·   Espaço  encerrar turno   ·   R  dormir   ·   C  ficha\n" +
-        "Q  poção (fora de combate)   ·   G  giz (Shift troca)   ·   E  interagir / desarmar   ·   M  mapa   ·   H  prece",
+        "Q  poção (fora de combate)   ·   G  giz (Shift troca)   ·   E  interagir / desarmar   ·   M  mapa   ·   H  prece\nI  inventário   ·   B  largar mochila   ·   1-6  ações em combate",
         9,
         Color(0.470, 0.450, 0.410)
     )
@@ -330,6 +342,11 @@ func atualizar(run) -> void:
     _ferimentos.text = p.ferimentos_texto()
     _membros.text = p.membros_texto()
     _membros.add_theme_color_override("font_color", Color(0.560, 0.700, 0.520) if p.membros_perdidos() == 0 else Color(0.930, 0.330, 0.280))
+    var texto_ess := "%d/%d  ·  Mochila %.1f/%d kg" % [p.essencias_preenchidas(), p.essencias_slots_max, p.peso_mochila(), roundi(p.capacidade_peso())]
+    if p.sobrecarregado():
+        texto_ess += "  ·  SOBRECARREGADO"
+    _ess_mochila.text = texto_ess
+    _ess_mochila.add_theme_color_override("font_color", Color(0.930, 0.430, 0.320) if p.sobrecarregado() else Color(0.760, 0.680, 0.460))
     _combate.visible = p.em_combate
     var estado_combate: CombatState = run.combate
     var adjacentes := 0

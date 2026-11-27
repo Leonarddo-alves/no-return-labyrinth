@@ -1,23 +1,34 @@
 class_name BattleOverlay
 extends Control
-## Tela de combate frontal: silhuetas com partes anatômicas, estamina e telegrafias.
+## Tela de combate (Fear & Hunger) em tres zonas fixas que nunca cortam a janela:
+## esquerda = jogador e aliados, centro-direita = cards dos inimigos, base = log e acoes.
 
 signal batalha_encerrada(resultado: String)
 signal inimigo_morto(inimigo: Inimigo)
 
+const MARGEM := 16.0
+const TOPO := 58.0
+const ALTURA_RODAPE := 150.0
+const ALTURA_HABILIDADES := 200.0
+
 const NOMES_CURTOS := {
-    "braco_adaga": "Braço Adaga",
-    "braco_arco": "Braço Arco",
-    "mao_armadilhas": "Mão Armadilhas",
-    "braco_faca": "Braço Faca",
-    "braco_cajado": "Braço Cajado",
-    "braco_clava": "Braço Clava",
-    "braco_escudo": "Braço Escudo",
+    "braco_adaga": "Braco Adaga",
+    "braco_arco": "Braco Arco",
+    "mao_armadilhas": "Mao Armadilhas",
+    "braco_faca": "Braco Faca",
+    "braco_cajado": "Braco Cajado",
+    "braco_clava": "Braco Clava",
+    "braco_escudo": "Braco Escudo",
+    "cabeca_rubra": "Cabeca Rubra",
+    "cabeca_putrida": "Cabeca Putrida",
+    "cabeca_sombria": "Cabeca Sombria",
+    "patas": "Patas",
+    "corpo": "Corpo",
 }
 
 const NOMES_MEMBROS_CURTOS := {
-    "braco_esq": "Braço Esq.",
-    "braco_dir": "Braço Dir.",
+    "braco_esq": "Braco Esq.",
+    "braco_dir": "Braco Dir.",
     "perna_esq": "Perna Esq.",
     "perna_dir": "Perna Dir.",
 }
@@ -27,10 +38,17 @@ var _estado: BattleState
 var _aberto := false
 var _ocupado := false
 var _modo := "ataque"
+var _essencia_id := ""
 var _mortos_emitidos: Array[Inimigo] = []
 
+var _cabecalho: PanelContainer
 var _subtitulo: Label
 var _titulo_turno: Label
+var _zona_jogador: PanelContainer
+var _zona_inimigos: PanelContainer
+var _zona_inferior: PanelContainer
+var _menu_habilidades: PanelContainer
+var _lista_habilidades: VBoxContainer
 var _area_inimigos: HBoxContainer
 var _cartoes: Array = []
 var _log_labels: Array[Label] = []
@@ -43,10 +61,12 @@ var _san: ProgressBar
 var _san_txt: Label
 var _membros_labels := {}
 var _status: Label
-var _hab_nome: Label
-var _hab_bloqueada: Button
+var _retrato: TextureRect
+var _nome_classe: Label
+var _nivel: Label
 var _botoes := {}
 var _flash: ColorRect
+var _barras_ultima: ProgressBar
 
 
 func _ready() -> void:
@@ -77,198 +97,243 @@ func _input(event: InputEvent) -> void:
             KEY_6, KEY_KP_6, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
                 _botao_encerrar()
             KEY_ESCAPE:
-                _modo = "ataque"
-                _dica_alvo.text = "Seu turno. Clique numa parte do corpo para atacar."
-                _atualizar()
+                _cancelar_modo()
             KEY_Q:
-                _logar("Você só pode consumir poções após o combate.")
+                _logar("Voce so pode consumir pocoes apos o combate.")
             _:
                 return
         get_viewport().set_input_as_handled()
 
 
+func _posicionar(no: Control, a_esq: float, a_dir: float, a_topo: float, a_base: float, esq: float, dir: float, topo: float, base: float) -> void:
+    no.anchor_left = a_esq
+    no.anchor_top = a_topo
+    no.anchor_right = a_dir
+    no.anchor_bottom = a_base
+    no.offset_left = esq
+    no.offset_top = topo
+    no.offset_right = dir
+    no.offset_bottom = base
+
+
 func _montar() -> void:
     var fundo := ColorRect.new()
-    fundo.color = Color(0.008, 0.009, 0.014, 0.965)
+    fundo.color = Color(0.006, 0.007, 0.011, 0.972)
     fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     fundo.mouse_filter = Control.MOUSE_FILTER_STOP
     add_child(fundo)
 
-    var margem := MarginContainer.new()
-    margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    margem.add_theme_constant_override("margin_left", 18)
-    margem.add_theme_constant_override("margin_right", 18)
-    margem.add_theme_constant_override("margin_top", 12)
-    margem.add_theme_constant_override("margin_bottom", 12)
-    add_child(margem)
+    var limite := -ALTURA_RODAPE - MARGEM
+    var desloc := -ALTURA_RODAPE - MARGEM - 8.0
 
-    var raiz := VBoxContainer.new()
-    raiz.add_theme_constant_override("separation", 6)
-    margem.add_child(raiz)
+    _cabecalho = PanelContainer.new()
+    _cabecalho.name = "Topo"
+    _cabecalho.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.020, 0.021, 0.028, 0.94), ThemeFactory.COR_BORDA))
+    _posicionar(_cabecalho, 0.0, 1.0, 0.0, 0.0, MARGEM, -MARGEM, 16.0, TOPO - 6.0)
+    add_child(_cabecalho)
 
-    var cabecalho := HBoxContainer.new()
-    cabecalho.add_theme_constant_override("separation", 16)
-    raiz.add_child(cabecalho)
-    var titulo := ThemeFactory.titulo("COMBATE", 20, ThemeFactory.COR_ALERTA, 5)
-    cabecalho.add_child(titulo)
+    var linha_topo := HBoxContainer.new()
+    linha_topo.add_theme_constant_override("separation", 14)
+    _cabecalho.add_child(linha_topo)
+    var titulo := ThemeFactory.titulo("COMBATE", 18, ThemeFactory.COR_ALERTA, 5)
+    titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    linha_topo.add_child(titulo)
     _subtitulo = ThemeFactory.rotulo("", 12, ThemeFactory.COR_DESTAQUE)
     _subtitulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _subtitulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    cabecalho.add_child(_subtitulo)
-    _titulo_turno = ThemeFactory.titulo("SEU TURNO", 15, ThemeFactory.COR_TEXTO, 3)
+    _subtitulo.clip_text = true
+    linha_topo.add_child(_subtitulo)
+    _titulo_turno = ThemeFactory.titulo("SEU TURNO", 14, ThemeFactory.COR_TEXTO, 3)
     _titulo_turno.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    cabecalho.add_child(_titulo_turno)
+    linha_topo.add_child(_titulo_turno)
 
-    raiz.add_child(HSeparator.new())
+    # ZONA ESQUERDA (0-30%): painel fixo do jogador e espaco dos aliados.
+    _zona_jogador = PanelContainer.new()
+    _zona_jogador.name = "ZonaJogador"
+    _zona_jogador.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.94))
+    _posicionar(_zona_jogador, 0.0, 0.30, 0.0, 1.0, MARGEM, -8.0, TOPO, limite)
+    add_child(_zona_jogador)
+    _montar_jogador(_zona_jogador)
 
+    # ZONA CENTRO-DIREITA (30-100%): cards compactos dos inimigos.
+    _zona_inimigos = PanelContainer.new()
+    _zona_inimigos.name = "ZonaInimigos"
+    _zona_inimigos.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.94))
+    _posicionar(_zona_inimigos, 0.30, 1.0, 0.0, 1.0, 8.0, -MARGEM, TOPO, limite)
+    add_child(_zona_inimigos)
+
+    var col_inimigos := VBoxContainer.new()
+    col_inimigos.add_theme_constant_override("separation", 4)
+    _zona_inimigos.add_child(col_inimigos)
+    var titulo_zona := ThemeFactory.rotulo("INIMIGOS EM COMBATE", 9, ThemeFactory.COR_TEXTO_FRACO)
+    col_inimigos.add_child(titulo_zona)
     _area_inimigos = HBoxContainer.new()
     _area_inimigos.alignment = BoxContainer.ALIGNMENT_CENTER
-    _area_inimigos.add_theme_constant_override("separation", 14)
+    _area_inimigos.add_theme_constant_override("separation", 10)
     _area_inimigos.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    raiz.add_child(_area_inimigos)
+    col_inimigos.add_child(_area_inimigos)
 
-    _dica_alvo = ThemeFactory.rotulo("Seu turno. Clique numa parte do corpo para atacar.", 11, Color(0.720, 0.660, 0.520))
-    _dica_alvo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    _dica_alvo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    raiz.add_child(_dica_alvo)
+    # ZONA INFERIOR (altura fixa ancorada na base): log e acoes sempre visiveis.
+    _zona_inferior = PanelContainer.new()
+    _zona_inferior.name = "ZonaAcoes"
+    _zona_inferior.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.96))
+    _posicionar(_zona_inferior, 0.0, 1.0, 1.0, 1.0, MARGEM, -MARGEM, limite, -MARGEM)
+    add_child(_zona_inferior)
+    _montar_rodape(_zona_inferior)
 
-    _montar_painel_jogador(raiz)
-    _montar_habilidades(raiz)
-    _montar_acoes(raiz)
+    # Menu de habilidades, logo acima da barra de acoes.
+    _menu_habilidades = PanelContainer.new()
+    _menu_habilidades.name = "MenuHabilidades"
+    _menu_habilidades.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.026, 0.034, 0.98), ThemeFactory.COR_DESTAQUE))
+    _posicionar(_menu_habilidades, 0.30, 1.0, 1.0, 1.0, 8.0, -MARGEM, desloc - ALTURA_HABILIDADES, desloc)
+    _menu_habilidades.visible = false
+    add_child(_menu_habilidades)
+
+    var rolagem := ScrollContainer.new()
+    _menu_habilidades.add_child(rolagem)
+    _lista_habilidades = VBoxContainer.new()
+    _lista_habilidades.add_theme_constant_override("separation", 4)
+    _lista_habilidades.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    rolagem.add_child(_lista_habilidades)
 
     _flash = ColorRect.new()
     _flash.color = Color(0.55, 0.02, 0.02, 0.0)
     _flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _flash.z_index = 5
+    _flash.z_index = 20
     add_child(_flash)
 
-    var dica := ThemeFactory.rotulo(
-        "1 Atacar · 2 Habilidade · 3 Defender · 4 Intimidar · 5 Fugir · 6 Encerrar",
-        9, Color(0.470, 0.450, 0.410)
-    )
-    dica.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    raiz.add_child(dica)
 
+func _montar_jogador(pai: PanelContainer) -> void:
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 5)
+    pai.add_child(col)
 
-func _montar_painel_jogador(raiz: VBoxContainer) -> void:
-    var painel := PanelContainer.new()
-    painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.96))
-    raiz.add_child(painel)
+    var titulo := ThemeFactory.rotulo("VOCE", 10, ThemeFactory.COR_TEXTO_FRACO)
+    col.add_child(titulo)
 
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 18)
-    painel.add_child(linha)
+    var cabeca := HBoxContainer.new()
+    cabeca.add_theme_constant_override("separation", 8)
+    col.add_child(cabeca)
 
-    var stats := VBoxContainer.new()
-    stats.add_theme_constant_override("separation", 3)
-    stats.custom_minimum_size = Vector2(270, 0)
-    linha.add_child(stats)
-    _hs_txt = _adicionar_barra(stats, "VIDA", Color(0.630, 0.200, 0.200))
+    var moldura := PanelContainer.new()
+    moldura.custom_minimum_size = Vector2(58, 58)
+    moldura.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.040, 0.041, 0.050, 0.95), ThemeFactory.COR_BORDA))
+    cabeca.add_child(moldura)
+    _retrato = TextureRect.new()
+    _retrato.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    _retrato.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    _retrato.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    _retrato.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    moldura.add_child(_retrato)
+
+    var dados := VBoxContainer.new()
+    dados.add_theme_constant_override("separation", 1)
+    dados.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    cabeca.add_child(dados)
+    _nome_classe = ThemeFactory.rotulo("", 15, ThemeFactory.COR_TEXTO)
+    _nome_classe.clip_text = true
+    dados.add_child(_nome_classe)
+    _nivel = ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO_FRACO)
+    dados.add_child(_nivel)
+    _status = ThemeFactory.rotulo("", 10, ThemeFactory.COR_ALERTA)
+    _status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    dados.add_child(_status)
+
+    col.add_child(HSeparator.new())
+
+    _hs_txt = _adicionar_barra(col, "VIDA", Color(0.630, 0.200, 0.200))
     _hs = _barras_ultima
-    _est_txt = _adicionar_barra(stats, "ESTAMINA", Color(0.700, 0.580, 0.260))
+    _est_txt = _adicionar_barra(col, "ESTAMINA", Color(0.700, 0.580, 0.260))
     _est = _barras_ultima
-    _san_txt = _adicionar_barra(stats, "SANIDADE", Color(0.280, 0.540, 0.540))
+    _san_txt = _adicionar_barra(col, "SANIDADE", Color(0.280, 0.540, 0.540))
     _san = _barras_ultima
 
-    var membros := VBoxContainer.new()
-    membros.add_theme_constant_override("separation", 2)
-    membros.custom_minimum_size = Vector2(190, 0)
-    linha.add_child(membros)
+    col.add_child(HSeparator.new())
+
     var titulo_membros := ThemeFactory.rotulo("MEMBROS", 9, ThemeFactory.COR_TEXTO_FRACO)
-    membros.add_child(titulo_membros)
+    col.add_child(titulo_membros)
     for id in ["braco_esq", "braco_dir", "perna_esq", "perna_dir"]:
         var l := ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO)
-        membros.add_child(l)
+        l.clip_text = true
+        col.add_child(l)
         _membros_labels[id] = l
 
-    var direita := VBoxContainer.new()
-    direita.add_theme_constant_override("separation", 2)
-    direita.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    linha.add_child(direita)
+    col.add_child(HSeparator.new())
 
-    _status = ThemeFactory.rotulo("", 11, ThemeFactory.COR_ALERTA)
-    _status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    direita.add_child(_status)
-
-    var painel_log := PanelContainer.new()
-    painel_log.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.020, 0.021, 0.028, 0.94), ThemeFactory.COR_BORDA))
-    painel_log.custom_minimum_size = Vector2(0, 72)
-    direita.add_child(painel_log)
-    var col_log := VBoxContainer.new()
-    col_log.add_theme_constant_override("separation", 0)
-    painel_log.add_child(col_log)
-    for i in 5:
-        var l := ThemeFactory.rotulo("", 10, Color(0.610, 0.585, 0.530))
-        l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-        l.custom_minimum_size = Vector2(0, 13)
-        col_log.add_child(l)
-        _log_labels.append(l)
-
-
-var _barras_ultima: ProgressBar
+    var titulo_aliados := ThemeFactory.rotulo("ALIADOS DA EQUIPE", 9, ThemeFactory.COR_TEXTO_FRACO)
+    col.add_child(titulo_aliados)
+    var vazio := ThemeFactory.rotulo("- nenhum -", 10, Color(0.400, 0.385, 0.355))
+    col.add_child(vazio)
 
 
 func _adicionar_barra(pai: VBoxContainer, nome: String, cor: Color) -> Label:
     var h := HBoxContainer.new()
-    h.add_theme_constant_override("separation", 8)
+    h.add_theme_constant_override("separation", 6)
     pai.add_child(h)
     var rot := ThemeFactory.rotulo(nome, 9, ThemeFactory.COR_TEXTO_FRACO)
-    rot.custom_minimum_size = Vector2(68, 0)
+    rot.custom_minimum_size = Vector2(60, 0)
     h.add_child(rot)
     var barra := ProgressBar.new()
     barra.show_percentage = false
-    barra.custom_minimum_size = Vector2(120, 8)
+    barra.custom_minimum_size = Vector2(90, 8)
     barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     barra.add_theme_stylebox_override("background", ThemeFactory.estilo_barra(Color(0.018, 0.018, 0.026)))
     barra.add_theme_stylebox_override("fill", ThemeFactory.estilo_barra(cor))
     h.add_child(barra)
     _barras_ultima = barra
     var valor := ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO)
-    valor.custom_minimum_size = Vector2(74, 0)
+    valor.custom_minimum_size = Vector2(62, 0)
     valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     h.add_child(valor)
     return valor
 
 
-func _montar_habilidades(raiz: VBoxContainer) -> void:
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 8)
-    raiz.add_child(linha)
-    var painel := PanelContainer.new()
-    painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.026, 0.022, 0.94), ThemeFactory.COR_BORDA))
-    painel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    linha.add_child(painel)
-    _hab_nome = ThemeFactory.rotulo("", 11, ThemeFactory.COR_DESTAQUE)
-    painel.add_child(_hab_nome)
+func _montar_rodape(pai: PanelContainer) -> void:
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 4)
+    pai.add_child(col)
 
-    _hab_bloqueada = Button.new()
-    _hab_bloqueada.text = "Regenerar Membro  [BLOQUEADA — Requer alta reserva de Mana]"
-    _hab_bloqueada.disabled = true
-    _hab_bloqueada.custom_minimum_size = Vector2(390, 28)
-    _hab_bloqueada.add_theme_font_size_override("font_size", 10)
-    linha.add_child(_hab_bloqueada)
+    var linha_dica := HBoxContainer.new()
+    linha_dica.add_theme_constant_override("separation", 10)
+    col.add_child(linha_dica)
+    _dica_alvo = ThemeFactory.rotulo("Seu turno. Clique numa parte do corpo para atacar.", 11, Color(0.760, 0.690, 0.540))
+    _dica_alvo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _dica_alvo.clip_text = true
+    linha_dica.add_child(_dica_alvo)
 
+    var log_caixa := PanelContainer.new()
+    log_caixa.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.018, 0.019, 0.024, 0.92), ThemeFactory.COR_BORDA))
+    col.add_child(log_caixa)
+    var col_log := VBoxContainer.new()
+    col_log.add_theme_constant_override("separation", 0)
+    log_caixa.add_child(col_log)
+    for i in 3:
+        var l := ThemeFactory.rotulo("", 10, Color(0.615, 0.585, 0.520))
+        l.autowrap_mode = TextServer.AUTOWRAP_OFF
+        l.clip_text = true
+        l.custom_minimum_size = Vector2(0, 13)
+        col_log.add_child(l)
+        _log_labels.append(l)
 
-func _montar_acoes(raiz: VBoxContainer) -> void:
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 6)
-    raiz.add_child(linha)
+    var linha_botoes := HBoxContainer.new()
+    linha_botoes.add_theme_constant_override("separation", 6)
+    col.add_child(linha_botoes)
     var acoes := [
-        ["atacar", "1  ATACAR"],
-        ["habilidade", "2  HABILIDADE"],
-        ["defender", "3  DEFENDER"],
-        ["intimidar", "4  INTIMIDAR"],
-        ["fugir", "5  FUGIR"],
-        ["encerrar", "6  ENCERRAR TURNO"],
+        ["atacar", "1  ATACAR", "%.0f" % BattleState.CUSTO_ATAQUE],
+        ["habilidade", "2  HABILIDADE", "%.0f" % float(BattleState.CUSTOS_HABILIDADE.get("barbaro", 20.0))],
+        ["defender", "3  DEFENDER", "%.0f" % BattleState.CUSTO_DEFENDER],
+        ["intimidar", "4  INTIMIDAR", "%.0f" % BattleState.CUSTO_INTIMIDAR],
+        ["fugir", "5  FUGIR", "%.0f" % BattleState.CUSTO_FUGIR],
+        ["encerrar", "6  ENCERRAR TURNO", ""],
     ]
     for item in acoes:
         var b := Button.new()
-        b.text = String(item[1])
-        b.custom_minimum_size = Vector2(0, 34)
+        b.text = String(item[1]) if String(item[2]) == "" else "%s  |  %s Est" % [String(item[1]), String(item[2])]
+        b.custom_minimum_size = Vector2(0, 32)
         b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        b.add_theme_font_size_override("font_size", 11)
+        b.add_theme_font_size_override("font_size", 10)
+        b.clip_text = true
         match String(item[0]):
             "atacar":
                 b.pressed.connect(_botao_atacar)
@@ -282,38 +347,9 @@ func _montar_acoes(raiz: VBoxContainer) -> void:
                 b.pressed.connect(_botao_fugir)
             "encerrar":
                 b.pressed.connect(_botao_encerrar)
-        linha.add_child(b)
+        linha_botoes.add_child(b)
         _botoes[String(item[0])] = b
-
-
-# ---------------------------------------------------------------- abertura
-
-func abrir(estado: BattleState) -> void:
-    _estado = estado
-    _run = estado.run
-    _aberto = true
-    _ocupado = false
-    _modo = "ataque"
-    _mortos_emitidos.clear()
-    _construir_cartoes()
-    _subtitulo.text = estado.iniciativa_texto
-    _hab_nome.text = "Habilidade — %s (%.0f Est): %s" % [
-        estado.habilidade_info()["nome"], estado.custo_habilidade(), estado.habilidade_info()["dica"]
-    ]
-    for etiqueta in _log_labels:
-        etiqueta.text = ""
-    _dica_alvo.text = estado.iniciativa_texto
-    _atualizar()
-    _sincronizar_log()
-    visible = true
-    modulate.a = 0.0
-    var tw := create_tween()
-    tw.tween_property(self, "modulate:a", 1.0, 0.35)
-    if not estado.turno_jogador:
-        await get_tree().create_timer(0.7).timeout
-        if _aberto:
-            _executar_turno_inimigos()
-
+# ---------------------------------------------------------------- cartoes
 
 func _construir_cartoes() -> void:
     for filho in _area_inimigos.get_children():
@@ -330,16 +366,18 @@ func _construir_cartoes() -> void:
 
 func _criar_cartao(indice: int, e: Inimigo) -> Dictionary:
     var painel := PanelContainer.new()
-    painel.custom_minimum_size = Vector2(250, 280)
-    painel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    painel.custom_minimum_size = Vector2(270, 238)
+    painel.size_flags_horizontal = Control.SIZE_FILL
+    painel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.034, 0.034, 0.042, 0.96), ThemeFactory.COR_BORDA))
 
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", 3)
     painel.add_child(col)
 
-    var nome := ThemeFactory.rotulo(e.nome, 13, ThemeFactory.COR_TEXTO)
+    var nome := ThemeFactory.rotulo(e.nome, 12, ThemeFactory.COR_TEXTO)
     nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    nome.clip_text = true
     col.add_child(nome)
     var mut := ThemeFactory.rotulo("[%s]" % e.mutacao, 9, Color(0.760, 0.560, 0.360))
     mut.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -347,64 +385,51 @@ func _criar_cartao(indice: int, e: Inimigo) -> Dictionary:
 
     var barra := ProgressBar.new()
     barra.show_percentage = false
-    barra.custom_minimum_size = Vector2(0, 6)
+    barra.custom_minimum_size = Vector2(0, 7)
     barra.add_theme_stylebox_override("background", ThemeFactory.estilo_barra(Color(0.018, 0.018, 0.026)))
     barra.add_theme_stylebox_override("fill", ThemeFactory.estilo_barra(Color(0.660, 0.240, 0.200)))
     col.add_child(barra)
 
-    var corpo := Control.new()
-    corpo.custom_minimum_size = Vector2(248, 196)
-    corpo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    var corpo := HBoxContainer.new()
+    corpo.add_theme_constant_override("separation", 8)
     corpo.size_flags_vertical = Control.SIZE_EXPAND_FILL
     col.add_child(corpo)
 
+    var moldura := PanelContainer.new()
+    moldura.custom_minimum_size = Vector2(104, 104)
+    moldura.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    moldura.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.050, 0.045, 0.046, 0.92), ThemeFactory.COR_BORDA))
+    corpo.add_child(moldura)
+
     var sil := TextureRect.new()
-    sil.texture = GoblinArt.gerar(e.variante)
+    if e.variante == "cerbero":
+        sil.texture = CerberoArt.gerar()
+    else:
+        sil.texture = GoblinArt.gerar(e.variante)
     sil.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    sil.mouse_filter = Control.MOUSE_FILTER_IGNORE
     sil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     sil.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    sil.modulate = Color(0.98, 0.86, 0.72, 0.82)
-    if e.variante == "hobgoblin":
-        sil.position = Vector2(48, 8)
-        sil.size = Vector2(152, 152)
-    else:
-        sil.position = Vector2(50, 12)
-        sil.size = Vector2(148, 148)
-    corpo.add_child(sil)
+    sil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    sil.modulate = Color(0.99, 0.90, 0.80, 0.96)
+    moldura.add_child(sil)
+
+    var partes_col := VBoxContainer.new()
+    partes_col.add_theme_constant_override("separation", 2)
+    partes_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    partes_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    corpo.add_child(partes_col)
 
     var widgets := {}
-    var contagem_braco := 0
     for chave in e.partes:
         var parte: Dictionary = e.partes[chave]
-        var tipo := String(parte.get("tipo", "tronco"))
-        var rect := Rect2(75, 2, 98, 30)
-        match tipo:
-            "cabeca":
-                rect = Rect2(75, 2, 98, 30)
-            "tronco":
-                rect = Rect2(88, 52, 72, 90)
-            "pernas":
-                rect = Rect2(66, 146, 116, 30)
-            "braco":
-                if contagem_braco == 0:
-                    rect = Rect2(0, 52, 88, 34)
-                else:
-                    rect = Rect2(160, 52, 88, 34)
-                contagem_braco += 1
-            "mao":
-                rect = Rect2(0, 112, 96, 30)
-        var widget := _criar_widget_parte(indice, String(chave), parte, rect)
-        corpo.add_child(widget["raiz"])
+        var widget := _criar_widget_parte(indice, String(chave), parte)
+        partes_col.add_child(widget["raiz"])
         widgets[String(chave)] = widget
     return {"painel": painel, "nome": nome, "barra": barra, "corpo": corpo, "partes": widgets, "inimigo": e}
 
 
-func _criar_widget_parte(indice: int, chave: String, parte: Dictionary, rect: Rect2) -> Dictionary:
+func _criar_widget_parte(indice: int, chave: String, parte: Dictionary) -> Dictionary:
     var raiz := VBoxContainer.new()
-    raiz.position = rect.position
-    raiz.size = rect.size
-    raiz.custom_minimum_size = Vector2(rect.size.x, 0)
     raiz.add_theme_constant_override("separation", 1)
     raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -413,11 +438,8 @@ func _criar_widget_parte(indice: int, chave: String, parte: Dictionary, rect: Re
     botao.tooltip_text = String(parte.get("nome", chave))
     botao.clip_text = true
     botao.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    botao.custom_minimum_size = Vector2(rect.size.x, 0)
+    botao.custom_minimum_size = Vector2(0, 22)
     botao.add_theme_font_size_override("font_size", 9)
-    botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.045, 0.044, 0.052, 0.80), ThemeFactory.COR_BORDA))
-    botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.100, 0.088, 0.062, 0.96), ThemeFactory.COR_DESTAQUE))
-    botao.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.024, 0.022, 0.026, 0.75), Color(0.160, 0.130, 0.120)))
     botao.mouse_entered.connect(_ao_passar_parte.bind(indice, chave, true))
     botao.mouse_exited.connect(_ao_passar_parte.bind(indice, chave, false))
     botao.pressed.connect(_ao_clicar_parte.bind(indice, chave))
@@ -425,7 +447,7 @@ func _criar_widget_parte(indice: int, chave: String, parte: Dictionary, rect: Re
 
     var barra := ProgressBar.new()
     barra.show_percentage = false
-    barra.custom_minimum_size = Vector2(rect.size.x, 4)
+    barra.custom_minimum_size = Vector2(0, 4)
     barra.add_theme_stylebox_override("background", ThemeFactory.estilo_barra(Color(0.014, 0.014, 0.018)))
     barra.add_theme_stylebox_override("fill", ThemeFactory.estilo_barra(Color(0.680, 0.330, 0.240)))
     raiz.add_child(barra)
@@ -436,52 +458,59 @@ func _ao_passar_parte(indice: int, chave: String, dentro: bool) -> void:
     if not _aberto or _estado == null:
         return
     var e := _estado.vivo(indice)
-    if e == null:
-        return
-    if not dentro:
-        _dica_alvo.text = "Seu turno. Clique numa parte do corpo para atacar." if _estado.turno_jogador else "Turno dos inimigos..."
+    if e == null or not dentro:
+        _restaurar_dica()
         return
     var parte: Dictionary = e.parte(chave)
-    var chance := _estado.chance_acerto(e, chave, "basico")
-    var visivel := "CORTADO" if not e.parte_viva(chave) else "%d/%d" % [roundi(parte.get("hp", 0)), roundi(parte.get("hp_max", 0))]
+    if parte.is_empty():
+        return
+    var chance := _estado.chance_acerto(e, chave, _modo_chance())
+    var estado_parte := "CORTADO"
+    if e.parte_viva(chave):
+        estado_parte = "%d/%d" % [roundi(parte.get("hp", 0)), roundi(parte.get("hp_max", 0))]
     var extra := ""
     if String(parte.get("tipo", "")) == "cabeca":
-        extra = "  ·  dano letal" if e.pernas_cortadas() else "  ·  alvo difícil"
-    _dica_alvo.text = "%s — %s  ·  acerto %d%%%s" % [String(parte.get("nome", chave)), visivel, chance, extra]
+        extra = " - dano letal" if e.pernas_cortadas() else " - alvo dificil"
+    _dica_alvo.text = "%s - %s - acerto %d%%%s" % [String(parte.get("nome", chave)), estado_parte, chance, extra]
 
 
 func _ao_clicar_parte(indice: int, chave: String) -> void:
-    if not _aberto or _ocupado or _estado == null or not _estado.turno_jogador:
-        return
-    if _estado.resultado != "":
+    if not _pode_agir():
         return
     var e := _estado.vivo(indice)
     if e == null:
         return
     var resultado: Dictionary
-    if _modo == "habilidade":
-        resultado = _estado.habilidade(indice, chave)
-    else:
-        resultado = _estado.atacar(indice, chave)
+    match _modo:
+        "habilidade":
+            resultado = _estado.habilidade(indice, chave)
+        "essencia":
+            resultado = _estado.usar_essencia(_essencia_id, indice, chave)
+        _:
+            resultado = _estado.atacar(indice, chave)
     _consumir_resultado(indice, chave, resultado)
 
 
 func _consumir_resultado(indice: int, chave: String, resultado: Dictionary) -> void:
     if not bool(resultado.get("ok", false)):
         _logar(String(resultado.get("texto", "")))
+        _cancelar_modo()
         _atualizar()
         return
     if bool(resultado.get("acertou", false)):
         var dano := float(resultado.get("dano", 0.0))
         var cor := Color(1.0, 0.72, 0.36)
-        if String(_estado.inimigos[indice].parte(chave).get("tipo", "")) == "cabeca":
-            cor = Color(1.0, 0.36, 0.28)
+        if indice >= 0 and indice < _estado.inimigos.size():
+            var alvo := _estado.inimigos[indice]
+            if String(alvo.parte(chave).get("tipo", "")) == "cabeca":
+                cor = Color(1.0, 0.36, 0.28)
         _flutuar_no_cartao(indice, "-%d" % roundi(dano), cor)
-        _piscar_cartao(indice, false)
+        _piscar_cartao(indice)
+        if bool(resultado.get("cortou", false)):
+            _flash_dano(Color(0.60, 0.05, 0.04, 0.18))
     if bool(resultado.get("matou", false)):
-        var alvo: Inimigo = resultado.get("alvo")
-        _emitir_morte(alvo)
-    _modo = "ataque"
+        _emitir_morte(resultado.get("alvo"))
+    _cancelar_modo()
     _atualizar()
     _verificar_fim()
 
@@ -499,23 +528,96 @@ func _botao_atacar() -> void:
     if not _pode_agir():
         return
     _modo = "ataque"
-    _dica_alvo.text = "ATACAR (12 Est): clique numa parte do corpo do inimigo."
+    _essencia_id = ""
+    _menu_habilidades.visible = false
+    _dica_alvo.text = "ATACAR (%.0f Est): clique numa parte do corpo do inimigo." % BattleState.CUSTO_ATAQUE
     _atualizar()
 
 
 func _botao_habilidade() -> void:
     if not _pode_agir():
         return
+    _menu_habilidades.visible = not _menu_habilidades.visible
+    if _menu_habilidades.visible:
+        _reconstruir_habilidades()
+    _atualizar()
+
+
+func _reconstruir_habilidades() -> void:
+    for filho in _lista_habilidades.get_children():
+        filho.queue_free()
+    if _estado == null:
+        return
+    var p: PlayerCharacter = _estado.run.player
+    var info := _estado.habilidade_info()
+
+    var tit := ThemeFactory.rotulo("HABILIDADES - class %s" % _estado.run.classe_id.capitalize(), 10, ThemeFactory.COR_DESTAQUE)
+    _lista_habilidades.add_child(tit)
+
+    var b_classe := Button.new()
+    b_classe.text = "%s  |  %.0f Est  |  %s" % [info["nome"], info["custo"], info["dica"]]
+    b_classe.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    b_classe.clip_text = true
+    b_classe.custom_minimum_size = Vector2(0, 30)
+    b_classe.add_theme_font_size_override("font_size", 10)
+    b_classe.disabled = p.estamina_atual < float(info["custo"])
+    b_classe.pressed.connect(_escolher_habilidade_classe)
+    _lista_habilidades.add_child(b_classe)
+
+    var ativas := _estado.essencias_ativas_info()
+    if not ativas.is_empty():
+        var subt := ThemeFactory.rotulo("ESSENCIAS", 10, ThemeFactory.COR_TEXTO_FRACO)
+        _lista_habilidades.add_child(subt)
+    for ativa in ativas:
+        var id := String(ativa.get("id", ""))
+        var custo := float(ativa.get("custo", 0.0))
+        var bt := Button.new()
+        bt.text = "%s  |  %.0f Est  |  extracao %d%%" % [String(ativa.get("nome", "")), custo, roundi(float(ativa.get("extracao", 0.0)) * 100.0)]
+        bt.tooltip_text = String(ativa.get("dica", ""))
+        bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        bt.clip_text = true
+        bt.custom_minimum_size = Vector2(0, 28)
+        bt.add_theme_font_size_override("font_size", 10)
+        bt.disabled = p.estamina_atual < custo
+        bt.pressed.connect(_escolher_essencia.bind(id))
+        _lista_habilidades.add_child(bt)
+
+    if _estado.run.classe_id == "sacerdote":
+        var bloq := Button.new()
+        bloq.text = "Regenerar Membro  [BLOQUEADA - Requer alta reserva de Mana]"
+        bloq.disabled = true
+        bloq.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        bloq.custom_minimum_size = Vector2(0, 28)
+        bloq.add_theme_font_size_override("font_size", 10)
+        _lista_habilidades.add_child(bloq)
+
+
+func _escolher_habilidade_classe() -> void:
+    if not _pode_agir():
+        return
+    _menu_habilidades.visible = false
     if _estado.run.classe_id == "sacerdote":
         var resultado := _estado.habilidade(-1, "")
-        _consumir_resultado(0, "", resultado)
+        _consumir_resultado(-1, "", resultado)
         return
     if not _estado.run.player.pode_usar_armas():
-        _logar("Sem braços, você não consegue usar a habilidade.")
+        _logar("Sem bracos, voce nao consegue usar a habilidade.")
+        _atualizar()
         return
     _modo = "habilidade"
     var info := _estado.habilidade_info()
-    _dica_alvo.text = "HABILIDADE — %s (%.0f Est): clique no alvo." % [info["nome"], _estado.custo_habilidade()]
+    _dica_alvo.text = "HABILIDADE - %s (%.0f Est): clique no alvo." % [info["nome"], _estado.custo_habilidade()]
+    _atualizar()
+
+
+func _escolher_essencia(id: String) -> void:
+    if not _pode_agir():
+        return
+    _menu_habilidades.visible = false
+    _modo = "essencia"
+    _essencia_id = id
+    var ativa := EssenciaDB.ativa(id)
+    _dica_alvo.text = "ESSENCIA - %s (%.0f Est): clique no alvo." % [String(ativa.get("nome", "")), float(ativa.get("custo", 0.0))]
     _atualizar()
 
 
@@ -527,7 +629,7 @@ func _botao_defender() -> void:
         _logar(String(resultado.get("texto", "")))
         _atualizar()
         return
-    _modo = "ataque"
+    _cancelar_modo()
     _atualizar()
     _executar_turno_inimigos()
 
@@ -554,9 +656,26 @@ func _botao_encerrar() -> void:
     if not _pode_agir():
         return
     _estado.encerrar_turno()
-    _modo = "ataque"
+    _cancelar_modo()
     _atualizar()
     _executar_turno_inimigos()
+
+
+func _cancelar_modo() -> void:
+    _modo = "ataque"
+    _essencia_id = ""
+    if _menu_habilidades != null:
+        _menu_habilidades.visible = false
+    _restaurar_dica()
+
+
+func _restaurar_dica() -> void:
+    if _dica_alvo == null or _estado == null:
+        return
+    if not _estado.turno_jogador:
+        _dica_alvo.text = "Turno dos inimigos..."
+    elif _estado.turno_jogador:
+        _dica_alvo.text = "Seu turno. Clique numa parte do corpo para atacar."
 
 
 func _pode_agir() -> bool:
@@ -567,13 +686,48 @@ func _pode_agir() -> bool:
     return true
 
 
+func _modo_chance() -> String:
+    if _modo == "habilidade":
+        if _estado.run.classe_id == "guerreiro":
+            return "guerreiro"
+        if _estado.run.classe_id == "rastreador":
+            return "rastreador"
+    return "basico"
+# ---------------------------------------------------------------- abertura
+
+func abrir(estado: BattleState) -> void:
+    _estado = estado
+    _run = estado.run
+    _aberto = true
+    _ocupado = false
+    _modo = "ataque"
+    _essencia_id = ""
+    _mortos_emitidos.clear()
+    _menu_habilidades.visible = false
+    _construir_cartoes()
+    _subtitulo.text = estado.iniciativa_texto
+    for etiqueta in _log_labels:
+        etiqueta.text = ""
+    _restaurar_dica()
+    _atualizar()
+    _sincronizar_log()
+    visible = true
+    modulate.a = 0.0
+    var tw := create_tween()
+    tw.tween_property(self, "modulate:a", 1.0, 0.32)
+    if not estado.turno_jogador:
+        await get_tree().create_timer(0.7).timeout
+        if _aberto:
+            _executar_turno_inimigos()
+
+
 # ---------------------------------------------------------------- turno inimigo
 
 func _executar_turno_inimigos() -> void:
     if _ocupado or not _aberto or _estado == null:
         return
     _ocupado = true
-    _modo = "ataque"
+    _cancelar_modo()
     _dica_alvo.text = "Turno dos inimigos..."
     _atualizar()
     await get_tree().create_timer(0.35).timeout
@@ -585,12 +739,12 @@ func _executar_turno_inimigos() -> void:
         _logar(String(acao.get("texto", "")))
         if float(info.get("dano", 0.0)) > 0.0:
             _flutuar_player("-%d Vida" % roundi(info["dano"]), Color(0.95, 0.38, 0.32))
-            _flash_dano(Color(0.55, 0.02, 0.02, 0.22))
+            _flash_dano(Color(0.55, 0.02, 0.02, 0.24))
         if float(info.get("sanidade", 0.0)) > 0.0:
             _flutuar_player("-%d Sanidade" % roundi(info["sanidade"]), Color(0.72, 0.48, 1.0))
         if String(info.get("amputou", "")) != "":
-            _flash_dano(Color(0.75, 0.02, 0.02, 0.40))
-            _dica_alvo.text = "MUTILAÇÃO! Seu %s foi perdido." % String(PlayerCharacter.NOMES_MEMBROS.get(String(info["amputou"]), "membro")).to_lower()
+            _flash_dano(Color(0.75, 0.02, 0.02, 0.42))
+            _dica_alvo.text = "MUTILACAO! Seu %s foi perdido." % String(PlayerCharacter.NOMES_MEMBROS.get(String(info["amputou"]), "membro")).to_lower()
         if String(info.get("ferimento", "")) != "":
             _logar("Ferimento aplicado: %s." % String(info["ferimento"]).capitalize())
         if bool(info.get("matou", false)):
@@ -598,14 +752,14 @@ func _executar_turno_inimigos() -> void:
         _atualizar()
         if _estado.jogador_morto():
             break
-        await get_tree().create_timer(0.48).timeout
+        await get_tree().create_timer(0.46).timeout
     if not _estado.jogador_morto():
         _estado.finalizar_turno_inimigos()
     _ocupado = false
     _atualizar()
     if _verificar_fim():
         return
-    _dica_alvo.text = "Seu turno. Clique numa parte do corpo para atacar."
+    _restaurar_dica()
     _atualizar()
 
 
@@ -629,6 +783,7 @@ func _finalizar(resultado: String) -> void:
         return
     _aberto = false
     _ocupado = true
+    _menu_habilidades.visible = false
     for chave in _botoes:
         (_botoes[chave] as Button).disabled = true
     _dica_alvo.text = _texto_final(resultado)
@@ -640,11 +795,11 @@ func _finalizar(resultado: String) -> void:
 func _texto_final(resultado: String) -> String:
     match resultado:
         "vitoria":
-            return "Silêncio. Os corpos ficam para trás."
+            return "Silencio. Os corpos ficam para tras."
         "fuga":
-            return "Você escapa para a escuridão, longe do cerco."
+            return "Voce escapa para a escuridao, longe do cerco."
         "morte":
-            return "A escuridão o consome."
+            return "A escuridao o consome."
     return ""
 
 
@@ -656,6 +811,11 @@ func _atualizar() -> void:
     var p: PlayerCharacter = _estado.run.player
     _titulo_turno.text = "SEU TURNO" if _estado.turno_jogador else "TURNO INIMIGO"
     _titulo_turno.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO if _estado.turno_jogador else ThemeFactory.COR_ALERTA)
+
+    if _retrato.texture == null:
+        _retrato.texture = PixelArt.gerar_emblema(_estado.run.classe_id)
+    _nome_classe.text = "%s  -  Nv %d" % [p.classe_base, p.nivel]
+    _nivel.text = "XP %d/%d  |  Pocoes %d (fora de combate)" % [p.xp, p.xp_para_proximo(), p.pocoes]
 
     _definir_barra(_hs, _hs_txt, p.hp_atual, p.hp_maximo(), "%d/%d" % [roundi(p.hp_atual), roundi(p.hp_maximo())])
     _definir_barra(_est, _est_txt, p.estamina_atual, p.estamina_maxima(), "%d/%d" % [roundi(p.estamina_atual), roundi(p.estamina_maxima())])
@@ -676,13 +836,13 @@ func _atualizar() -> void:
     if _estado.defesa_ativa:
         estados.append("Defendendo")
     if p.trauma_mutilacao:
-        estados.append("Choque de mutilação")
+        estados.append("Choque de mutilacao")
     if p.ferimentos.has("sangramento"):
         estados.append("Sangrando")
-    _status.text = "  ·  ".join(estados)
+    _status.text = "  -  ".join(estados)
 
     for i in _cartoes.size():
-        _atualizar_cartao(i, _cartoes[i])
+        _atualizar_cartao(_cartoes[i])
     _atualizar_botoes()
     _sincronizar_log()
 
@@ -695,62 +855,80 @@ func _definir_barra(barra: ProgressBar, texto: Label, valor: float, maximo: floa
     texto.text = txt
 
 
-func _atualizar_cartao(indice: int, dados: Dictionary) -> void:
+func _atualizar_cartao(dados: Dictionary) -> void:
     var e: Inimigo = dados["inimigo"]
     var vivo := e.vivo
     var barra: ProgressBar = dados["barra"]
     barra.value = e.integridade_partes() * 100.0 if vivo else 0.0
     var nome: Label = dados["nome"]
-    nome.text = e.nome if vivo else "%s — MORTO" % e.nome
+    nome.text = e.nome if vivo else "%s - MORTO" % e.nome
     nome.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO if vivo else Color(0.440, 0.400, 0.380))
     var partes: Dictionary = dados["partes"]
     for chave in partes:
         var widget: Dictionary = partes[chave]
         var parte: Dictionary = e.parte(String(chave))
-        var botao: Button = widget["botao"]
-        var pbar: ProgressBar = widget["barra"]
         if parte.is_empty():
             continue
+        var botao: Button = widget["botao"]
+        var pbar: ProgressBar = widget["barra"]
         var viva := e.parte_viva(String(chave))
         var telegrafo := bool(parte.get("telegrafo", false))
         var hp := float(parte.get("hp", 0.0))
         var hp_max := maxf(1.0, float(parte.get("hp_max", 1.0)))
         pbar.max_value = hp_max
         pbar.value = maxf(0.0, hp)
-        if not viva or not vivo:
-            botao.text = "CORTADO"
+        var nome_parte := String(NOMES_CURTOS.get(String(chave), parte.get("nome", chave)))
+        if not vivo:
+            botao.text = nome_parte
+            botao.disabled = true
+            botao.add_theme_color_override("font_color", Color(0.430, 0.400, 0.380))
+            botao.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.022, 0.021, 0.024, 0.80), Color(0.150, 0.130, 0.120)))
+            continue
+        if not viva:
+            var reg := int(e.regeneracao.get(String(chave), 0))
+            if reg > 0:
+                botao.text = "%s CORTADA - %dt" % [nome_parte, reg]
+            else:
+                botao.text = "%s CORTADO" % nome_parte
             botao.disabled = true
             botao.add_theme_color_override("font_color", Color(0.820, 0.280, 0.240))
+            botao.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.060, 0.030, 0.030, 0.85), Color(0.480, 0.180, 0.160)))
+            continue
+        var chance := _estado.chance_acerto(e, String(chave), _modo_chance())
+        var prefixo := "! " if telegrafo else ""
+        botao.text = "%s%s  %d%%" % [prefixo, nome_parte, chance]
+        botao.tooltip_text = "%s  -  %d/%d  -  acerto %d%%" % [String(parte.get("nome", chave)), roundi(hp), roundi(hp_max), chance]
+        botao.disabled = _ocupado or not _estado.turno_jogador
+        if telegrafo:
+            botao.add_theme_color_override("font_color", Color(0.980, 0.400, 0.300))
+            botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.190, 0.045, 0.038, 0.96), Color(0.960, 0.240, 0.200)))
+            botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.260, 0.065, 0.050, 0.98), Color(1.0, 0.440, 0.320)))
         else:
-            var prefixo := "! " if telegrafo else ""
-            botao.text = prefixo + String(NOMES_CURTOS.get(String(chave), parte.get("nome", chave)))
-            botao.tooltip_text = "%s  ·  %d/%d" % [String(parte.get("nome", chave)), roundi(hp), roundi(hp_max)]
-            botao.disabled = not vivo or _ocupado or not _estado.turno_jogador
-            botao.add_theme_color_override("font_color", Color(0.960, 0.360, 0.280) if telegrafo else ThemeFactory.COR_TEXTO)
-        if telegrafo and vivo:
-            botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.170, 0.040, 0.035, 0.95), Color(0.960, 0.240, 0.200)))
-            botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.240, 0.060, 0.045, 0.98), Color(1.0, 0.420, 0.300)))
-        else:
-            botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.045, 0.044, 0.052, 0.80), ThemeFactory.COR_BORDA))
-            botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.100, 0.088, 0.062, 0.96), ThemeFactory.COR_DESTAQUE))
-    (dados["painel"] as Control).modulate = Color(1, 1, 1, 1) if vivo else Color(0.60, 0.56, 0.54, 1.0)
+            botao.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO)
+            botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.048, 0.046, 0.054, 0.86), ThemeFactory.COR_BORDA))
+            botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.105, 0.092, 0.064, 0.96), ThemeFactory.COR_DESTAQUE))
+    (dados["painel"] as Control).modulate = Color(1, 1, 1, 1) if vivo else Color(0.62, 0.58, 0.56, 1.0)
 
 
 func _atualizar_botoes() -> void:
     var pode := _estado.turno_jogador and not _ocupado and _estado.resultado == ""
     for chave in _botoes:
         (_botoes[chave] as Button).disabled = not pode
-    if _botoes.has("atacar"):
-        var b: Button = _botoes["atacar"]
-        b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
-            Color(0.120, 0.080, 0.050, 0.96) if _modo == "ataque" else Color(0.048, 0.051, 0.062, 0.93),
-            ThemeFactory.COR_DESTAQUE if _modo == "ataque" else ThemeFactory.COR_BORDA
-        ))
     if _botoes.has("habilidade"):
         var bh: Button = _botoes["habilidade"]
-        bh.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
-            Color(0.090, 0.060, 0.120, 0.96) if _modo == "habilidade" else Color(0.048, 0.051, 0.062, 0.93),
-            ThemeFactory.COR_DESTAQUE if _modo == "habilidade" else ThemeFactory.COR_BORDA
+        bh.text = "2  HABILIDADE  |  %.0f Est" % _estado.custo_habilidade()
+    for chave in ["atacar", "habilidade", "defender", "intimidar", "fugir"]:
+        if not _botoes.has(chave):
+            continue
+        var b: Button = _botoes[chave]
+        var ativo := false
+        if chave == "atacar" and _modo == "ataque":
+            ativo = true
+        elif chave == "habilidade" and (_modo == "habilidade" or _modo == "essencia" or _menu_habilidades.visible):
+            ativo = true
+        b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
+            Color(0.120, 0.085, 0.050, 0.96) if ativo else Color(0.048, 0.051, 0.062, 0.93),
+            ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_BORDA
         ))
 
 
@@ -770,7 +948,7 @@ func _sincronizar_log() -> void:
     for i in _log_labels.size():
         var idx := inicio + i
         _log_labels[i].text = _estado.log_linhas[idx] if idx < _estado.log_linhas.size() else ""
-        _log_labels[i].add_theme_color_override("font_color", Color(0.780, 0.720, 0.600) if i == _log_labels.size() - 1 else Color(0.610, 0.585, 0.530))
+        _log_labels[i].add_theme_color_override("font_color", Color(0.800, 0.735, 0.600) if i == _log_labels.size() - 1 else Color(0.600, 0.575, 0.520))
 
 
 func _flutuar_no_cartao(indice: int, texto: String, cor: Color) -> void:
@@ -784,13 +962,13 @@ func _flutuar_no_cartao(indice: int, texto: String, cor: Color) -> void:
     rotulo.add_theme_color_override("font_color", cor)
     rotulo.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
     rotulo.add_theme_constant_override("outline_size", 5)
-    rotulo.position = Vector2(94, 72)
+    rotulo.position = Vector2(30, 40)
     rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
     rotulo.z_index = 8
     corpo.add_child(rotulo)
     var tw := create_tween()
     tw.set_parallel(true)
-    tw.tween_property(rotulo, "position:y", 34.0, 0.85).set_ease(Tween.EASE_OUT)
+    tw.tween_property(rotulo, "position:y", 10.0, 0.85).set_ease(Tween.EASE_OUT)
     tw.tween_property(rotulo, "modulate:a", 0.0, 0.7).set_delay(0.25)
     tw.set_parallel(false)
     tw.tween_interval(1.0)
@@ -805,20 +983,20 @@ func _flutuar_player(texto: String, cor: Color) -> void:
     rotulo.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
     rotulo.add_theme_constant_override("outline_size", 5)
     rotulo.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-    rotulo.position = Vector2(-60, 40)
+    rotulo.position = Vector2(-60, -40)
     rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
     rotulo.z_index = 6
     add_child(rotulo)
     var tw := create_tween()
     tw.set_parallel(true)
-    tw.tween_property(rotulo, "position:y", -10.0, 0.9).set_ease(Tween.EASE_OUT)
+    tw.tween_property(rotulo, "position:y", -90.0, 0.9).set_ease(Tween.EASE_OUT)
     tw.tween_property(rotulo, "modulate:a", 0.0, 0.75).set_delay(0.3)
     tw.set_parallel(false)
     tw.tween_interval(1.1)
     tw.tween_callback(rotulo.queue_free)
 
 
-func _piscar_cartao(indice: int, _forte: bool) -> void:
+func _piscar_cartao(indice: int) -> void:
     if indice < 0 or indice >= _cartoes.size():
         return
     var painel: Control = _cartoes[indice]["painel"]

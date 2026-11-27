@@ -17,6 +17,9 @@ const ZOOM_CAMERA := 1.4
 @onready var dialogo: DialogModal = $UILayer/Dialogo
 @onready var transicao: TransitionScreen = $UILayer/Transicao
 @onready var batalha: BattleOverlay = $UILayer/Batalha
+@onready var itens: ItensField = $World/Itens
+@onready var inventario_tela: InventoryScreen = $UILayer/Inventario
+@onready var essencia_painel: EssencePanel = $UILayer/Essencia
 
 var mapa: Caverna
 var _movendo := false
@@ -44,6 +47,8 @@ func _ready() -> void:
     dialogo.theme = tema
     transicao.theme = tema
     batalha.theme = tema
+    inventario_tela.theme = tema
+    essencia_painel.theme = tema
     _criar_banner(tema)
     _criar_descanso(tema)
     _criar_prompt(tema)
@@ -61,6 +66,12 @@ func _ready() -> void:
     transicao.reiniciar.connect(_reiniciar)
     batalha.batalha_encerrada.connect(_batalha_encerrada)
     batalha.inimigo_morto.connect(_registrar_morte_batalha)
+    inventario_tela.alterado.connect(_atualizar_tudo)
+    inventario_tela.evento.connect(_registrar_evento_ui)
+    inventario_tela.pedir_pocao.connect(_beber_pocao_pela_mochila)
+    essencia_painel.absorver.connect(_absorver_essencia)
+    essencia_painel.guardar.connect(_guardar_essencia)
+    essencia_painel.fechado.connect(_essencia_fechada)
     ficha.atributo_alterado.connect(_atualizar_tudo)
     fade.visible = false
 
@@ -96,6 +107,7 @@ func _iniciar_caverna() -> void:
     cave_view.construir(mapa, nev)
     player_actor.configurar(mapa, mapa.spawn)
     inimigos.construir(mapa, RunState.combate)
+    itens.configurar(mapa, RunState)
 
     var largura_mundo := float(mapa.largura) * Consts.TILE
     var altura_mundo := float(mapa.altura) * Consts.TILE
@@ -125,6 +137,8 @@ func _unhandled_input(evento: InputEvent) -> void:
     # Tecla segurada não repete a ação: cada quadrado exige um toque novo.
     if evento is InputEventKey and evento.echo:
         return
+    if essencia_painel.visible or inventario_tela.visible:
+        return
     if dialogo.visible:
         if evento.is_action_pressed("ui_cancel"):
             _dialogo_cancelado()
@@ -133,6 +147,13 @@ func _unhandled_input(evento: InputEvent) -> void:
     if transicao.visible:
         return
     if batalha.visible:
+        return
+    if evento.is_action_pressed("inventario"):
+        if ficha.visible:
+            ficha.fechar()
+        inventario_tela.abrir(RunState)
+        _atualizar_prompt()
+        get_viewport().set_input_as_handled()
         return
     if evento.is_action_pressed("ficha"):
         ficha.alternar(RunState)
@@ -162,6 +183,9 @@ func _unhandled_input(evento: InputEvent) -> void:
     elif evento.is_action_pressed("sacerdote"):
         _usar_apoio_sacerdote()
         get_viewport().set_input_as_handled()
+    elif evento.is_action_pressed("largar_mochila"):
+        _largar_mochila()
+        get_viewport().set_input_as_handled()
     elif evento.is_action_pressed("encerrar_turno"):
         _encerrar_turno(true)
     elif evento.is_action_pressed("descansar"):
@@ -177,7 +201,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 
 
 func _bloqueado() -> bool:
-    return _fim or _ocupado or ficha.visible or dialogo.visible or transicao.visible or batalha.visible
+    return (_fim or _ocupado or ficha.visible or dialogo.visible or transicao.visible
+        or batalha.visible or inventario_tela.visible or essencia_painel.visible)
 
 
 func _passo(direcao: Vector2i) -> void:
@@ -243,8 +268,10 @@ func _encerrar_turno(manual: bool) -> void:
     var andou_todos := RunState.metros_restantes <= 0
     if manual and RunState.metros_restantes > 0:
         RunState.survival.recuperar_estamina_fim_turno(RunState.player)
-    var eventos := RunState.survival.processar_turno(RunState.player, andou_todos)
+    var cansaco_extra := RunState.player.cansaco_extra_sobrecarga(RunState.survival.multiplicador)
+    var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, cansaco_extra)
     RunState.clock.avancar(1)
+    _avancar_tempo_orbes(1)
     RunState.metros_restantes = RunState.player.movimento_maximo_turno()
     var avisos := Combate.tick_ferimentos(RunState)
     for aviso in avisos:
@@ -254,6 +281,7 @@ func _encerrar_turno(manual: bool) -> void:
     _reagir_eventos(eventos)
     if _verificar_fim():
         return
+    _verificar_cerbero()
     await get_tree().create_timer(0.05).timeout
     _ocupado = false
     if combate_iniciado:
@@ -275,6 +303,7 @@ func _dormir() -> void:
     var resultado: Dictionary = RunState.survival.descansar(RunState.player)
     var turnos := int(resultado.get("turnos", 0))
     RunState.clock.avancar(turnos)
+    _avancar_tempo_orbes(turnos)
     RunState.metros_restantes = RunState.player.movimento_maximo_turno()
     _atualizar_tudo()
     _reagir_eventos(resultado.get("eventos", {}))
@@ -285,7 +314,8 @@ func _dormir() -> void:
     await saida.finished
     overlay_descanso.visible = false
     _ocupado = false
-    _verificar_fim()
+    if not _verificar_fim():
+        _verificar_cerbero()
 
 
 func _verificar_desmaio() -> void:
@@ -302,6 +332,7 @@ func _verificar_desmaio() -> void:
     for i in SurvivalState.DESMAIO_TURNOS:
         var eventos := RunState.survival.processar_turno_inconsciente(RunState.player)
         RunState.clock.avancar(1)
+        _avancar_tempo_orbes(1)
         RunState.metros_restantes = RunState.player.movimento_maximo_turno()
         _atualizar_tudo()
         _reagir_eventos(eventos)
@@ -353,9 +384,13 @@ func _atualizar_tudo() -> void:
         cave_view.mostrar_fenda(RunState.fenda_ativa)
     if inimigos != null:
         inimigos.sincronizar(RunState)
+    if itens != null:
+        itens.sincronizar(RunState)
     hud.atualizar(RunState)
     if ficha.visible:
         ficha.atualizar(RunState)
+    if inventario_tela.visible:
+        inventario_tela.atualizar()
     _atualizar_prompt()
 
 
@@ -386,8 +421,24 @@ func _verificar_fenda() -> void:
     if RunState.fenda_ativa and not estava:
         hud.registrar_evento("Você ouve uma distorção arcana ecoar pela caverna...")
         _mostrar_banner("UMA FENDA SE ABRE", "Algo dourado e roxo pulsa em algum lugar da caverna.", 2.8)
+        if RunState.player.avisa_fenda() and not RunState.fenda_aviso_dado:
+            RunState.fenda_aviso_dado = true
+            hud.registrar_evento("O Cajado Totêmico pulsa: a Fenda Oculta respira ao %s." % _direcao_para(mapa.celula_fenda))
     elif estava and not RunState.fenda_ativa:
         hud.registrar_evento("A Fenda Oculta se fechou.")
+
+
+func _direcao_para(celula: Vector2i) -> String:
+    var d := celula - RunState.posicao
+    var horizontal := "Leste" if d.x > 0 else ("Oeste" if d.x < 0 else "")
+    var vertical := "Sul" if d.y > 0 else ("Norte" if d.y < 0 else "")
+    if horizontal == "" and vertical == "":
+        return "seus pés"
+    if horizontal == "":
+        return vertical
+    if vertical == "":
+        return horizontal
+    return "%s%s" % [vertical, horizontal.to_lower()]
 
 
 func _reagir_eventos(eventos: Dictionary) -> void:
@@ -396,6 +447,229 @@ func _reagir_eventos(eventos: Dictionary) -> void:
         hud.registrar_evento("A tocha se apagou. O breu avança.")
     if eventos.get("fome_critica", false):
         _flutuar("-2 Vida (fome)", Color(0.88, 0.42, 0.36))
+
+
+# ---------------------------------------------------------------- essências e itens
+
+func _registrar_evento_ui(texto: String) -> void:
+    if texto != "":
+        hud.registrar_evento(texto)
+
+
+func _roolar_drops(inimigo: Inimigo) -> void:
+    if inimigo == null:
+        return
+    var p: PlayerCharacter = RunState.player
+    var chance := EssenciaDB.drop_chance(inimigo.variante) * RunState.multiplicador_drop_essencia
+    if chance > 0.0 and _rng.randf() < chance:
+        var ess_id := EssenciaDB.do_variante(inimigo.variante)
+        RunState.adicionar_orbe(ess_id, inimigo.celula)
+        hud.registrar_evento("Uma orbe luminosa flutua sobre o cadáver: %s [%s]." % [EssenciaDB.nome(ess_id), EssenciaDB.rank(ess_id)])
+        hud.registrar_evento("Ela permanecerá 20 minutos (2 turnos). Pressione E ao pisar ou ficar ao lado.")
+    if _rng.randf() < 0.35:
+        p.inventario.adicionar("pedra_magica", 1)
+        hud.registrar_evento("Você recolhe uma Pedra Mágica do corpo.")
+    if _rng.randf() < 0.14:
+        var amaldicoado := _rng.randf() < 0.28
+        var indice := _rng.randi_range(0, ItemDB.EQUIPAVEIS_ALEATORIOS.size() - 1)
+        var resultado := String(ItemDB.EQUIPAVEIS_ALEATORIOS[indice])
+        p.inventario.adicionar("item_desconhecido", 1, false, amaldicoado, {"resultado": resultado})
+        hud.registrar_evento("Um Item Não-Identificado cai nas suas mãos. Abra a mochila (I) para identificá-lo.")
+    if inimigo.variante == "cacador" and _rng.randf() < 0.05:
+        p.inventario.adicionar("adaga_dentada", 1)
+        hud.registrar_evento("O Caçador deixa a Adaga Dentada de Snik. Um item nomeado!")
+        _mostrar_banner("ITEM NOMEADO", "Adaga Dentada de Snik caiu do corpo do Caçador.", 2.6)
+    if inimigo.variante == "xama" and _rng.randf() < 0.06:
+        p.inventario.adicionar("cajado_totemico", 1)
+        hud.registrar_evento("O Xamã deixa o Cajado Totêmico de Grak. Um item nomeado!")
+        _mostrar_banner("ITEM NOMEADO", "Cajado Totêmico de Grak caiu do Xamã.", 2.6)
+    p.atualizar_peso()
+
+
+func _avancar_tempo_orbes(turnos: int) -> void:
+    if turnos <= 0 or RunState.orbes.is_empty():
+        return
+    for _i in turnos:
+        for aviso in RunState.avancar_orbes():
+            hud.registrar_evento(aviso)
+    if itens != null:
+        itens.sincronizar(RunState)
+
+
+func _abrir_essencia() -> void:
+    if _bloqueado():
+        return
+    var orbe := RunState.orbe_adjacente(RunState.posicao)
+    if orbe.is_empty():
+        return
+    _ocupado = true
+    essencia_painel.abrir(RunState, orbe)
+    _atualizar_prompt()
+
+
+func _absorver_essencia(orbe: Dictionary) -> void:
+    var p: PlayerCharacter = RunState.player
+    var id := String(orbe.get("id", ""))
+    var resultado: Dictionary = p.absorver_essencia(id)
+    _ocupado = false
+    if not bool(resultado.get("ok", false)):
+        hud.registrar_evento(String(resultado.get("texto", "A Essência se recusa a entrar.")))
+        _atualizar_tudo()
+        return
+    RunState.remover_orbe(orbe)
+    if itens != null:
+        itens.sincronizar(RunState)
+    hud.registrar_evento("%s Slots: %d/%d." % [String(resultado.get("texto", "")), p.essencias_preenchidas(), p.essencias_slots_max])
+    _flutuar("[%s] absorvida" % EssenciaDB.rank(id), EssenciaDB.cor_rank(id))
+    if int(resultado.get("alcance", 0)) > 0:
+        hud.registrar_evento("O teto de movimento se rompe: +1 m de alcance permanente.")
+    if bool(resultado.get("quimera", false)):
+        hud.registrar_evento("CLASSE SECRETA DESBLOQUEADA: Quimera! Seus slots passam de 5 para 9.")
+        _mostrar_banner("QUIMERA DESPERTA", "Quatro lendas idênticas e o sangue de um chefe. Nove slots se abrem em você.", 5.0)
+        _tremer(7.0)
+    _atualizar_tudo()
+
+
+func _guardar_essencia(orbe: Dictionary) -> void:
+    var p: PlayerCharacter = RunState.player
+    var id := String(orbe.get("id", ""))
+    _ocupado = false
+    if not RunState.eh_mago() or p.inventario.contar("frasco_essencia") <= 0:
+        hud.registrar_evento("Só um Mago com um Frasco de Essência pode guardar uma Essência.")
+        _atualizar_tudo()
+        return
+    p.inventario.remover("frasco_essencia", 1)
+    p.inventario.adicionar("essencia_guardada", 1, true, false, {
+        "essencia_id": id,
+        "nome": EssenciaDB.nome(id),
+        "rank": EssenciaDB.rank(id),
+    })
+    RunState.remover_orbe(orbe)
+    p.atualizar_peso()
+    hud.registrar_evento("Você guarda a %s no frasco. Ela pesa pouco e vale muito." % EssenciaDB.nome(id))
+    if itens != null:
+        itens.sincronizar(RunState)
+    _atualizar_tudo()
+
+
+func _essencia_fechada() -> void:
+    _ocupado = false
+    _atualizar_prompt()
+
+
+func _largar_mochila() -> void:
+    if _bloqueado():
+        return
+    var p: PlayerCharacter = RunState.player
+    if p.em_combate:
+        hud.registrar_evento("Não dá para largar a mochila com inimigos por perto.")
+        return
+    if not RunState.mochila_largada.is_empty():
+        hud.registrar_evento("Sua mochila já está largada no chão.")
+        return
+    if p.inventario.mochila.is_empty():
+        hud.registrar_evento("A mochila já está vazia.")
+        return
+    RunState.largar_mochila(p.inventario.esvaziar_mochila(), RunState.posicao)
+    p.atualizar_peso()
+    hud.registrar_evento("Você larga a mochila no chão. Peso da mochila: 0 kg.")
+    _flutuar("Mochila largada", Color(0.82, 0.72, 0.50))
+    _atualizar_tudo()
+
+
+func _recolher_mochila() -> void:
+    if RunState.mochila_largada.is_empty():
+        return
+    var p: PlayerCharacter = RunState.player
+    p.inventario.restaurar_mochila(RunState.recolher_mochila())
+    p.atualizar_peso()
+    hud.registrar_evento("Você recolhe a mochila. Peso: %.1f/%d kg." % [p.peso_mochila(), roundi(p.capacidade_peso())])
+    _atualizar_tudo()
+
+
+# ---------------------------------------------------------------- Cérberus
+
+func _verificar_cerbero() -> void:
+    if _fim or RunState.cerbero_invocado or RunState.cerbero_morto:
+        return
+    if batalha.visible or RunState.combate == null or mapa == null:
+        return
+    if RunState.clock.dia() < 7:
+        return
+    if RunState.variantes_abatidas() < 5:
+        return
+    _invocar_cerbero()
+
+
+func _invocar_cerbero() -> void:
+    RunState.cerbero_invocado = true
+    RunState.aviso_cerbero = "Um uivo triplo rasga a escuridão... Os goblins fugiram. Algo colossal acordou nas cavernas."
+    hud.registrar_evento(RunState.aviso_cerbero)
+    _mostrar_banner("UM UIVO TRIPLO RASGA A ESCURIDÃO", "Os goblins fugiram. Algo colossal acordou nas cavernas.", 4.4)
+    for inimigo in RunState.combate.inimigos:
+        if inimigo.vivo and inimigo.variante != "cerbero":
+            inimigo.vivo = false
+            inimigo.alertado = false
+            inimigo.telegrafo.clear()
+    inimigos.sincronizar(RunState)
+    var celula := _celula_cerbero(12)
+    var cerbero := CerberoDB.criar(RunState.escala_inimigos())
+    cerbero.celula = celula
+    cerbero.alertado = true
+    cerbero.alerta_turnos = 9999
+    cerbero.alvo_som = RunState.posicao
+    cerbero.tem_alvo_som = true
+    RunState.combate.inimigos.append(cerbero)
+    inimigos.adicionar_inimigo(cerbero)
+    _tremer(9.0)
+    _oscilar_luz()
+    _atualizar_tudo()
+
+
+func _celula_cerbero(distancia: int) -> Vector2i:
+    var campo := Combate.campo_distancias(mapa, RunState.posicao)
+    var ocupadas := {}
+    for e in RunState.combate.vivos():
+        ocupadas[e.celula] = true
+    for orbe in RunState.orbes:
+        ocupadas[Vector2i(orbe.get("celula", Vector2i(-1, -1)))] = true
+    var candidatos: Array[Vector2i] = []
+    for y in mapa.altura:
+        for x in mapa.largura:
+            var d := int(campo[y * mapa.largura + x])
+            if d < 9 or d > 16:
+                continue
+            var c := Vector2i(x, y)
+            if ocupadas.has(c):
+                continue
+            candidatos.append(c)
+    if candidatos.is_empty():
+        for y in mapa.altura:
+            for x in mapa.largura:
+                var d := int(campo[y * mapa.largura + x])
+                if d < 5 or d > 24:
+                    continue
+                var c := Vector2i(x, y)
+                if not ocupadas.has(c):
+                    candidatos.append(c)
+    if candidatos.is_empty():
+        return mapa.spawn
+    candidatos.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+        var da := absi(int(campo[a.y * mapa.largura + a.x]) - distancia)
+        var db := absi(int(campo[b.y * mapa.largura + b.x]) - distancia)
+        return da < db
+    )
+    return candidatos[_rng.randi_range(0, mini(5, candidatos.size() - 1))]
+
+
+func _oscilar_luz() -> void:
+    var mod: CanvasModulate = $CanvasModulate
+    if mod == null:
+        return
+    var tw := create_tween()
+    for _i in 3:
+        tw.tween_property(mod, "color", Color(0.050, 0.052, 0.070, 1.0), 0.09)
+        tw.tween_property(mod, "color", Color(0.185, 0.190, 0.225, 1.0), 0.16)
 
 
 # ---------------------------------------------------------------- combate
@@ -482,6 +756,15 @@ func _registrar_morte_batalha(inimigo: Inimigo) -> void:
         RunState.player.possui_chave_fenda = true
         hud.registrar_evento("O Hobgoblin cai e deixa o Catalisador de Fenda. Você o guarda.")
         _mostrar_banner("CATALISADOR DE FENDA", "A lasca dourada pulsou em suas mãos. A fenda agora pode se abrir.", 2.8)
+    if inimigo.variante == "cerbero":
+        RunState.cerbero_morto = true
+        RunState.player.possui_chave_fenda = true
+        var nomeado := CerberoDB.nomeado_aleatorio(_rng)
+        RunState.player.inventario.adicionar(nomeado, 1, true, false)
+        RunState.player.atualizar_peso()
+        hud.registrar_evento("O Cérberus tomba. Você recolhe %s e um Catalisador de Fenda." % ItemDB.nome(nomeado))
+        _mostrar_banner("O CÉRBERUS TOMBA", "O uivo triplo morre. A caverna inteira parece respirar de novo.", 3.2)
+    _roolar_drops(inimigo)
     hud.atualizar(RunState)
 
 
@@ -497,10 +780,13 @@ func _batalha_encerrada(resultado: String) -> void:
         for _i in rondas:
             if RunState.player.hp_atual <= 0.0:
                 break
-            var ev := RunState.survival.processar_turno(RunState.player, false)
+            var ev := RunState.survival.processar_turno(
+                RunState.player, false, RunState.player.cansaco_extra_sobrecarga(RunState.survival.multiplicador)
+            )
             for chave in ev:
                 eventos[chave] = ev[chave]
             RunState.clock.avancar(1)
+            _avancar_tempo_orbes(1)
     RunState.metros_restantes = RunState.player.movimento_maximo_turno()
     if resultado == "fuga":
         _mover_fuga(estado)
@@ -517,6 +803,7 @@ func _batalha_encerrada(resultado: String) -> void:
         return
     if _verificar_fim():
         return
+    _verificar_cerbero()
     hud.atualizar(RunState)
 
 
@@ -604,7 +891,8 @@ func _verificar_armadilha(celula: Vector2i) -> Inimigo:
 
 func _revelar_armadilhas() -> void:
     var percebe := RunState.player.percepcao >= 6 or RunState.eh_ladino() or RunState.eh_rastreador()
-    if not percebe:
+    var raio_item := RunState.player.revela_armadilhas()
+    if not percebe and raio_item <= 0.0:
         return
     for armadilha in RunState.combate.armadilhas:
         if not armadilha.ativa or armadilha.revelada:
@@ -612,14 +900,21 @@ func _revelar_armadilhas() -> void:
         var d := maxi(absi(armadilha.celula.x - RunState.posicao.x), absi(armadilha.celula.y - RunState.posicao.y))
         if d > 2:
             continue
-        if not RunState.nevoa.visivel_em(armadilha.celula):
+        var por_item := raio_item > 0.0 and float(d) <= raio_item
+        if not por_item and not percebe:
+            continue
+        if not por_item and not RunState.nevoa.visivel_em(armadilha.celula):
             continue
         inimigos.revelar_armadilha(armadilha)
         hud.registrar_evento("Você nota uma armadilha escondida no chão." if d > 1 else "Uma armadilha range ao seu lado.")
 
 
-func _beber_pocao() -> void:
-    if _bloqueado():
+func _beber_pocao_pela_mochila() -> void:
+    _beber_pocao(true)
+
+
+func _beber_pocao(ignorar_bloqueio := false) -> void:
+    if not ignorar_bloqueio and _bloqueado():
         return
     var p: PlayerCharacter = RunState.player
     if p.em_combate:
@@ -691,6 +986,10 @@ func _interagir() -> void:
     if _movendo:
         return
     match _alvo_interacao():
+        "essencia":
+            _abrir_essencia()
+        "mochila":
+            _recolher_mochila()
         "azul":
             _abrir_dialogo_portal("azul")
         "vermelho":
@@ -707,6 +1006,10 @@ func _alvo_interacao() -> String:
     if mapa == null:
         return ""
     var c := RunState.posicao
+    if not RunState.orbe_adjacente(c).is_empty():
+        return "essencia"
+    if RunState.mochila_em(c):
+        return "mochila"
     if _perto(c, mapa.portal_azul):
         return "azul"
     if _perto(c, mapa.portal_vermelho):
@@ -751,6 +1054,10 @@ func _atualizar_prompt() -> void:
     if _prompt == null:
         return
     match _alvo_interacao():
+        "essencia":
+            _prompt.text = "E  ·  examinar a Essência flutuante"
+        "mochila":
+            _prompt.text = "E  ·  recolher a mochila largada"
         "azul":
             _prompt.text = "E  ·  entrar no Portal Azul"
         "vermelho":
@@ -1018,3 +1325,107 @@ func _reiniciar() -> void:
 
 func _voltar_menu() -> void:
     get_tree().change_scene_to_file(CENA_MENU)
+
+
+func debug_batalha(variantes := "comum,arqueiro,cacador") -> void:
+    ## Ferramenta temporaria de teste: monta uma batalha com as variantes pedidas.
+    if RunState.player == null or batalha.visible or _fim:
+        return
+    if ficha.visible:
+        ficha.fechar()
+    inventario_tela.visible = false
+    essencia_painel.visible = false
+    var escala := GoblinDB.escala_de(RunState.dificuldade_id)
+    var deslocamentos := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+    var lista: Array[Inimigo] = []
+    var i := 0
+    for bruto in String(variantes).split(","):
+        var id := bruto.strip_edges()
+        if id == "":
+            continue
+        var e: Inimigo
+        if id == "cerbero":
+            e = CerberoDB.criar(escala)
+        else:
+            e = GoblinDB.criar(id, escala)
+        e.celula = RunState.posicao + Vector2i(deslocamentos[i % deslocamentos.size()])
+        RunState.combate.inimigos.append(e)
+        inimigos.adicionar_inimigo(e)
+        lista.append(e)
+        i += 1
+    if lista.is_empty():
+        return
+    _iniciar_batalha(lista[0], true)
+
+
+func debug_essencia(id := "hobgoblin", qtd := "1") -> void:
+    ## Ferramenta temporaria de teste: absorve essencias direto nos slots.
+    if RunState.player == null:
+        return
+    for _i in int(qtd):
+        var r: Dictionary = RunState.player.absorver_essencia(id)
+        hud.registrar_evento(String(r.get("texto", "")))
+        if not bool(r.get("ok", false)):
+            break
+        if bool(r.get("quimera", false)):
+            _mostrar_banner("QUIMERA", "Quatro lendas e um boss: sua carne se reescreve.", 3.0)
+    RunState.player.atualizar_peso()
+    _atualizar_tudo()
+
+
+func debug_orbe(id := "cacador") -> void:
+    ## Ferramenta temporaria de teste: deixa uma essencia flutuando no chao do jogador.
+    if RunState.player == null:
+        return
+    var orbe := RunState.adicionar_orbe(id, RunState.posicao)
+    if itens != null:
+        itens.sincronizar(RunState)
+    _atualizar_tudo()
+    hud.registrar_evento("Uma essencia flutua aqui (%s)." % String(orbe.get("nome", id)))
+
+
+func debug_morte_cerbero() -> void:
+    ## Ferramenta temporaria de teste: exercita a recompensa real do Cerbero.
+    if RunState.player == null:
+        return
+    var e := CerberoDB.criar(GoblinDB.escala_de(RunState.dificuldade_id))
+    e.celula = RunState.posicao + Vector2i(2, 0)
+    RunState.combate.inimigos.append(e)
+    inimigos.adicionar_inimigo(e)
+    e.vivo = false
+    _registrar_morte_batalha(e)
+    _atualizar_tudo()
+
+
+func debug_dia7() -> void:
+    ## Ferramenta temporaria de teste: marca as 5 mutacoes e pula para o Dia 7.
+    if RunState.player == null:
+        return
+    for v in ["comum", "arqueiro", "cacador", "xama", "hobgoblin"]:
+        RunState.player.bestiario_abatidos[v] = maxi(1, int(RunState.player.bestiario_abatidos.get(v, 0)))
+    RunState.clock.turno = 6 * 144 + 20
+    _verificar_cerbero()
+    _atualizar_tudo()
+
+
+func debug_estado() -> Dictionary:
+    ## Ferramenta temporaria de teste: devolve o estado chave para inspecao.
+    var p: PlayerCharacter = RunState.player
+    if p == null:
+        return {}
+    return {
+        "classe": p.classe_base,
+        "secreta": p.classe_secreta,
+        "slots": p.essencias_slots_max,
+        "essencias": p.essencias.duplicate(),
+        "nivel": p.nivel,
+        "xp": p.xp,
+        "dia": RunState.clock.dia(),
+        "relogio": RunState.clock.texto_relogio(),
+        "mochila": p.inventario.mochila.duplicate(true),
+        "peso": p.peso_atual,
+        "chave_fenda": p.possui_chave_fenda,
+        "cerbero": RunState.cerbero_invocado,
+        "cerbero_morto": RunState.cerbero_morto,
+        "bestiario": p.bestiario_abatidos.duplicate(),
+    }

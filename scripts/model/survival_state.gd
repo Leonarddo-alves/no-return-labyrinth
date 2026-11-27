@@ -52,10 +52,10 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
     if tocha_antes > 0.0 and tocha <= 0.0:
         eventos["tocha_apagada"] = true
 
-    var dreno_sanidade := SANIDADE_POR_TURNO
+    var dreno_sanidade := SANIDADE_POR_TURNO + jogador.dreno_sanidade_amaldicoado()
     if tocha <= 0.0:
-        dreno_sanidade *= SANIDADE_BREU_MULT
-    if jogador.trauma_mutilacao:
+        dreno_sanidade *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
+    if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_sanidade *= 2.5
     sanidade = maxf(0.0, sanidade - dreno_sanidade * multiplicador)
 
@@ -65,6 +65,14 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
 
     if cansaco >= LIMIAR_EXAUSTAO:
         eventos["exaustao_severa"] = true
+
+    if jogador.regenera_fora_combate():
+        jogador.regen_fora_combate += 1
+        if jogador.regen_fora_combate >= 2:
+            jogador.regen_fora_combate = 0
+            if jogador.hp_atual > 0.0:
+                jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + 2.0)
+                eventos["regen_cerbero"] = true
 
     return eventos
 
