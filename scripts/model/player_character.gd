@@ -21,6 +21,7 @@ var essencias_slots_max := Consts.ESSENCIAS_SLOTS
 var essencias: Array = []
 
 var em_combate := false
+var possui_chave_fenda := false
 var nivel := 1
 var xp := 0
 var bestiario_abatidos := {}

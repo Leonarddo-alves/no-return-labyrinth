@@ -1,9 +1,17 @@
 # Decisões
 
 - Arte 100% gerada por código (`pixel_art.gd`), sem asset externo. 16 px por metro, exibido a 32 px.
-- Mapa fixo e determinístico; sem salas procedurais nesta fase.
+- Caverna procedural por semente, gerada uma vez em `Caverna.criar`; nunca regenera por turno.
+  Layout validado por flood-fill e até 14 tentativas antes da rede de segurança.
+- Névoa em `CanvasLayer` próprio (fora do `CanvasModulate`), máscara 1 px por célula escalada x32.
+  Visível = transparente, explorado = cinza-escuro 88%, desconhecido = preto opaco.
+- Portais são dados da caverna (`portal_azul`, `portal_vermelho`, `celula_fenda`); a cena só reage.
+  Azul 45+ m do spawn, vermelho único, fenda agendada no turno 144–828 e aberta por 36 turnos.
+- Giz sem custo de turno: marca a célula atual (ou a parede à frente); G de novo no mesmo ponto
+  cicla o símbolo; Shift+G troca o símbolo sem gastar carga.
+- Minimapa é exclusivo do Rastreador e só pinta o que a névoa já explorou; M alterna 3 estados.
 - Dados em `RefCounted` (`PlayerCharacter`, `SurvivalState`, `TurnClock`); a cena só orquestra.
 - Tecla segurada não repete passo; buffer de 120 ms para um toque durante a animação.
-- Tocha: raio 0,32x a 4,15x e energia 0,30 a 1,75; ambiente 0,185 para a rocha ainda ser lida.
+- Tocha: escala da luz acompanha `raio_visao` (tocha + PER); energia 0,30 a 1,75; ambiente 0,185.
 - Fome/cansaço/sanidade/tocha exibidos com 1 decimal (drenos lentos não podem parecer parados).
 - Base 1280x720 com stretch `canvas_items`: 16:9 em qualquer janela, texto nítido.

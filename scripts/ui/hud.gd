@@ -28,6 +28,11 @@ var _mov: Label
 var _dificuldade: Label
 var _alerta: Label
 var _tempo := 0.0
+var _giz: Label
+var _log_painel: PanelContainer
+var _log_linhas: Array = []
+var _log_textos: Array[String] = []
+var _minimapa: Minimap
 
 
 func _ready() -> void:
@@ -80,6 +85,18 @@ func _montar() -> void:
         valor.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         h.add_child(valor)
         _valores[chave] = valor
+
+    col.add_child(HSeparator.new())
+    var linha_giz := HBoxContainer.new()
+    linha_giz.add_theme_constant_override("separation", 8)
+    col.add_child(linha_giz)
+    var rot_giz := ThemeFactory.rotulo("GIZ", 11, ThemeFactory.COR_TEXTO_FRACO)
+    rot_giz.custom_minimum_size = Vector2(72, 0)
+    linha_giz.add_child(rot_giz)
+    _giz = ThemeFactory.rotulo("Giz: 30", 11, Color(0.820, 0.800, 0.740))
+    _giz.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _giz.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    linha_giz.add_child(_giz)
 
     painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 
@@ -136,12 +153,73 @@ func _montar() -> void:
     dica.name = "Dica"
     dica.mouse_filter = Control.MOUSE_FILTER_IGNORE
     centro.add_child(dica)
+    var col_dica := VBoxContainer.new()
+    col_dica.add_theme_constant_override("separation", 1)
+    dica.add_child(col_dica)
     var texto_dica := ThemeFactory.rotulo(
-        "WASD / Setas  mover    ·    Espaço  encerrar turno    ·    R  dormir no chão    ·    C  ficha    ·    Esc  menu",
+        "WASD / Setas  mover   ·   Espaço  encerrar turno   ·   R  dormir no chão   ·   C  ficha   ·   Esc  menu",
         11,
         ThemeFactory.COR_TEXTO_FRACO
     )
-    dica.add_child(texto_dica)
+    col_dica.add_child(texto_dica)
+    var texto_dica2 := ThemeFactory.rotulo(
+        "G  marcar com giz (Shift troca o símbolo)   ·   E  portal / fenda   ·   M  minimapa (Rastreador)",
+        10,
+        Color(0.430, 0.415, 0.390)
+    )
+    texto_dica2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    col_dica.add_child(texto_dica2)
+
+    _criar_log()
+
+
+func _criar_log() -> void:
+    _log_painel = PanelContainer.new()
+    _log_painel.name = "LogEventos"
+    _log_painel.custom_minimum_size = Vector2(430, 0)
+    _log_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _log_painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.78))
+    add_child(_log_painel)
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 1)
+    _log_painel.add_child(col)
+    for i in 3:
+        var l := ThemeFactory.rotulo("", 10, Color(0.560, 0.535, 0.495))
+        l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        col.add_child(l)
+        _log_linhas.append(l)
+    _log_painel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+    _log_painel.offset_top -= 50
+    _log_painel.offset_bottom -= 50
+    _log_painel.visible = false
+
+
+func registrar_evento(texto: String) -> void:
+    _log_textos.append(texto)
+    while _log_textos.size() > 3:
+        _log_textos.pop_front()
+    for i in 3:
+        if i < _log_textos.size():
+            _log_linhas[i].text = _log_textos[i]
+        else:
+            _log_linhas[i].text = ""
+    _log_painel.visible = true
+
+
+func configurar_minimapa(mapa: Caverna, run) -> void:
+    if run == null or not run.eh_rastreador():
+        return
+    if _minimapa == null:
+        _minimapa = Minimap.new()
+        add_child(_minimapa)
+    _minimapa.configurar(mapa)
+    _minimapa.atualizar(run)
+
+
+func alternar_minimapa() -> int:
+    if _minimapa == null:
+        return -1
+    return _minimapa.alternar()
 
 
 func atualizar(run) -> void:
@@ -162,6 +240,11 @@ func atualizar(run) -> void:
     _mov.text = "Mov: %d/%dm" % [run.metros_restantes, p.movimento_maximo_turno()]
     _dificuldade.text = run.nome_dificuldade()
     _alerta.visible = s.em_exaustao_severa()
+
+    var estilo := clampi(int(run.giz_estilo), 0, run.NOMES_GIZ.size() - 1)
+    _giz.text = "Giz: %d  [%s]" % [run.giz_usos, run.NOMES_GIZ[estilo]]
+    if _minimapa != null:
+        _minimapa.atualizar(run)
 
 
 func _definir(chave: String, valor: float, maximo: float, texto: String) -> void:

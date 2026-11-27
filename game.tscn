@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/world/cave_view.gd" id="2_cave"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="5_ficha"]
 [ext_resource type="Script" path="res://scripts/ui/end_screen.gd" id="6_fim"]
+[ext_resource type="Script" path="res://scripts/ui/dialog_modal.gd" id="7_dialogo"]
+[ext_resource type="Script" path="res://scripts/ui/transition_screen.gd" id="8_transicao"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -66,6 +68,24 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="Dialogo" type="Control" parent="UILayer"]
+z_index = 60
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("7_dialogo")
+
+[node name="Transicao" type="Control" parent="UILayer"]
+z_index = 70
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("8_transicao")
 
 [node name="TelaFim" type="Control" parent="UILayer"]
 z_index = 90

@@ -2,8 +2,8 @@
 
 ## Premissa
 RPG roguelike tático 2D top-down, fantasia sombria, pixel art. O jogador desce ao labirinto
-de pedra fossilizada e não há retorno pelo caminho de cima. Tudo é feito à mão: sem salas
-procedurais. O portal de volta só existe depois de 7 dias completos — e ele não pergunta se
+de pedra fossilizada e não há retorno pelo caminho de cima. A caverna é gerada uma vez por run
+e então fica imutável; nada de mapa na tela. O portal de volta só existe depois de 7 dias completos — e ele não pergunta se
 você sobreviveu.
 
 ## Pilares
@@ -22,7 +22,9 @@ velho. O único calor da tela vem da tocha. UI minimalista, dourado fosco sobre 
 - 10 minutos por turno, 144 turnos por dia, 1008 turnos (7 dias). Fim do Dia 7 = 23:59.
 - Movimento: min(5, 2 + floor(AGI/2)) + essências; 2 de estamina por metro.
 - HP 60+VIT*10 · Estamina 40+AGI*6 · Peso 50+FOR*10.
-- Nesta etapa: sem inimigos, combate, inventário ou salas procedurais.
+- Caverna 90x90 metros, salas amplas ligadas por túneis, becos, estalagmites e bolsões de acampamento.
+- Névoa de guerra em 3 estados com linha de visão real (rocha e estalagmite bloqueiam).
+- Etapa atual: sem inimigos, combate ou inventário. Portais do Andar 1 levam a placeholders.
 
 ## Controles
-WASD/Setas 1 quadrado · Espaço encerra turno · R dorme no chão · C ficha · Esc menu.
+WASD/Setas 1 quadrado · Espaço encerra turno · R dorme no chão · C ficha · G giz (Shift troca o símbolo) · E portal/fenda · M minimapa (Rastreador) · Esc menu.

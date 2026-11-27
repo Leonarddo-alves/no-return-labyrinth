@@ -8,7 +8,7 @@ signal movimento_concluido
 @onready var sombra: Sprite2D = $Sombra
 @onready var tocha: PointLight2D = $Tocha
 
-var _mapa: CaveMap
+var _mapa: Caverna
 var _direcao := Vector2i.DOWN
 var _movendo := false
 var _energia_base := 1.2
@@ -31,7 +31,7 @@ func _ready() -> void:
     tocha.shadow_filter = Light2D.SHADOW_FILTER_PCF5
     tocha.shadow_filter_smooth = 3.0
     _tocar("parado_baixo")
-    aplicar_tocha(1.0)
+    aplicar_tocha(1.0, 6.0)
 
 
 func _process(delta: float) -> void:
@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
     tocha.energy = _energia_base * cintilar
 
 
-func configurar(mapa_ref: CaveMap, celula: Vector2i) -> void:
+func configurar(mapa_ref: Caverna, celula: Vector2i) -> void:
     _mapa = mapa_ref
     position = _mapa.celula_para_mundo(celula)
 
@@ -80,11 +80,16 @@ func bater(direcao: Vector2i) -> void:
     _movendo = false
 
 
-func aplicar_tocha(ratio: float) -> void:
+func aplicar_tocha(ratio: float, raio_visao: float) -> void:
     var r := clampf(ratio, 0.0, 1.0)
-    tocha.texture_scale = lerpf(0.32, 4.15, pow(r, 0.62))
+    # A luz acompanha o raio de visão (tocha + PER) para que a névoa e o brilho concordem.
+    tocha.texture_scale = maxf(0.34, raio_visao * 1.12 * 0.5)
     _energia_base = lerpf(0.30, 1.75, pow(r, 0.45))
     tocha.color = Color(1.0, lerpf(0.55, 0.72, r), lerpf(0.32, 0.46, r), 1.0)
+
+
+func direcao() -> Vector2i:
+    return _direcao
 
 
 func _tocar(nome: String) -> void:

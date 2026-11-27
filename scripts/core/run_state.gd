@@ -7,6 +7,8 @@ var classe_id := "barbaro"
 var player: PlayerCharacter
 var survival: SurvivalState
 var clock: TurnClock
+var caverna: Caverna
+var nevoa: FogOfWar
 
 var andar := 1
 var local_nome := "Cavernas dos Goblins"
@@ -17,6 +19,19 @@ var passos_totais := 0
 var desmaios := 0
 var descansos := 0
 var motivo_fim := ""
+
+const GIZ_INICIAL := 30
+const FENDA_DURACAO := 36
+const NOMES_GIZ := ["X", "Ponto", "Círculo"]
+
+var semente_caverna := 0
+var giz_usos := GIZ_INICIAL
+var giz_estilo := 0
+var marcas: Dictionary = {}
+
+var fenda_ativa := false
+var fenda_turno_agendado := -1
+var fenda_turno_abertura := -1
 
 
 func iniciar_run() -> void:
@@ -33,6 +48,26 @@ func iniciar_run() -> void:
     desmaios = 0
     descansos = 0
     motivo_fim = ""
+    caverna = null
+    nevoa = null
+    semente_caverna = 0
+    giz_usos = GIZ_INICIAL
+    giz_estilo = 0
+    marcas = {}
+    fenda_ativa = false
+    fenda_turno_agendado = -1
+    fenda_turno_abertura = -1
+
+
+func raio_visao() -> float:
+    if player == null or survival == null:
+        return 6.0
+    var per := float(player.percepcao)
+    return 2.0 + per * 0.15 + survival.tocha_ratio() * (4.5 + per * 0.35)
+
+
+func eh_rastreador() -> bool:
+    return classe_id == "rastreador"
 
 
 func nome_dificuldade() -> String:

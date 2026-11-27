@@ -1,76 +1,264 @@
 class_name CaveView
 extends Node2D
-## Renderiza a caverna em pixel art e gera os oclusores de luz das paredes.
+## Renderiza a caverna grande: chão em pixel art, paredes, portais, giz e a
+## camada de névoa de guerra (fora do CanvasModulate, para manter a memória legível).
 
-var mapa: CaveMap
+const COR_NEVOA_CHAO := Color(0.100, 0.112, 0.136, 0.88)
+const COR_NEVOA_ROCHA := Color(0.020, 0.021, 0.027, 0.94)
+const COR_NEVOA_ESTALAGMITE := Color(0.042, 0.044, 0.054, 0.92)
+
+var mapa: Caverna
+var nevoa: FogOfWar
+
+var _camada_nevoa: CanvasLayer
+var _sprite_nevoa: Sprite2D
+var _imagem_nevoa: Image
+var _textura_nevoa: ImageTexture
+var _marcas: Node2D
+var _fenda: Node2D
+var _portal_azul: Node2D
+var _portal_vermelho: Node2D
+var _pulso: Array = []
+var _tempo := 0.0
 
 
-func construir(mapa_ref: CaveMap) -> void:
+func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
     mapa = mapa_ref
+    nevoa = nevoa_ref
+    _pulso.clear()
     for filho in get_children():
         filho.queue_free()
 
+    var t := Consts.ART_TILE
+    var escala := Vector2(Consts.TILE, Consts.TILE) / float(t)
+    var centro := Vector2(float(mapa.largura), float(mapa.altura)) * Consts.TILE * 0.5
+
     var chao := Sprite2D.new()
     chao.name = "Chao"
-    chao.texture = PixelArt.gerar_chao(mapa)
+    chao.texture = CaveArt.gerar_chao(mapa)
     chao.centered = true
-    chao.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE)
-    chao.position = Vector2(float(mapa.largura), float(mapa.altura)) * Consts.TILE * 0.5
+    chao.scale = escala
+    chao.position = centro
     chao.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     chao.z_index = 0
     add_child(chao)
 
+    var portal_spawn := Sprite2D.new()
+    portal_spawn.name = "PortalApagado"
+    portal_spawn.texture = PixelArt.gerar_portal()
+    portal_spawn.centered = true
+    portal_spawn.scale = escala * 1.15
+    portal_spawn.position = mapa.celula_para_mundo(mapa.spawn)
+    portal_spawn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    portal_spawn.z_index = 1
+    add_child(portal_spawn)
+
+    _portal_azul = _criar_portal(mapa.celula_para_mundo(mapa.portal_azul), CaveArt.gerar_portal_azul(), Color(0.32, 0.62, 1.0), 0.0)
+    _portal_azul.name = "PortalAzul"
+    add_child(_portal_azul)
+
+    _portal_vermelho = _criar_portal(mapa.celula_para_mundo(mapa.portal_vermelho), CaveArt.gerar_portal_vermelho(), Color(0.95, 0.24, 0.20), 1.7)
+    _portal_vermelho.name = "PortalVermelho"
+    add_child(_portal_vermelho)
+
+    _fenda = _criar_fenda(mapa.celula_para_mundo(mapa.celula_fenda))
+    _fenda.name = "FendaOculta"
+    _fenda.visible = false
+    add_child(_fenda)
+
     var paredes := Sprite2D.new()
     paredes.name = "Paredes"
-    paredes.texture = PixelArt.gerar_paredes(mapa)
+    paredes.texture = CaveArt.gerar_paredes(mapa)
     paredes.centered = true
-    paredes.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE)
-    paredes.position = chao.position
+    paredes.scale = escala
+    paredes.position = centro
     paredes.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     paredes.z_index = 2
     add_child(paredes)
 
-    var portal := Sprite2D.new()
-    portal.name = "Portal"
-    portal.texture = PixelArt.gerar_portal()
-    portal.centered = true
-    portal.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE)
-    portal.position = mapa.celula_para_mundo(mapa.portal)
-    portal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    portal.z_index = 1
-    add_child(portal)
-
-    _criar_oclusores()
+    _criar_camada_nevoa(centro)
 
 
-func _criar_oclusores() -> void:
-    var raio_celula := float(Consts.TILE) * 0.5
+func _criar_camada_nevoa(centro: Vector2) -> void:
+    _camada_nevoa = CanvasLayer.new()
+    _camada_nevoa.name = "NevoaLayer"
+    _camada_nevoa.layer = 1
+    _camada_nevoa.follow_viewport_enabled = true
+    add_child(_camada_nevoa)
+
+    _imagem_nevoa = Image.create_empty(mapa.largura, mapa.altura, false, Image.FORMAT_RGBA8)
+    _imagem_nevoa.fill(Color(0, 0, 0, 1))
+    _textura_nevoa = ImageTexture.create_from_image(_imagem_nevoa)
+
+    _sprite_nevoa = Sprite2D.new()
+    _sprite_nevoa.name = "Nevoa"
+    _sprite_nevoa.texture = _textura_nevoa
+    _sprite_nevoa.centered = true
+    _sprite_nevoa.position = centro
+    _sprite_nevoa.scale = Vector2.ONE * float(Consts.TILE)
+    _sprite_nevoa.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    _sprite_nevoa.light_mask = 0
+    _sprite_nevoa.z_index = 0
+    _camada_nevoa.add_child(_sprite_nevoa)
+
+    _marcas = Node2D.new()
+    _marcas.name = "Marcas"
+    _marcas.z_index = 1
+    _camada_nevoa.add_child(_marcas)
+
+
+func atualizar_nevoa(nevoa_ref: FogOfWar) -> void:
+    if _imagem_nevoa == null:
+        return
+    nevoa = nevoa_ref
     for y in mapa.altura:
         for x in mapa.largura:
-            var c := Vector2i(x, y)
-            var tipo := mapa.get_celula(c)
-            if tipo == CaveMap.Celula.CHAO:
-                continue
-            var occ := LightOccluder2D.new()
-            var poly := OccluderPolygon2D.new()
-            var centro := mapa.celula_para_mundo(c)
-            if tipo == CaveMap.Celula.ESTALAGMITE:
-                poly.polygon = _poligono_octogono(centro, raio_celula * 0.62)
+            var idx := y * mapa.largura + x
+            var cor: Color
+            if nevoa.visivel[idx] == 1:
+                cor = Color(0, 0, 0, 0)
+            elif nevoa.explorado[idx] == 1:
+                var tipo := mapa.celulas[idx]
+                if tipo == Caverna.Celula.ROCHA:
+                    cor = COR_NEVOA_ROCHA
+                elif tipo == Caverna.Celula.ESTALAGMITE:
+                    cor = COR_NEVOA_ESTALAGMITE
+                else:
+                    cor = COR_NEVOA_CHAO
             else:
-                var m := 1.0
-                poly.polygon = PackedVector2Array([
-                    centro + Vector2(-raio_celula + m, -raio_celula + m),
-                    centro + Vector2(raio_celula - m, -raio_celula + m),
-                    centro + Vector2(raio_celula - m, raio_celula - m),
-                    centro + Vector2(-raio_celula + m, raio_celula - m),
-                ])
-            occ.occluder = poly
-            add_child(occ)
+                cor = Color(0, 0, 0, 1)
+            _imagem_nevoa.set_pixel(x, y, cor)
+    _textura_nevoa.update(_imagem_nevoa)
 
 
-func _poligono_octogono(centro: Vector2, raio: float) -> PackedVector2Array:
-    var pontos := PackedVector2Array()
-    for i in 8:
-        var ang := float(i) * TAU / 8.0
-        pontos.append(centro + Vector2(cos(ang), sin(ang)) * raio)
-    return pontos
+func adicionar_marca(celula: Vector2i, tipo: int) -> void:
+    if _marcas == null:
+        return
+    var sprite := Sprite2D.new()
+    sprite.texture = CaveArt.gerar_giz(tipo)
+    sprite.centered = true
+    sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE)
+    sprite.position = mapa.celula_para_mundo(celula)
+    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    _marcas.add_child(sprite)
+
+
+func reconstruir_marcas(marcas: Dictionary) -> void:
+    if _marcas == null:
+        return
+    for filho in _marcas.get_children():
+        filho.queue_free()
+    for c in marcas:
+        adicionar_marca(c, int(marcas[c]))
+
+
+func mostrar_fenda(ativa: bool) -> void:
+    if _fenda == null:
+        return
+    _fenda.visible = ativa
+    for filho in _fenda.get_children():
+        if filho is CPUParticles2D:
+            filho.emitting = ativa
+
+
+func _process(delta: float) -> void:
+    _tempo += delta
+    for item in _pulso:
+        var sprite: Sprite2D = item["sprite"]
+        var base: float = item["base"]
+        var fase: float = item["fase"]
+        var onda := 0.5 + 0.5 * sin(_tempo * 2.1 + fase)
+        sprite.modulate.a = lerpf(0.68, 1.0, onda)
+        sprite.scale = Vector2.ONE * base * lerpf(0.97, 1.04, onda)
+    if _fenda != null and _fenda.visible:
+        _fenda.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo * 3.4))
+
+
+func _criar_portal(posicao: Vector2, textura: Texture2D, cor: Color, fase: float) -> Node2D:
+    var no := Node2D.new()
+    no.position = posicao
+
+    var brilho := Sprite2D.new()
+    brilho.texture = PixelArt.gerar_textura_luz(64)
+    brilho.scale = Vector2.ONE * 0.9
+    brilho.modulate = Color(cor.r, cor.g, cor.b, 0.30)
+    brilho.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+    brilho.z_index = 0
+    no.add_child(brilho)
+
+    var sprite := Sprite2D.new()
+    sprite.texture = textura
+    sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 1.15
+    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    sprite.z_index = 1
+    no.add_child(sprite)
+
+    var luz := PointLight2D.new()
+    luz.texture = PixelArt.gerar_textura_luz(64)
+    luz.color = cor
+    luz.energy = 0.85
+    luz.texture_scale = 1.7
+    luz.shadow_enabled = false
+    no.add_child(luz)
+
+    var particulas := CPUParticles2D.new()
+    particulas.texture = CaveArt.gerar_particula(cor)
+    particulas.amount = 16
+    particulas.lifetime = 1.9
+    particulas.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+    particulas.emission_rect_extents = Vector2(8, 4)
+    particulas.direction = Vector2(0, -1)
+    particulas.spread = 30.0
+    particulas.gravity = Vector2(0, -14)
+    particulas.initial_velocity_min = 4.0
+    particulas.initial_velocity_max = 15.0
+    particulas.scale_amount_min = 0.45
+    particulas.scale_amount_max = 1.25
+    particulas.z_index = 2
+    no.add_child(particulas)
+
+    _pulso.append({"sprite": sprite, "base": sprite.scale.x, "fase": fase})
+    return no
+
+
+func _criar_fenda(posicao: Vector2) -> Node2D:
+    var no := Node2D.new()
+    no.position = posicao
+
+    var brilho := Sprite2D.new()
+    brilho.texture = PixelArt.gerar_textura_luz(64)
+    brilho.scale = Vector2.ONE * 0.8
+    brilho.modulate = Color(0.72, 0.45, 1.0, 0.30)
+    brilho.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+    no.add_child(brilho)
+
+    var sprite := Sprite2D.new()
+    sprite.texture = CaveArt.gerar_fenda()
+    sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 1.2
+    sprite.position = Vector2(0, -4)
+    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    sprite.z_index = 1
+    no.add_child(sprite)
+
+    var luz := PointLight2D.new()
+    luz.texture = PixelArt.gerar_textura_luz(64)
+    luz.color = Color(0.95, 0.72, 0.35)
+    luz.energy = 0.75
+    luz.texture_scale = 1.5
+    luz.shadow_enabled = false
+    no.add_child(luz)
+
+    var particulas := CPUParticles2D.new()
+    particulas.texture = CaveArt.gerar_particula(Color(0.98, 0.80, 0.42))
+    particulas.amount = 12
+    particulas.lifetime = 1.4
+    particulas.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+    particulas.emission_rect_extents = Vector2(3, 9)
+    particulas.direction = Vector2(0, -1)
+    particulas.spread = 20.0
+    particulas.gravity = Vector2(0, -20)
+    particulas.initial_velocity_min = 5.0
+    particulas.initial_velocity_max = 14.0
+    particulas.z_index = 2
+    no.add_child(particulas)
+    return no
