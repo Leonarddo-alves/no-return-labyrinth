@@ -45,6 +45,8 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
     var ganho := CANSACO_POR_TURNO
     if andou_todos:
         ganho += CANSACO_PASSO_EXTRA
+    if jogador.sobrecarregado():
+        ganho *= 1.5
     cansaco = clampf(cansaco + ganho * multiplicador + cansaco_extra, 0.0, 100.0)
 
     var tocha_antes := tocha
@@ -84,7 +86,7 @@ func processar_turno_inconsciente(jogador: PlayerCharacter) -> Dictionary:
 
 
 func recuperar_estamina_fim_turno(jogador: PlayerCharacter) -> float:
-    var recuperacao := RECUPERACAO_ESTAMINA + float(jogador.vitalidade)
+    var recuperacao := RECUPERACAO_ESTAMINA + float(jogador.atributo_efetivo("VIT"))
     if fome < LIMIAR_FOME_CRITICA:
         recuperacao *= 0.5
     var antes := jogador.estamina_atual

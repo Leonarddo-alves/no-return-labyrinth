@@ -12,361 +12,361 @@ var _entrando := false
 
 
 func _ready() -> void:
-    theme = ThemeFactory.criar_tema()
-    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    _montar_fundo()
-    _montar_conteudo()
-    _atualizar_resumo()
+	theme = ThemeFactory.criar_tema()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_montar_fundo()
+	_montar_conteudo()
+	_atualizar_resumo()
 
 
 func _montar_fundo() -> void:
-    if _textura_fundo == null:
-        _textura_fundo = PixelArt.gerar_fundo_menu(CaveMap.new())
+	if _textura_fundo == null:
+		_textura_fundo = PixelArt.gerar_fundo_menu(CaveMap.new())
 
-    var tex := TextureRect.new()
-    tex.texture = _textura_fundo
-    tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-    tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    tex.modulate = Color(1.55, 1.55, 1.75)
-    tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(tex)
+	var tex := TextureRect.new()
+	tex.texture = _textura_fundo
+	tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tex.modulate = Color(1.55, 1.55, 1.75)
+	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tex)
 
-    var brilho := TextureRect.new()
-    brilho.texture = PixelArt.gerar_textura_luz(128)
-    brilho.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-    brilho.position = Vector2(180, -260)
-    brilho.size = Vector2(900, 900)
-    brilho.modulate = Color(0.75, 0.50, 0.26, 0.16)
-    brilho.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(brilho)
+	var brilho := TextureRect.new()
+	brilho.texture = PixelArt.gerar_textura_luz(128)
+	brilho.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	brilho.position = Vector2(180, -260)
+	brilho.size = Vector2(900, 900)
+	brilho.modulate = Color(0.75, 0.50, 0.26, 0.16)
+	brilho.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(brilho)
 
-    var escuro := ColorRect.new()
-    escuro.color = Color(0.010, 0.011, 0.018, 0.58)
-    escuro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    escuro.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(escuro)
+	var escuro := ColorRect.new()
+	escuro.color = Color(0.010, 0.011, 0.018, 0.58)
+	escuro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	escuro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(escuro)
 
-    var vinheta := TextureRect.new()
-    vinheta.texture = PixelArt.gerar_vinheta()
-    vinheta.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    vinheta.stretch_mode = TextureRect.STRETCH_SCALE
-    vinheta.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-    vinheta.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(vinheta)
+	var vinheta := TextureRect.new()
+	vinheta.texture = PixelArt.gerar_vinheta()
+	vinheta.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vinheta.stretch_mode = TextureRect.STRETCH_SCALE
+	vinheta.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	vinheta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vinheta)
 
 
 func _montar_conteudo() -> void:
-    var margem := MarginContainer.new()
-    margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    margem.add_theme_constant_override("margin_left", 64)
-    margem.add_theme_constant_override("margin_right", 64)
-    margem.add_theme_constant_override("margin_top", 34)
-    margem.add_theme_constant_override("margin_bottom", 28)
-    add_child(margem)
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margem.add_theme_constant_override("margin_left", 64)
+	margem.add_theme_constant_override("margin_right", 64)
+	margem.add_theme_constant_override("margin_top", 34)
+	margem.add_theme_constant_override("margin_bottom", 28)
+	add_child(margem)
 
-    var raiz := VBoxContainer.new()
-    raiz.add_theme_constant_override("separation", 12)
-    margem.add_child(raiz)
+	var raiz := VBoxContainer.new()
+	raiz.add_theme_constant_override("separation", 12)
+	margem.add_child(raiz)
 
-    _montar_titulo(raiz)
+	_montar_titulo(raiz)
 
-    var conteudo := HBoxContainer.new()
-    conteudo.add_theme_constant_override("separation", 22)
-    conteudo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    raiz.add_child(conteudo)
+	var conteudo := HBoxContainer.new()
+	conteudo.add_theme_constant_override("separation", 22)
+	conteudo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	raiz.add_child(conteudo)
 
-    _montar_dificuldades(conteudo)
-    _montar_classes(conteudo)
-    _montar_rodape(raiz)
+	_montar_dificuldades(conteudo)
+	_montar_classes(conteudo)
+	_montar_rodape(raiz)
 
 
 func _montar_titulo(raiz: VBoxContainer) -> void:
-    var bloco := VBoxContainer.new()
-    bloco.add_theme_constant_override("separation", 0)
-    raiz.add_child(bloco)
+	var bloco := VBoxContainer.new()
+	bloco.add_theme_constant_override("separation", 0)
+	raiz.add_child(bloco)
 
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 16)
-    bloco.add_child(linha)
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 16)
+	bloco.add_child(linha)
 
-    var titulo := ThemeFactory.titulo("NO RETURN", 44, Color(0.905, 0.870, 0.775), 9)
-    linha.add_child(titulo)
-    var marca := ThemeFactory.rotulo("·", 30, ThemeFactory.COR_TEXTO_FRACO)
-    marca.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    linha.add_child(marca)
-    var sub := ThemeFactory.titulo("LABYRINTH", 19, ThemeFactory.COR_DESTAQUE, 13)
-    sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    linha.add_child(sub)
+	var titulo := ThemeFactory.titulo("NO RETURN", 44, Color(0.905, 0.870, 0.775), 9)
+	linha.add_child(titulo)
+	var marca := ThemeFactory.rotulo("·", 30, ThemeFactory.COR_TEXTO_FRACO)
+	marca.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	linha.add_child(marca)
+	var sub := ThemeFactory.titulo("LABYRINTH", 19, ThemeFactory.COR_DESTAQUE, 13)
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	linha.add_child(sub)
 
-    var tag := ThemeFactory.rotulo("RPG tático por turnos  ·  fantasia sombria  ·  Sanidade, fome e chama", 12, ThemeFactory.COR_TEXTO_FRACO)
-    bloco.add_child(tag)
+	var tag := ThemeFactory.rotulo("RPG tático por turnos  ·  fantasia sombria  ·  Sanidade, fome e chama", 12, ThemeFactory.COR_TEXTO_FRACO)
+	bloco.add_child(tag)
 
 
 func _montar_dificuldades(conteudo: HBoxContainer) -> void:
-    var painel := PanelContainer.new()
-    painel.custom_minimum_size = Vector2(396, 0)
-    conteudo.add_child(painel)
+	var painel := PanelContainer.new()
+	painel.custom_minimum_size = Vector2(396, 0)
+	conteudo.add_child(painel)
 
-    var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", 6)
-    painel.add_child(col)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	painel.add_child(col)
 
-    var cabecalho := HBoxContainer.new()
-    col.add_child(cabecalho)
-    var titulo := ThemeFactory.titulo("DIFICULDADE", 14, ThemeFactory.COR_TEXTO, 3)
-    titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    cabecalho.add_child(titulo)
-    var modo := ThemeFactory.rotulo("Single Player", 11, ThemeFactory.COR_TEXTO_FRACO)
-    modo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    cabecalho.add_child(modo)
+	var cabecalho := HBoxContainer.new()
+	col.add_child(cabecalho)
+	var titulo := ThemeFactory.titulo("DIFICULDADE", 14, ThemeFactory.COR_TEXTO, 3)
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cabecalho.add_child(titulo)
+	var modo := ThemeFactory.rotulo("Single Player", 11, ThemeFactory.COR_TEXTO_FRACO)
+	modo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cabecalho.add_child(modo)
 
-    col.add_child(HSeparator.new())
+	col.add_child(HSeparator.new())
 
-    var grupo := ButtonGroup.new()
-    grupo.allow_unpress = false
-    var primeiro: Button = null
-    for dif in GameDB.DIFICULDADES:
-        var id := String(dif["id"])
-        var selo := "Recomendada" if bool(dif.get("recomendada", false)) else ""
-        var botao := _criar_botao_opcao(String(dif["nome"]), String(dif["descricao"]), selo)
-        botao.button_group = grupo
-        botao.toggled.connect(func(ligado: bool) -> void:
-            if ligado:
-                _selecionar_dificuldade(id)
-        )
-        col.add_child(botao)
-        if primeiro == null and id == "facil":
-            primeiro = botao
-    if primeiro != null:
-        primeiro.button_pressed = true
-        _selecionar_dificuldade("facil")
+	var grupo := ButtonGroup.new()
+	grupo.allow_unpress = false
+	var primeiro: Button = null
+	for dif in GameDB.DIFICULDADES:
+		var id := String(dif["id"])
+		var selo := "Recomendada" if bool(dif.get("recomendada", false)) else ""
+		var botao := _criar_botao_opcao(String(dif["nome"]), String(dif["descricao"]), selo)
+		botao.button_group = grupo
+		botao.toggled.connect(func(ligado: bool) -> void:
+			if ligado:
+				_selecionar_dificuldade(id)
+		)
+		col.add_child(botao)
+		if primeiro == null and id == "facil":
+			primeiro = botao
+	if primeiro != null:
+		primeiro.button_pressed = true
+		_selecionar_dificuldade("facil")
 
-    var espaco := Control.new()
-    espaco.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col.add_child(espaco)
+	var espaco := Control.new()
+	espaco.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(espaco)
 
-    col.add_child(HSeparator.new())
+	col.add_child(HSeparator.new())
 
-    var nota := ThemeFactory.rotulo("Cada turno vale 10 minutos · 7 dias · 1008 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
-    nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    col.add_child(nota)
-    var nota2 := ThemeFactory.rotulo("O multiplicador acima escala fome, cansaço, tocha e sanidade.", 11, ThemeFactory.COR_TEXTO_FRACO)
-    nota2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    col.add_child(nota2)
+	var nota := ThemeFactory.rotulo("Cada turno vale 10 minutos · 7 dias · 1008 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
+	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(nota)
+	var nota2 := ThemeFactory.rotulo("O multiplicador acima escala fome, cansaço, tocha e sanidade.", 11, ThemeFactory.COR_TEXTO_FRACO)
+	nota2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(nota2)
 
 
 func _montar_classes(conteudo: HBoxContainer) -> void:
-    var painel := PanelContainer.new()
-    painel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    conteudo.add_child(painel)
+	var painel := PanelContainer.new()
+	painel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	conteudo.add_child(painel)
 
-    var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", 8)
-    painel.add_child(col)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	painel.add_child(col)
 
-    var cabecalho := HBoxContainer.new()
-    col.add_child(cabecalho)
-    var titulo := ThemeFactory.titulo("CLASSE BASE", 14, ThemeFactory.COR_TEXTO, 3)
-    titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    cabecalho.add_child(titulo)
-    var dica := ThemeFactory.rotulo("FOR · VIT · AGI · INT · PER", 10, ThemeFactory.COR_TEXTO_FRACO)
-    dica.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    cabecalho.add_child(dica)
+	var cabecalho := HBoxContainer.new()
+	col.add_child(cabecalho)
+	var titulo := ThemeFactory.titulo("CLASSE BASE", 14, ThemeFactory.COR_TEXTO, 3)
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cabecalho.add_child(titulo)
+	var dica := ThemeFactory.rotulo("FOR · VIT · AGI · INT · PER", 10, ThemeFactory.COR_TEXTO_FRACO)
+	dica.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cabecalho.add_child(dica)
 
-    col.add_child(HSeparator.new())
+	col.add_child(HSeparator.new())
 
-    var grade := GridContainer.new()
-    grade.columns = 3
-    grade.add_theme_constant_override("h_separation", 10)
-    grade.add_theme_constant_override("v_separation", 10)
-    grade.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col.add_child(grade)
+	var grade := GridContainer.new()
+	grade.columns = 3
+	grade.add_theme_constant_override("h_separation", 10)
+	grade.add_theme_constant_override("v_separation", 10)
+	grade.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(grade)
 
-    var grupo := ButtonGroup.new()
-    grupo.allow_unpress = false
-    var cartoes := {}
-    for classe in GameDB.CLASSES:
-        var id := String(classe["id"])
-        var cartao := _criar_cartao_classe(classe)
-        cartao.button_group = grupo
-        cartao.toggled.connect(func(ligado: bool) -> void:
-            if ligado:
-                _selecionar_classe(id)
-        )
-        grade.add_child(cartao)
-        cartoes[id] = cartao
-    if cartoes.has("barbaro"):
-        cartoes["barbaro"].button_pressed = true
-        _selecionar_classe("barbaro")
+	var grupo := ButtonGroup.new()
+	grupo.allow_unpress = false
+	var cartoes := {}
+	for classe in GameDB.CLASSES:
+		var id := String(classe["id"])
+		var cartao := _criar_cartao_classe(classe)
+		cartao.button_group = grupo
+		cartao.toggled.connect(func(ligado: bool) -> void:
+			if ligado:
+				_selecionar_classe(id)
+		)
+		grade.add_child(cartao)
+		cartoes[id] = cartao
+	if cartoes.has("barbaro"):
+		cartoes["barbaro"].button_pressed = true
+		_selecionar_classe("barbaro")
 
 
 func _montar_rodape(raiz: VBoxContainer) -> void:
-    var rodape := HBoxContainer.new()
-    rodape.add_theme_constant_override("separation", 18)
-    raiz.add_child(rodape)
+	var rodape := HBoxContainer.new()
+	rodape.add_theme_constant_override("separation", 18)
+	raiz.add_child(rodape)
 
-    _resumo = ThemeFactory.rotulo("", 12, ThemeFactory.COR_TEXTO_FRACO)
-    _resumo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _resumo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    rodape.add_child(_resumo)
+	_resumo = ThemeFactory.rotulo("", 12, ThemeFactory.COR_TEXTO_FRACO)
+	_resumo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_resumo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rodape.add_child(_resumo)
 
-    var botao := Button.new()
-    botao.text = "ENTRAR NO LABIRINTO"
-    botao.custom_minimum_size = Vector2(330, 52)
-    botao.add_theme_font_size_override("font_size", 16)
-    botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.125, 0.102, 0.062), ThemeFactory.COR_SELECAO))
-    botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.180, 0.148, 0.088), ThemeFactory.COR_DESTAQUE))
-    botao.add_theme_stylebox_override("pressed", ThemeFactory.estilo_botao(Color(0.215, 0.170, 0.095), Color(1.0, 0.85, 0.55)))
-    botao.pressed.connect(_entrar)
-    rodape.add_child(botao)
-    botao.grab_focus()
+	var botao := Button.new()
+	botao.text = "ENTRAR NO LABIRINTO"
+	botao.custom_minimum_size = Vector2(330, 52)
+	botao.add_theme_font_size_override("font_size", 16)
+	botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.125, 0.102, 0.062), ThemeFactory.COR_SELECAO))
+	botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.180, 0.148, 0.088), ThemeFactory.COR_DESTAQUE))
+	botao.add_theme_stylebox_override("pressed", ThemeFactory.estilo_botao(Color(0.215, 0.170, 0.095), Color(1.0, 0.85, 0.55)))
+	botao.pressed.connect(_entrar)
+	rodape.add_child(botao)
+	botao.grab_focus()
 
 
 func _criar_botao_opcao(titulo: String, subtitulo: String, selo: String) -> Button:
-    var botao := Button.new()
-    botao.toggle_mode = true
-    botao.custom_minimum_size = Vector2(0, 50)
-    botao.text = ""
+	var botao := Button.new()
+	botao.toggle_mode = true
+	botao.custom_minimum_size = Vector2(0, 50)
+	botao.text = ""
 
-    var margem := MarginContainer.new()
-    margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    margem.add_theme_constant_override("margin_left", 12)
-    margem.add_theme_constant_override("margin_right", 12)
-    margem.add_theme_constant_override("margin_top", 7)
-    margem.add_theme_constant_override("margin_bottom", 7)
-    botao.add_child(margem)
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margem.add_theme_constant_override("margin_left", 12)
+	margem.add_theme_constant_override("margin_right", 12)
+	margem.add_theme_constant_override("margin_top", 7)
+	margem.add_theme_constant_override("margin_bottom", 7)
+	botao.add_child(margem)
 
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 10)
-    margem.add_child(linha)
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 10)
+	margem.add_child(linha)
 
-    var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", 0)
-    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    col.alignment = BoxContainer.ALIGNMENT_CENTER
-    linha.add_child(col)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	linha.add_child(col)
 
-    var nome := ThemeFactory.rotulo(titulo, 15, ThemeFactory.COR_TEXTO)
-    col.add_child(nome)
-    var desc := ThemeFactory.rotulo(subtitulo, 10, ThemeFactory.COR_TEXTO_FRACO)
-    col.add_child(desc)
+	var nome := ThemeFactory.rotulo(titulo, 15, ThemeFactory.COR_TEXTO)
+	col.add_child(nome)
+	var desc := ThemeFactory.rotulo(subtitulo, 10, ThemeFactory.COR_TEXTO_FRACO)
+	col.add_child(desc)
 
-    if selo != "":
-        var caixa_selo := PanelContainer.new()
-        caixa_selo.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.165, 0.125, 0.060, 0.95), ThemeFactory.COR_SELECAO))
-        caixa_selo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        linha.add_child(caixa_selo)
-        var texto_selo := ThemeFactory.rotulo(selo, 10, ThemeFactory.COR_DESTAQUE)
-        caixa_selo.add_child(texto_selo)
+	if selo != "":
+		var caixa_selo := PanelContainer.new()
+		caixa_selo.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.165, 0.125, 0.060, 0.95), ThemeFactory.COR_SELECAO))
+		caixa_selo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		linha.add_child(caixa_selo)
+		var texto_selo := ThemeFactory.rotulo(selo, 10, ThemeFactory.COR_DESTAQUE)
+		caixa_selo.add_child(texto_selo)
 
-    _ignorar_mouse(botao)
-    return botao
+	_ignorar_mouse(botao)
+	return botao
 
 
 func _criar_cartao_classe(classe: Dictionary) -> Button:
-    var botao := Button.new()
-    botao.toggle_mode = true
-    botao.text = ""
-    botao.custom_minimum_size = Vector2(0, 146)
-    botao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    botao.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var botao := Button.new()
+	botao.toggle_mode = true
+	botao.text = ""
+	botao.custom_minimum_size = Vector2(0, 146)
+	botao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	botao.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-    var margem := MarginContainer.new()
-    margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    margem.add_theme_constant_override("margin_left", 12)
-    margem.add_theme_constant_override("margin_right", 12)
-    margem.add_theme_constant_override("margin_top", 10)
-    margem.add_theme_constant_override("margin_bottom", 10)
-    botao.add_child(margem)
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margem.add_theme_constant_override("margin_left", 12)
+	margem.add_theme_constant_override("margin_right", 12)
+	margem.add_theme_constant_override("margin_top", 10)
+	margem.add_theme_constant_override("margin_bottom", 10)
+	botao.add_child(margem)
 
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 10)
-    margem.add_child(linha)
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 10)
+	margem.add_child(linha)
 
-    var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", 2)
-    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    linha.add_child(col)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	linha.add_child(col)
 
-    var nome := ThemeFactory.rotulo(String(classe["nome"]), 17, ThemeFactory.COR_TEXTO)
-    col.add_child(nome)
-    var desc := ThemeFactory.rotulo(String(classe["descricao"]), 10, ThemeFactory.COR_TEXTO_FRACO)
-    desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    desc.custom_minimum_size = Vector2(0, 26)
-    col.add_child(desc)
+	var nome := ThemeFactory.rotulo(String(classe["nome"]), 17, ThemeFactory.COR_TEXTO)
+	col.add_child(nome)
+	var desc := ThemeFactory.rotulo(String(classe["descricao"]), 10, ThemeFactory.COR_TEXTO_FRACO)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(0, 26)
+	col.add_child(desc)
 
-    var espaco := Control.new()
-    espaco.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col.add_child(espaco)
+	var espaco := Control.new()
+	espaco.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(espaco)
 
-    var atributos := HBoxContainer.new()
-    atributos.add_theme_constant_override("separation", 2)
-    col.add_child(atributos)
-    var pares := [["FOR", "for"], ["VIT", "vit"], ["AGI", "agi"], ["INT", "int"], ["PER", "per"]]
-    for par in pares:
-        var caixa := VBoxContainer.new()
-        caixa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        caixa.add_theme_constant_override("separation", 0)
-        atributos.add_child(caixa)
-        var abrev := ThemeFactory.rotulo(String(par[0]), 9, ThemeFactory.COR_TEXTO_FRACO)
-        abrev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        caixa.add_child(abrev)
-        var valor := ThemeFactory.rotulo(str(classe[par[1]]), 14, ThemeFactory.COR_TEXTO)
-        valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        caixa.add_child(valor)
+	var atributos := HBoxContainer.new()
+	atributos.add_theme_constant_override("separation", 2)
+	col.add_child(atributos)
+	var pares := [["FOR", "for"], ["VIT", "vit"], ["AGI", "agi"], ["INT", "int"], ["PER", "per"]]
+	for par in pares:
+		var caixa := VBoxContainer.new()
+		caixa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		caixa.add_theme_constant_override("separation", 0)
+		atributos.add_child(caixa)
+		var abrev := ThemeFactory.rotulo(String(par[0]), 9, ThemeFactory.COR_TEXTO_FRACO)
+		abrev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caixa.add_child(abrev)
+		var valor := ThemeFactory.rotulo(str(classe[par[1]]), 14, ThemeFactory.COR_TEXTO)
+		valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caixa.add_child(valor)
 
-    var icone := TextureRect.new()
-    icone.texture = PixelArt.gerar_emblema(String(classe["id"]))
-    icone.custom_minimum_size = Vector2(72, 72)
-    icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    icone.modulate = Color(0.92, 0.87, 0.72, 0.95)
-    icone.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    linha.add_child(icone)
+	var icone := TextureRect.new()
+	icone.texture = PixelArt.gerar_emblema(String(classe["id"]))
+	icone.custom_minimum_size = Vector2(72, 72)
+	icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icone.modulate = Color(0.92, 0.87, 0.72, 0.95)
+	icone.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	linha.add_child(icone)
 
-    _ignorar_mouse(botao)
-    return botao
+	_ignorar_mouse(botao)
+	return botao
 
 
 func _ignorar_mouse(raiz: Node) -> void:
-    for filho in raiz.get_children():
-        if filho is Control:
-            (filho as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _ignorar_mouse(filho)
+	for filho in raiz.get_children():
+		if filho is Control:
+			(filho as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ignorar_mouse(filho)
 
 
 func _selecionar_dificuldade(id: String) -> void:
-    _dificuldade_id = id
-    _atualizar_resumo()
+	_dificuldade_id = id
+	_atualizar_resumo()
 
 
 func _selecionar_classe(id: String) -> void:
-    _classe_id = id
-    _atualizar_resumo()
+	_classe_id = id
+	_atualizar_resumo()
 
 
 func _atualizar_resumo() -> void:
-    if _resumo == null:
-        return
-    var dificuldade := GameDB.dificuldade(_dificuldade_id)
-    var classe := GameDB.classe(_classe_id)
-    var p := PlayerCharacter.criar(_classe_id)
-    _resumo.text = "%s  ·  %s     Vida %d    Estamina %d    Peso %d kg    Mov %dm/turno" % [
-        String(dificuldade["nome"]),
-        String(classe["nome"]),
-        int(p.hp_maximo()),
-        int(p.estamina_maxima()),
-        int(p.capacidade_peso()),
-        p.movimento_maximo_turno(),
-    ]
+	if _resumo == null:
+		return
+	var dificuldade := GameDB.dificuldade(_dificuldade_id)
+	var classe := GameDB.classe(_classe_id)
+	var p := PlayerCharacter.criar(_classe_id)
+	_resumo.text = "%s  ·  %s     Vida %d    Estamina %d    Peso %d kg    Mov %dm/turno" % [
+		String(dificuldade["nome"]),
+		String(classe["nome"]),
+		int(p.hp_maximo()),
+		int(p.estamina_maxima()),
+		int(p.capacidade_peso()),
+		p.movimento_maximo_turno(),
+	]
 
 
 func _entrar() -> void:
-    if _entrando:
-        return
-    _entrando = true
-    RunState.dificuldade_id = _dificuldade_id
-    RunState.classe_id = _classe_id
-    get_tree().change_scene_to_file(CENA_JOGO)
+	if _entrando:
+		return
+	_entrando = true
+	RunState.dificuldade_id = _dificuldade_id
+	RunState.classe_id = _classe_id
+	get_tree().change_scene_to_file(CENA_JOGO)

@@ -5,7 +5,7 @@ extends RefCounted
 const VARIANTE := "cerbero"
 
 const DADOS := {
-    "nome": "Cérberus da Caverna",
+    "nome": "Cérbero da Caverna",
     "mutacao": "Boss do Andar",
     "hp": 240.0,
     "dano": 13.0,

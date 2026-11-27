@@ -210,6 +210,17 @@ func olho_avaliador() -> int:
     return 6 if tem_equipado("presa_trplice") else 0
 
 
+func intimidacao_bonus() -> int:
+    if inventario == null:
+        return 0
+    var total := 0
+    for slot in ItemDB.SLOTS:
+        var id := inventario.item_equipado(slot)
+        if id != "":
+            total += int(ItemDB.dados(id).get("intimidacao", 0))
+    return total
+
+
 func avisa_fenda() -> bool:
     return tem_equipado("cajado_totemico")
 

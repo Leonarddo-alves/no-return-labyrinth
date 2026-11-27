@@ -17,7 +17,10 @@ func configurar_kit(classe_id: String) -> void:
     var iniciais: Dictionary = kit.get("equipados", {})
     for slot in ItemDB.SLOTS:
         var id := String(iniciais.get(slot, ""))
-        equipados[slot] = null if id == "" else _entrada(id, 1, true, false)
+        if id == "":
+            equipados[slot] = null
+        else:
+            equipados[slot] = _entrada(id, 1, true, false)
     mochila.clear()
     for e in kit.get("mochila", []):
         mochila.append(Dictionary(e).duplicate(true))
@@ -129,6 +132,14 @@ func equipar(entrada: Dictionary) -> Dictionary:
     if not ItemDB.equipavel(id):
         return {"ok": false, "texto": "%s não pode ser equipado." % ItemDB.nome(id)}
     var slot := ItemDB.slot(id)
+    if slot_amaldicoado(slot):
+        return {"ok": false, "texto": "O slot %s está travado por um item amaldiçoado." % String(ItemDB.NOMES_SLOTS.get(slot, slot))}
+    if slot == "mao_principal" and ItemDB.maos(id) == 2 and slot_amaldicoado("mao_secundaria"):
+        return {"ok": false, "texto": "A Mão Secundária está travada por uma maldição: impossível equipar arma de duas mãos."}
+    if slot == "mao_secundaria":
+        var principal_atual := item_equipado("mao_principal")
+        if principal_atual != "" and ItemDB.maos(principal_atual) == 2 and slot_amaldicoado("mao_principal"):
+            return {"ok": false, "texto": "A Mão Principal está travada por uma maldição."}
     var guardou_tocha := false
     if slot == "mao_principal" and ItemDB.maos(id) == 2:
         if equipados.get("mao_secundaria", null) != null:

@@ -16,7 +16,7 @@ const DEFS := {
     "comum": {
         "nome": "Essência de Goblin Comum",
         "rank": "Base",
-        "drop": 0.12,
+        "drop": 0.02,
         "atributo": "AGI",
         "ideal": 6,
         "bonus": {"AGI": 1},
@@ -27,7 +27,7 @@ const DEFS := {
     "arqueiro": {
         "nome": "Essência de Goblin Arqueiro",
         "rank": "Comum",
-        "drop": 0.09,
+        "drop": 0.03,
         "atributo": "PER",
         "ideal": 7,
         "bonus": {"PER": 1},
@@ -38,18 +38,18 @@ const DEFS := {
     "cacador": {
         "nome": "Essência de Goblin Caçador",
         "rank": "Raro",
-        "drop": 0.09,
-        "atributo": "PER",
+        "drop": 0.05,
+        "atributo": "PER/AGI",
         "ideal": 8,
         "bonus": {"PER": 2},
         "passiva": "",
         "passiva_texto": "",
-        "ativa": {"id": "lancar_rede", "nome": "Lançar Rede", "custo": 14.0, "dica": "Imobiliza as Pernas por 1 turno e abre a Cabeça."},
+        "ativa": {"id": "lancar_rede", "nome": "Lançar Rede", "custo": 14.0, "dica": "Imobiliza as Pernas por 1t, abrindo a Cabeça (escala com PER/AGI)."},
     },
     "xama": {
         "nome": "Essência de Goblin Xamã",
         "rank": "Épico",
-        "drop": 0.08,
+        "drop": 0.07,
         "atributo": "INT",
         "ideal": 10,
         "bonus": {"INT": 2},
@@ -60,16 +60,16 @@ const DEFS := {
     "hobgoblin": {
         "nome": "Essência de Hobgoblin",
         "rank": "Lendário",
-        "drop": 0.05,
+        "drop": 0.12,
         "atributo": "FOR",
         "ideal": 10,
         "bonus": {"FOR": 2, "VIT": 2},
         "passiva": "Impacto Pesado",
-        "passiva_texto": "Aumenta a chance de romper membros inimigos.",
+        "passiva_texto": "Aumenta a chance de causar Fratura e romper membros inimigos.",
         "ativa": {},
     },
     "cerbero": {
-        "nome": "Essência do Cérberus",
+        "nome": "Essência do Cérbero",
         "rank": "Boss",
         "drop": 0.75,
         "atributo": "FOR",
@@ -144,7 +144,13 @@ static func extracao(id: String, p) -> float:
     if p == null:
         return 0.0
     var ideal := maxf(1.0, float(dados(id).get("ideal", 8)))
-    var valor := float(p.atributo_efetivo(atributo(id)))
+    var atr := atributo(id)
+    var valor := 0.0
+    if atr.contains("/"):
+        for parte in atr.split("/"):
+            valor = maxf(valor, float(p.atributo_efetivo(parte.strip_edges())))
+    else:
+        valor = float(p.atributo_efetivo(atr))
     return clampf(valor / ideal, 0.10, 1.0)
 
 

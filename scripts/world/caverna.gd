@@ -93,7 +93,7 @@ func _gerar_salas() -> void:
                 break
         if not livre:
             continue
-        salas.append({"ret": r, "centro": Vector2i(x + w / 2, y + h / 2)})
+        salas.append({"ret": r, "centro": Vector2i(x + int(w * 0.5), y + int(h * 0.5))})
         _cavar_sala(r)
 
 

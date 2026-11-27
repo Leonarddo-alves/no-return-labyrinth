@@ -84,6 +84,10 @@ func id_pernas() -> String:
     return "patas" if variante == "cerbero" else "pernas"
 
 
+func id_tronco() -> String:
+    return "corpo" if variante == "cerbero" else "tronco"
+
+
 func pernas_cortadas() -> bool:
     return parte_cortada(id_pernas())
 

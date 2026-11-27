@@ -170,23 +170,23 @@ func dano_base_jogador() -> float:
     var base := 6.0
     match run.classe_id:
         "barbaro":
-            base = 6.0 + float(p.forca) * 1.05
+            base = 6.0 + float(p.atributo_efetivo("FOR")) * 1.05
         "guerreiro":
-            base = 6.0 + float(p.forca) * 0.95
+            base = 6.0 + float(p.atributo_efetivo("FOR")) * 0.95
         "ladino":
-            base = 5.0 + float(p.agilidade) * 0.80
+            base = 5.0 + float(p.atributo_efetivo("AGI")) * 0.80
         "rastreador":
-            base = 5.0 + float(p.percepcao) * 0.65 + float(p.agilidade) * 0.20
+            base = 5.0 + float(p.atributo_efetivo("PER")) * 0.65 + float(p.atributo_efetivo("AGI")) * 0.20
         "mago":
-            base = 5.0 + float(p.inteligencia) * 0.75
+            base = 5.0 + float(p.atributo_efetivo("INT")) * 0.75
         "sacerdote":
-            base = 5.0 + float(p.forca) * 0.55 + float(p.inteligencia) * 0.50
+            base = 5.0 + float(p.atributo_efetivo("FOR")) * 0.55 + float(p.atributo_efetivo("INT")) * 0.50
     return base * p.multiplicador_dano_arma() * p.multiplicador_aptidao()
 
 
 func dano_chute() -> float:
     var p: PlayerCharacter = run.player
-    return 3.0 + float(p.forca) * 0.35 + float(p.agilidade) * 0.25
+    return 3.0 + float(p.atributo_efetivo("FOR")) * 0.35 + float(p.atributo_efetivo("AGI")) * 0.25
 
 
 func chance_acerto(e: Inimigo, parte_id: String, modo := "basico") -> int:
@@ -207,6 +207,11 @@ func chance_acerto(e: Inimigo, parte_id: String, modo := "basico") -> int:
             chance = 62
         "mao":
             chance = 58
+    if e.variante == "cerbero":
+        if e.parte_viva("patas"):
+            chance -= e.esquiva
+        elif tipo == "tronco" or tipo == "cabeca":
+            chance += 10
     if modo == "guerreiro" and (tipo == "cabeca" or tipo == "braco"):
         chance += 35
     if modo == "rastreador":
@@ -215,9 +220,9 @@ func chance_acerto(e: Inimigo, parte_id: String, modo := "basico") -> int:
         chance -= 15
     elif p.bracos_intactos() == 1:
         chance -= 5
-    if p.percepcao >= 7:
+    if p.atributo_efetivo("PER") >= 7:
         chance += 3
-    if p.tem_passiva("Mira de Fresta") and (tipo == "mao" or tipo == "cabeca"):
+    if p.tem_passiva("Mira de Fresta") and (tipo == "mao" or tipo == "cabeca" or modo == "rastreador"):
         chance += roundi(10.0 * EssenciaDB.extracao("arqueiro", p))
     return clampi(chance, 5, 100)
 
@@ -281,7 +286,7 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
 func _habilidade_barbaro(e: Inimigo, parte_id: String) -> Dictionary:
     var alvo := parte_id
     if String(e.parte(parte_id).get("tipo", "")) != "tronco":
-        alvo = "tronco"
+        alvo = e.id_tronco()
     var resultado_principal := _resolver_golpe(e, alvo, dano_base_jogador() * 1.05, "basico", 1.0, "Corte Devastador")
     var extra := ""
     for id in e.partes:
@@ -300,10 +305,10 @@ func _habilidade_barbaro(e: Inimigo, parte_id: String) -> Dictionary:
 
 func _habilidade_ladino(e: Inimigo) -> Dictionary:
     registrar("Corte de Tendão!")
-    var resultado_ataque := _resolver_golpe(e, "pernas", dano_base_jogador() * 1.35, "basico", 1.0, "Você rasga")
+    var resultado_ataque := _resolver_golpe(e, e.id_pernas(), dano_base_jogador() * 1.35, "basico", 1.0, "Você rasga")
     if bool(resultado_ataque.get("acertou", false)) and e.vivo:
         e.sangramento_turnos = maxi(e.sangramento_turnos, 4)
-        registrar("O tendão cede: o goblin sangra por 4 turnos.")
+        registrar("O tendão cede: %s sangra por 4 turnos." % e.nome)
     return resultado_ataque
 
 
@@ -338,13 +343,29 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
             fator = 0.95
         "mao":
             fator = 0.85
+    var p: PlayerCharacter = run.player
     var mult_alvo := multiplicador
     if e.variante == "cerbero" and parte_id == "corpo" and corpo_vulneravel(e):
         mult_alvo *= 1.5
+    if p.tem_passiva("Impacto Pesado") and (tipo == "braco" or tipo == "pernas" or tipo == "mao"):
+        mult_alvo *= 1.0 + 0.30 * EssenciaDB.extracao("hobgoblin", p)
+    var critico := false
+    if p.critico_sangramento():
+        var chance_crit := clampf(0.15 + float(p.atributo_efetivo("AGI")) * 0.008, 0.15, 0.40)
+        if rng.randf() < chance_crit:
+            critico = true
+            mult_alvo *= 1.35
     var real := maxf(1.0, roundf(dano * fator * mult_alvo * rng.randf_range(0.94, 1.06)))
     parte["hp"] = maxf(0.0, float(parte.get("hp", 0.0)) - real)
     e.partes[parte_id] = parte
-    registrar("%s %s (-%d)." % [verbo, String(parte.get("nome", "o corpo")), roundi(real)])
+    registrar("%s %s (-%d%s)." % [verbo, String(parte.get("nome", "o corpo")), roundi(real), " CRÍTICO" if critico else ""])
+    if critico and e.vivo:
+        if rng.randf() < 0.5:
+            e.sangramento_turnos = maxi(e.sangramento_turnos, 3)
+            registrar("Presa Tríplice abre um corte profundo (Sangramento 3t)!")
+        else:
+            e.queimando_turnos = maxi(e.queimando_turnos, 3)
+            registrar("Presa Tríplice injeta peçonha letal (Veneno 3t)!")
     var cortou := false
     if float(parte["hp"]) <= 0.0:
         parte["viva"] = false
@@ -413,10 +434,10 @@ func intimidar() -> Dictionary:
     if alvo == null:
         return {"ok": false, "texto": "Não há ninguém para intimidar."}
     if alvo.variante == "cerbero":
-        registrar("O Cérberus não conhece pânico. Seu grito morre na caverna.")
+        registrar("O Cérbero não conhece pânico. Seu grito morre na caverna.")
         return {"ok": false, "texto": "Imune ao pânico."}
     p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_INTIMIDAR)
-    var chance := 0.50 + float(p.forca) * 0.02 - alvo.integridade_partes() * 0.35
+    var chance := 0.50 + float(p.atributo_efetivo("FOR")) * 0.02 + float(p.intimidacao_bonus()) * 0.02 - alvo.integridade_partes() * 0.35
     if alvo.variante == "hobgoblin":
         chance -= 0.35
     elif alvo.variante == "xama":
@@ -445,7 +466,7 @@ func fugir() -> bool:
         registrar("Sem as duas pernas, a fuga é impossível.")
         return false
     p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_FUGIR)
-    var chance := 0.30 + float(p.agilidade) * 0.045 + float(p.percepcao) * 0.01 - float(vivos().size()) * 0.05
+    var chance := 0.30 + float(p.atributo_efetivo("AGI")) * 0.045 + float(p.atributo_efetivo("PER")) * 0.01 - float(vivos().size()) * 0.05
     if p.tem_passiva("Instinto de Fuga"):
         chance += 0.15 * EssenciaDB.extracao("comum", p)
     chance = clampf(chance * mult, 0.03, 0.92)
@@ -453,7 +474,7 @@ func fugir() -> bool:
         resultado = "fuga"
         registrar("Você rompe o cerco e foge para a escuridão!")
         return true
-    registrar("Você tenta fugir, mas os goblins bloqueiam a saída.")
+    registrar("Você tenta fugir, mas os inimigos bloqueiam a saída.")
     return false
 
 
@@ -470,11 +491,11 @@ func iniciar_turno_jogador(primeiro := false) -> void:
     defesa_ativa = false
     if not primeiro:
         turno += 1
-    var ganho := 18.0 + float(p.vitalidade) * 2.0
+    var ganho := 18.0 + float(p.atributo_efetivo("VIT")) * 2.0
     if run.survival.fome < 20.0:
         ganho *= 0.5
     p.estamina_atual = minf(p.estamina_maxima(), p.estamina_atual + ganho)
-    if p.trauma_mutilacao:
+    if p.trauma_mutilacao and not p.imune_panico():
         var dreno_choque := 0.12 * float(run.survival.multiplicador) * 2.5
         run.survival.sanidade = maxf(0.0, run.survival.sanidade - dreno_choque)
         registrar("O choque da mutilação corrói sua mente (-%.1f Sanidade)." % dreno_choque)
@@ -557,15 +578,14 @@ func planejar_turno_inimigos() -> Array[Dictionary]:
             var tinha := not e.telegrafo.is_empty()
             acoes.append({"tipo": "atordoado", "e": e, "texto": "%s está em pânico e perde o turno." % e.nome, "cancelou": tinha})
             continue
-        if not e.telegrafo.is_empty():
-            acoes.append(_resolver_telegrafo(e))
-            if jogador_morto():
-                break
-            continue
-
         if e.variante == "cerbero":
             for acao_cerbero in _acoes_cerbero(e):
                 acoes.append(acao_cerbero)
+            if jogador_morto():
+                break
+            continue
+        if not e.telegrafo.is_empty():
+            acoes.append(_resolver_telegrafo(e))
             if jogador_morto():
                 break
             continue
@@ -708,8 +728,6 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             info["sanidade"] = san_m
         "mutilacao":
             var dano := float(acao.get("dano", 0.0))
-            if defesa_ativa:
-                dano *= 0.4
             p.hp_atual = maxf(0.0, p.hp_atual - roundf(dano))
             info["dano"] = roundf(dano)
             if bool(acao.get("defendido", false)):
@@ -723,35 +741,44 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                         info["sanidade"] = 25.0
                         registrar("SEU %s FOI AMPUTADO! -25 Sanidade. O choque toma conta." % String(PlayerCharacter.NOMES_MEMBROS.get(membro, "membro")).to_upper())
         "aura_pavor":
-            var san_aura := float(acao.get("sanidade", 6.0))
-            run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_aura)
-            p.panico_party_aura = true
-            info["sanidade"] = san_aura
+            if p.imune_panico():
+                info["texto"] = "Aura de Pavor: sua Essência do Cérbero repele o pânico!"
+            else:
+                var san_aura := float(acao.get("sanidade", 6.0))
+                run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_aura)
+                p.panico_party_aura = true
+                info["sanidade"] = san_aura
         "veneno":
-            var dano_v := float(acao.get("dano", 0.0))
-            if defesa_ativa:
-                dano_v *= 0.4
-            var real_v := roundf(dano_v)
-            p.hp_atual = maxf(0.0, p.hp_atual - real_v)
-            p.estamina_atual = maxf(0.0, p.estamina_atual - 6.0)
-            p.aplicar_ferimento("infeccao")
-            info["dano"] = real_v
+            if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
+                registrar("%s erra a investida (precisão reduzida)!" % e.nome)
+            else:
+                var dano_v := float(acao.get("dano", 0.0))
+                if defesa_ativa:
+                    dano_v *= 0.4
+                var real_v := roundf(dano_v)
+                p.hp_atual = maxf(0.0, p.hp_atual - real_v)
+                p.estamina_atual = maxf(0.0, p.estamina_atual - 6.0)
+                p.aplicar_ferimento("infeccao")
+                info["dano"] = real_v
         "olhar_abissal":
             var san_o := float(acao.get("sanidade", 15.0))
             run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_o)
             run.survival.tocha = maxf(0.0, run.survival.tocha - float(acao.get("tocha", 12.0)))
             info["sanidade"] = san_o
         "ataque":
-            var dano_a := float(acao.get("dano", 0.0))
-            if defesa_ativa:
-                dano_a *= 0.4
-            var real := roundf(dano_a * rng.randf_range(0.92, 1.08))
-            p.hp_atual = maxf(0.0, p.hp_atual - real)
-            info["dano"] = real
-            var ferimento := String(acao.get("ferimento", ""))
-            if ferimento != "" and not defesa_ativa and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
-                p.aplicar_ferimento(ferimento, 4)
-                info["ferimento"] = ferimento
+            if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
+                registrar("%s erra o golpe (precisão reduzida)!" % e.nome)
+            else:
+                var dano_a := float(acao.get("dano", 0.0))
+                if defesa_ativa:
+                    dano_a *= 0.4
+                var real := roundf(dano_a * rng.randf_range(0.92, 1.08))
+                p.hp_atual = maxf(0.0, p.hp_atual - real)
+                info["dano"] = real
+                var ferimento := String(acao.get("ferimento", ""))
+                if ferimento != "" and not defesa_ativa and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
+                    p.aplicar_ferimento(ferimento, 4)
+                    info["ferimento"] = ferimento
     if p.hp_atual <= 0.0:
         resultado = "morte"
         info["morte"] = true
@@ -759,6 +786,9 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
 
 
 func finalizar_turno_inimigos() -> void:
+    for e in inimigos:
+        if e.precisao_reduzida > 0:
+            e.precisao_reduzida -= 1
     avancar_regeneracao()
     if jogador_morto():
         resultado = "morte"
@@ -808,26 +838,23 @@ func _telegrafo_cerbero(e: Inimigo) -> Dictionary:
 
 func _acoes_cerbero(e: Inimigo) -> Array[Dictionary]:
     var acoes: Array[Dictionary] = []
-    var san_aura := 6.0
-    run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_aura)
     acoes.append({
         "tipo": "aura_pavor",
         "e": e,
-        "sanidade": san_aura,
+        "sanidade": 6.0,
         "texto": "Aura de Pavor: -6 Sanidade. Pânico nos Fracos!",
     })
     if not e.telegrafo.is_empty():
         acoes.append(_resolver_telegrafo(e))
-        return acoes
-    if e.parte_viva("cabeca_rubra") and _escolher_membro_intacto() != "" and rng.randf() < 0.55:
+    elif e.parte_viva("cabeca_rubra") and _escolher_membro_intacto() != "" and rng.randf() < 0.55:
         acoes.append(_telegrafo_cerbero(e))
     elif e.parte_viva("cabeca_rubra"):
         acoes.append({
             "tipo": "ataque",
             "e": e,
             "dano": roundf(e.dano_efetivo() * 1.30 * multiplicador_cerco()),
-            "ferimento": "fratura",
-            "chance_ferimento": 0.30,
+            "ferimento": "sangramento" if rng.randf() < 0.5 else "fratura",
+            "chance_ferimento": 0.40,
             "texto": "A Cabeça Rubra rasga sua carne!",
         })
     if e.parte_viva("cabeca_putrida"):
@@ -852,7 +879,7 @@ func _acoes_cerbero(e: Inimigo) -> Array[Dictionary]:
             "dano": roundf(e.dano_efetivo() * 0.90 * multiplicador_cerco()),
             "ferimento": "fratura",
             "chance_ferimento": 0.20,
-            "texto": "As patas do Cérberus varrem o chão!",
+            "texto": "As patas do Cérbero varrem o chão!",
         })
     return acoes
 
@@ -877,7 +904,7 @@ func avancar_regeneracao() -> void:
             parte["viva"] = true
             parte["telegrafo"] = false
             e.partes[id] = parte
-            registrar("%s se regenera em meio a ossos e sangue!" % String(parte.get("nome", "A cabeça")))
+            registrar("A %s se regenera em meio a ossos e sangue!" % String(parte.get("nome", "Cabeça")))
 
 
 # ---------------------------------------------------------------- essências ativas
@@ -905,30 +932,45 @@ func usar_essencia(ess_id: String, indice: int, parte_id: String) -> Dictionary:
         "lancar_rede":
             if e == null:
                 return {"ok": false, "texto": "Escolha um alvo para a rede."}
-            e.imovel_turnos = maxi(e.imovel_turnos, 1)
-            registrar("Lançar Rede! As pernas do alvo ficam presas: a cabeça está aberta.")
+            var turnos_rede := 2 if extracao >= 0.85 else 1
+            e.imovel_turnos = maxi(e.imovel_turnos, turnos_rede)
+            registrar("Lançar Rede! As pernas de %s ficam presas (%dt): a cabeça está aberta." % [e.nome, turnos_rede])
             return {"ok": true, "texto": "Rede lançada.", "matou": false}
         "sussurro_sombrio":
             if e == null:
                 return {"ok": false, "texto": "Escolha um alvo para o sussurro."}
-            var alvo_parte := parte_id if e.parte_viva(parte_id) else "tronco"
+            var alvo_parte := parte_id if e.parte_viva(parte_id) else e.id_tronco()
             var res := _resolver_golpe(e, alvo_parte, dano_base_jogador() * (0.9 + 0.7 * extracao), "magia", 1.0, "O sussurro sombrio corrói")
             if e.vivo:
-                e.precisao_reduzida = 1
-                registrar("%s cambaleia: precisão reduzida por 1 turno." % e.nome)
+                e.precisao_reduzida = maxi(e.precisao_reduzida, 2 if extracao >= 0.9 else 1)
+                registrar("%s cambaleia: precisão reduzida." % e.nome)
             return res
         "mordida_dilacerante":
             if e == null:
                 return {"ok": false, "texto": "Escolha um alvo para a mordida."}
-            var parte_alvo := parte_id if e.parte_viva(parte_id) else "tronco"
+            var parte_alvo := parte_id if e.parte_viva(parte_id) else e.id_tronco()
             var res2 := _resolver_golpe(e, parte_alvo, dano_base_jogador() * (1.2 + 0.9 * extracao), "basico", 1.0, "A Mordida Dilacerante rasga")
-            if e.vivo and rng.randf() < 0.55 * extracao:
+            if e.vivo and bool(res2.get("acertou", false)) and rng.randf() < 0.55 * extracao:
                 var parte: Dictionary = e.parte(parte_alvo)
                 if not parte.is_empty() and e.parte_viva(parte_alvo):
                     parte["hp"] = 0.0
                     parte["viva"] = false
                     parte["telegrafo"] = false
                     e.partes[parte_alvo] = parte
+                    res2["cortou"] = true
                     registrar("%s ARRANCADO pela mordida!" % String(parte.get("nome", "Membro")).to_upper())
+                    if e.telegrafo.get("parte", "") == parte_alvo:
+                        e.telegrafo.clear()
+                    var tipo_parte := String(parte.get("tipo", ""))
+                    if e.variante == "cerbero":
+                        if tipo_parte == "tronco":
+                            _matar(e, String(parte.get("nome", "corpo")))
+                            res2["matou"] = true
+                        elif tipo_parte == "cabeca":
+                            e.regeneracao[parte_alvo] = 2
+                            registrar("%s CORTADA — Regenera em 2t" % String(parte.get("nome", "Cabeça")))
+                    elif tipo_parte == "cabeca" or tipo_parte == "tronco":
+                        _matar(e, String(parte.get("nome", "corpo")))
+                        res2["matou"] = true
             return res2
     return {"ok": false, "texto": "Habilidade desconhecida."}
