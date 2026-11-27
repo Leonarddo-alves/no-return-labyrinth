@@ -29,6 +29,10 @@ var _dificuldade: Label
 var _alerta: Label
 var _tempo := 0.0
 var _giz: Label
+var _pocoes: Label
+var _ferimentos: Label
+var _combate: Label
+var _cerco: Label
 var _log_painel: PanelContainer
 var _log_linhas: Array = []
 var _log_textos: Array[String] = []
@@ -45,6 +49,10 @@ func _process(delta: float) -> void:
     _tempo += delta
     if _alerta != null and _alerta.visible:
         _alerta.modulate.a = 0.62 + 0.38 * (0.5 + 0.5 * sin(_tempo * 5.0))
+    if _combate != null and _combate.visible:
+        _combate.modulate.a = 0.70 + 0.30 * (0.5 + 0.5 * sin(_tempo * 4.0))
+    if _cerco != null and _cerco.visible:
+        _cerco.modulate.a = 0.68 + 0.32 * (0.5 + 0.5 * sin(_tempo * 6.0))
 
 
 func _montar() -> void:
@@ -98,6 +106,28 @@ func _montar() -> void:
     _giz.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     linha_giz.add_child(_giz)
 
+    var linha_pocao := HBoxContainer.new()
+    linha_pocao.add_theme_constant_override("separation", 8)
+    col.add_child(linha_pocao)
+    var rot_pocao := ThemeFactory.rotulo("POÇÕES", 11, ThemeFactory.COR_TEXTO_FRACO)
+    rot_pocao.custom_minimum_size = Vector2(72, 0)
+    linha_pocao.add_child(rot_pocao)
+    _pocoes = ThemeFactory.rotulo("3  [Q]", 11, Color(0.640, 0.800, 0.600))
+    _pocoes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _pocoes.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    linha_pocao.add_child(_pocoes)
+
+    var linha_ferimentos := HBoxContainer.new()
+    linha_ferimentos.add_theme_constant_override("separation", 8)
+    col.add_child(linha_ferimentos)
+    var rot_ferimentos := ThemeFactory.rotulo("FERIMENTOS", 11, ThemeFactory.COR_TEXTO_FRACO)
+    rot_ferimentos.custom_minimum_size = Vector2(72, 0)
+    linha_ferimentos.add_child(rot_ferimentos)
+    _ferimentos = ThemeFactory.rotulo("Nenhum", 11, Color(0.700, 0.560, 0.480))
+    _ferimentos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _ferimentos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    linha_ferimentos.add_child(_ferimentos)
+
     painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 
     var painel_dir := PanelContainer.new()
@@ -128,11 +158,26 @@ func _montar() -> void:
     painel_dir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
     painel_dir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 
+    var avisos := VBoxContainer.new()
+    avisos.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
+    avisos.add_theme_constant_override("separation", 2)
+    avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(avisos)
+
     _alerta = ThemeFactory.titulo("EXAUSTÃO SEVERA", 14, ThemeFactory.COR_ALERTA, 3)
-    _alerta.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 14)
     _alerta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _alerta.visible = false
-    add_child(_alerta)
+    avisos.add_child(_alerta)
+
+    _combate = ThemeFactory.titulo("EM COMBATE", 13, Color(0.860, 0.340, 0.300), 4)
+    _combate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _combate.visible = false
+    avisos.add_child(_combate)
+
+    _cerco = ThemeFactory.titulo("FLANQUEADO!", 13, Color(0.900, 0.520, 0.300), 3)
+    _cerco.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _cerco.visible = false
+    avisos.add_child(_cerco)
 
     var rodape := VBoxContainer.new()
     rodape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -157,13 +202,13 @@ func _montar() -> void:
     col_dica.add_theme_constant_override("separation", 1)
     dica.add_child(col_dica)
     var texto_dica := ThemeFactory.rotulo(
-        "WASD / Setas  mover   ·   Espaço  encerrar turno   ·   R  dormir no chão   ·   C  ficha   ·   Esc  menu",
+        "WASD / Setas  mover   ·   Espaço  encerrar turno   ·   R  dormir   ·   C  ficha   ·   Q  poção   ·   Esc  menu",
         11,
         ThemeFactory.COR_TEXTO_FRACO
     )
     col_dica.add_child(texto_dica)
     var texto_dica2 := ThemeFactory.rotulo(
-        "G  marcar com giz (Shift troca o símbolo)   ·   E  portal / fenda   ·   M  minimapa (Rastreador)",
+        "G  giz (Shift troca)   ·   E  portal / fenda / desarmar   ·   M  minimapa   ·   Clique  ataque à distância   ·   H  prece",
         10,
         Color(0.430, 0.415, 0.390)
     )
@@ -243,6 +288,20 @@ func atualizar(run) -> void:
 
     var estilo := clampi(int(run.giz_estilo), 0, run.NOMES_GIZ.size() - 1)
     _giz.text = "Giz: %d  [%s]" % [run.giz_usos, run.NOMES_GIZ[estilo]]
+    _pocoes.text = "%d  [Q]" % p.pocoes
+    _ferimentos.text = p.ferimentos_texto()
+    _combate.visible = p.em_combate
+    var estado_combate: CombatState = run.combate
+    var adjacentes := 0
+    if estado_combate != null:
+        adjacentes = estado_combate.adjacentes
+    _cerco.visible = adjacentes >= 2
+    if adjacentes >= 3:
+        _cerco.text = "CERCADO!"
+        _cerco.add_theme_color_override("font_color", Color(0.920, 0.400, 0.320))
+    elif adjacentes == 2:
+        _cerco.text = "FLANQUEADO!"
+        _cerco.add_theme_color_override("font_color", Color(0.900, 0.580, 0.320))
     if _minimapa != null:
         _minimapa.atualizar(run)
 

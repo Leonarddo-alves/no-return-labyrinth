@@ -37,7 +37,10 @@ func configurar(dificuldade: Dictionary) -> void:
 func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0) -> Dictionary:
     var eventos := {}
 
-    fome = maxf(0.0, fome - FOME_POR_TURNO * multiplicador)
+    var dreno_fome := FOME_POR_TURNO * multiplicador
+    if jogador.ferimentos.has("infeccao"):
+        dreno_fome *= 2.0
+    fome = maxf(0.0, fome - dreno_fome)
 
     var ganho := CANSACO_POR_TURNO
     if andou_todos:
@@ -92,6 +95,8 @@ func descansar(jogador: PlayerCharacter) -> Dictionary:
             break
     cansaco = maxf(0.0, cansaco - DESCANSO_REDUCAO_CANSACO)
     jogador.estamina_atual = jogador.estamina_maxima()
+    jogador.curar_ferimento("fratura")
+    jogador.curar_ferimento("infeccao")
     return {"turnos": turnos, "eventos": eventos}
 
 

@@ -29,6 +29,11 @@ var reputacao := 0
 
 var peso_atual := 0.0
 
+var ferimentos := {}
+var pocoes := 3
+var pontos_atributo := 0
+var reducao_movimento := 0
+
 
 static func criar(classe_id: String) -> PlayerCharacter:
     var personagem := PlayerCharacter.new()
@@ -66,7 +71,7 @@ func alcance_base_turno() -> int:
 
 
 func movimento_maximo_turno() -> int:
-    return alcance_base_turno() + bonus_alcance_essencia
+    return maxi(1, alcance_base_turno() + bonus_alcance_essencia - reducao_movimento)
 
 
 func atributos() -> Dictionary:
@@ -85,3 +90,94 @@ func essencias_preenchidas() -> int:
         if e != null:
             total += 1
     return total
+
+
+func xp_para_proximo() -> int:
+    return 100 * nivel
+
+
+func ganhar_xp(variante: String, valor_cheio: int) -> Dictionary:
+    var conhecida := int(bestiario_abatidos.get(variante, 0))
+    bestiario_abatidos[variante] = conhecida + 1
+    var novo := conhecida == 0
+    var ganho := valor_cheio if novo else 1
+    xp += ganho
+    var niveis := 0
+    while xp >= xp_para_proximo():
+        xp -= xp_para_proximo()
+        nivel += 1
+        pontos_atributo += 2
+        hp_atual = minf(hp_maximo(), hp_atual + hp_maximo() * 0.25)
+        estamina_atual = minf(estamina_maxima(), estamina_atual + estamina_maxima() * 0.25)
+        niveis += 1
+    return {"ganho": ganho, "novo": novo, "niveis": niveis}
+
+
+func gastar_ponto(chave: String) -> bool:
+    if pontos_atributo <= 0:
+        return false
+    match chave:
+        "FOR":
+            forca += 1
+        "VIT":
+            vitalidade += 1
+            hp_atual = minf(hp_maximo(), hp_atual + 10.0)
+        "AGI":
+            agilidade += 1
+            estamina_atual = minf(estamina_maxima(), estamina_atual + 6.0)
+        "INT":
+            inteligencia += 1
+        "PER":
+            percepcao += 1
+        _:
+            return false
+    pontos_atributo -= 1
+    return true
+
+
+func tem_ferimento(id: String) -> bool:
+    return ferimentos.has(id)
+
+
+func aplicar_ferimento(id: String, turnos := 4) -> void:
+    if id == "sangramento":
+        ferimentos["sangramento"] = maxi(int(ferimentos.get("sangramento", 0)), turnos)
+    elif id == "fratura":
+        ferimentos["fratura"] = true
+        reducao_movimento = 1
+    elif id == "infeccao":
+        ferimentos["infeccao"] = true
+
+
+func curar_ferimento(id: String) -> bool:
+    if id == "fratura":
+        if not ferimentos.has("fratura"):
+            return false
+        ferimentos.erase("fratura")
+        reducao_movimento = 0
+        return true
+    if ferimentos.has(id):
+        ferimentos.erase(id)
+        return true
+    return false
+
+
+func curar_ferimento_leve() -> String:
+    for id in ["sangramento", "infeccao"]:
+        if ferimentos.has(id):
+            ferimentos.erase(id)
+            return id
+    return ""
+
+
+func ferimentos_texto() -> String:
+    var nomes: Array[String] = []
+    if ferimentos.has("sangramento"):
+        nomes.append("Sangramento")
+    if ferimentos.has("fratura"):
+        nomes.append("Fratura")
+    if ferimentos.has("infeccao"):
+        nomes.append("Infecção")
+    if nomes.is_empty():
+        return "Nenhum"
+    return " - ".join(nomes)

@@ -15,3 +15,16 @@
 - Tocha: escala da luz acompanha `raio_visao` (tocha + PER); energia 0,30 a 1,75; ambiente 0,185.
 - Fome/cansaço/sanidade/tocha exibidos com 1 decimal (drenos lentos não podem parecer parados).
 - Base 1280x720 com stretch `canvas_items`: 16:9 em qualquer janela, texto nítido.
+- Combate em dados puros: `Inimigo`/`Armadilha` são `RefCounted`; `Combate` devolve ações e a cena anima.
+  Nenhum nó de cena decide dano, cerco ou XP.
+- Dano por classe em `CombatRules`: FOR pesa em Bárbaro/Guerreiro, AGI no Ladino, INT no Mago,
+  PER+AGI no Rastreador e FOR+INT no Sacerdote.
+- `em_combate` é derivado a cada atualização (alerta OU goblin dentro da névoa), nunca setado à mão
+  pela IA; isso mantém HUD, poções e descanso coerentes.
+- Ruído usa um campo de distâncias BFS próprio do ponto do som quando o goblin não vê o jogador;
+  assim ele anda em direção ao som, não em direção ao jogador.
+- Armadilhas só existem como dado invisível até a revelação; o sprite nasce oculto e o disparo
+  sempre revela a célula, mesmo sem PER.
+- Fratura/Infecção curam ao dormir 20 turnos; Sangramento tem contagem própria por turno.
+- XP é por variante em `bestiario_abatidos`; a primeira morte paga o valor cheio, as demais pagam 1.
+- Hobgoblin é mutação Lendária comum (sem barra de chefe); o drop seta `possui_chave_fenda`.

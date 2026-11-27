@@ -9,6 +9,7 @@ var survival: SurvivalState
 var clock: TurnClock
 var caverna: Caverna
 var nevoa: FogOfWar
+var combate: CombatState
 
 var andar := 1
 var local_nome := "Cavernas dos Goblins"
@@ -50,6 +51,7 @@ func iniciar_run() -> void:
     motivo_fim = ""
     caverna = null
     nevoa = null
+    combate = null
     semente_caverna = 0
     giz_usos = GIZ_INICIAL
     giz_estilo = 0
@@ -68,6 +70,14 @@ func raio_visao() -> float:
 
 func eh_rastreador() -> bool:
     return classe_id == "rastreador"
+
+
+func eh_ladino() -> bool:
+    return classe_id == "ladino"
+
+
+func escala_inimigos() -> float:
+    return float(GoblinDB.ESCALA_POR_DIFICULDADE.get(dificuldade_id, 1.0))
 
 
 func nome_dificuldade() -> String:

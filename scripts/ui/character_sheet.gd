@@ -2,8 +2,13 @@ class_name CharacterSheet
 extends Control
 ## Ficha do personagem (tecla C).
 
+signal atributo_alterado
+
 var _valores := {}
 var _slots: Array[Label] = []
+var _botoes_atributo := {}
+var _pontos: Label
+var _run
 
 
 func _ready() -> void:
@@ -57,6 +62,8 @@ func _montar() -> void:
     _adicionar_linha(esquerda, "classe_base", "Classe Base", "—")
     _adicionar_linha(esquerda, "classe_secreta", "Classe Secreta", "—")
     _adicionar_linha(esquerda, "nivel", "Nível / XP", "—")
+    _adicionar_linha(esquerda, "pocoes", "Poções", "—")
+    _adicionar_linha(esquerda, "ferimentos", "Ferimentos", "—")
     _adicionar_linha(esquerda, "peso", "Peso", "—")
     _adicionar_linha(esquerda, "movimento", "Movimento Máximo", "—")
 
@@ -67,6 +74,8 @@ func _montar() -> void:
 
     var tit_atributos := ThemeFactory.rotulo("ATRIBUTOS", 11, ThemeFactory.COR_TEXTO_FRACO)
     direita.add_child(tit_atributos)
+    _pontos = ThemeFactory.rotulo("", 11, ThemeFactory.COR_DESTAQUE)
+    direita.add_child(_pontos)
     for chave in ["FOR", "VIT", "AGI", "INT", "PER"]:
         var h := HBoxContainer.new()
         direita.add_child(h)
@@ -77,6 +86,14 @@ func _montar() -> void:
         valor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         h.add_child(valor)
         _valores["atrib_" + chave] = valor
+        var mais := Button.new()
+        mais.text = "+"
+        mais.custom_minimum_size = Vector2(30, 24)
+        mais.add_theme_font_size_override("font_size", 14)
+        mais.tooltip_text = "Gastar 1 ponto em " + chave
+        mais.pressed.connect(_gastar_ponto.bind(chave))
+        h.add_child(mais)
+        _botoes_atributo[chave] = mais
 
     col.add_child(HSeparator.new())
 
@@ -123,6 +140,7 @@ func alternar(run) -> void:
 
 
 func abrir(run) -> void:
+    _run = run
     atualizar(run)
     visible = true
 
@@ -134,10 +152,17 @@ func fechar() -> void:
 func atualizar(run) -> void:
     if run == null or run.player == null:
         return
+    _run = run
     var p: PlayerCharacter = run.player
     _valores["classe_base"].text = p.classe_base
     _valores["classe_secreta"].text = p.classe_secreta
-    _valores["nivel"].text = "Nível %d  ·  %d XP" % [p.nivel, p.xp]
+    _valores["nivel"].text = "Nível %d  ·  %d/%d XP" % [p.nivel, p.xp, p.xp_para_proximo()]
+    _valores["pocoes"].text = "%d  (Q fora de combate)" % p.pocoes
+    _valores["ferimentos"].text = p.ferimentos_texto()
+    _pontos.text = ("Pontos livres: %d" % p.pontos_atributo) if p.pontos_atributo > 0 else ""
+    for chave in _botoes_atributo:
+        var botao: Button = _botoes_atributo[chave]
+        botao.disabled = p.pontos_atributo <= 0
     _valores["peso"].text = "%.1f / %d kg" % [p.peso_atual, roundi(p.capacidade_peso())]
     _valores["movimento"].text = "%d m por turno" % p.movimento_maximo_turno()
     for chave in ["FOR", "VIT", "AGI", "INT", "PER"]:
@@ -149,3 +174,11 @@ func atualizar(run) -> void:
         else:
             _slots[i].text = "Vazio"
             _slots[i].add_theme_color_override("font_color", ThemeFactory.COR_TEXTO_FRACO)
+
+
+func _gastar_ponto(chave: String) -> void:
+    if _run == null or _run.player == null:
+        return
+    if _run.player.gastar_ponto(chave):
+        atualizar(_run)
+        atributo_alterado.emit()

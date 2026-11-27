@@ -1,0 +1,110 @@
+class_name EnemyField
+extends Node2D
+## Camada dos inimigos e armadilhas do Andar 1.
+
+var _mapa: Caverna
+var _combate: CombatState
+var _atores := {}
+var _armadilhas := {}
+
+
+func construir(mapa: Caverna, combate: CombatState) -> void:
+    _mapa = mapa
+    _combate = combate
+    for filho in get_children():
+        filho.queue_free()
+    _atores.clear()
+    _armadilhas.clear()
+    if mapa == null or combate == null:
+        return
+    for inimigo in combate.inimigos:
+        var ator := EnemyActor.new()
+        ator.inimigo = inimigo
+        ator.position = mapa.celula_para_mundo(inimigo.celula)
+        add_child(ator)
+        _atores[inimigo] = ator
+    for armadilha in combate.armadilhas:
+        _criar_sprite_armadilha(armadilha)
+
+
+func _criar_sprite_armadilha(armadilha: Armadilha) -> void:
+    var sprite := Sprite2D.new()
+    sprite.texture = GoblinArt.gerar_armadilha()
+    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 0.9
+    sprite.position = _mapa.celula_para_mundo(armadilha.celula)
+    sprite.visible = armadilha.revelada and armadilha.ativa
+    sprite.z_index = 0
+    add_child(sprite)
+    _armadilhas[armadilha] = sprite
+
+
+func adicionar_armadilha(armadilha: Armadilha) -> void:
+    if armadilha == null or _mapa == null or _armadilhas.has(armadilha):
+        return
+    _criar_sprite_armadilha(armadilha)
+
+
+func esconder_armadilha(armadilha: Armadilha) -> void:
+    var sprite: Sprite2D = _armadilhas.get(armadilha)
+    if sprite != null:
+        sprite.visible = false
+
+
+func ator(inimigo: Inimigo) -> EnemyActor:
+    return _atores.get(inimigo)
+
+
+func ator_em(celula: Vector2i) -> EnemyActor:
+    if _combate == null:
+        return null
+    var inimigo := _combate.inimigo_em(celula)
+    if inimigo == null:
+        return null
+    return _atores.get(inimigo)
+
+
+func mover(inimigo: Inimigo, destino: Vector2i) -> void:
+    var ator: EnemyActor = _atores.get(inimigo)
+    if ator == null or _mapa == null:
+        return
+    ator.mover_para(_mapa.celula_para_mundo(destino))
+
+
+func flutuar(inimigo: Inimigo, texto: String, cor: Color) -> void:
+    var ator: EnemyActor = _atores.get(inimigo)
+    if ator == null:
+        return
+    ator.flutuar(texto, cor)
+
+
+func derrubar(inimigo: Inimigo) -> void:
+    var ator: EnemyActor = _atores.get(inimigo)
+    if ator == null:
+        return
+    ator.morrer()
+
+
+func sincronizar(run) -> void:
+    if _combate == null or _mapa == null or run == null or run.nevoa == null:
+        return
+    var nevoa: FogOfWar = run.nevoa
+    for inimigo in _combate.inimigos:
+        var ator: EnemyActor = _atores.get(inimigo)
+        if ator == null:
+            continue
+        ator.visible = inimigo.vivo and nevoa.visivel_em(inimigo.celula)
+        ator.atualizar()
+    for armadilha in _combate.armadilhas:
+        var sprite: Sprite2D = _armadilhas.get(armadilha)
+        if sprite == null:
+            continue
+        sprite.visible = armadilha.ativa and armadilha.revelada and nevoa.visivel_em(armadilha.celula)
+
+
+func revelar_armadilha(armadilha: Armadilha) -> void:
+    var sprite: Sprite2D = _armadilhas.get(armadilha)
+    if sprite == null:
+        return
+    armadilha.revelada = true
+    sprite.visible = true

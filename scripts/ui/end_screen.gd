@@ -9,6 +9,7 @@ var _titulo: Label
 var _corpo: Label
 var _resumo: Label
 var _botao: Button
+var _morte := false
 
 
 func _ready() -> void:
@@ -64,7 +65,7 @@ func _montar() -> void:
     _botao.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.115, 0.098, 0.070), ThemeFactory.COR_SELECAO))
     _botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.160, 0.135, 0.095), ThemeFactory.COR_DESTAQUE))
-    _botao.pressed.connect(func(): reiniciar.emit())
+    _botao.pressed.connect(_ao_pressionar)
     col.add_child(_botao)
 
     var menu := Button.new()
@@ -80,19 +81,49 @@ func _montar() -> void:
 
 
 func mostrar_puxao(run) -> void:
+    _morte = false
     _titulo.text = "FIM DO 7º DIA"
     _titulo.add_theme_color_override("font_color", ThemeFactory.COR_DESTAQUE)
     _corpo.text = "Fim do 7º Dia — O Portal puxou você de volta à superfície."
     _resumo.text = _resumo_run(run)
+    _botao.text = "REINICIAR O TESTE"
     _abrir()
 
 
 func mostrar_derrota(run) -> void:
+    _morte = true
     _titulo.text = "A ESCURIDÃO VENCEU"
     _titulo.add_theme_color_override("font_color", ThemeFactory.COR_ALERTA)
     _corpo.text = "Sua vida se apagou antes de o portal se abrir."
     _resumo.text = _resumo_run(run)
+    _botao.text = "NOVA TENTATIVA"
     _abrir()
+
+
+func mostrar_morte(run) -> void:
+    _morte = true
+    _titulo.text = "VOCÊ MORREU"
+    _titulo.add_theme_color_override("font_color", ThemeFactory.COR_ALERTA)
+    _corpo.text = "Sua vida se apagou nas Cavernas dos Goblins. O labirinto não devolve os seus."
+    var mutacoes := 0
+    var classe := "—"
+    var dificuldade := "—"
+    var dia := 1
+    if run != null and run.player != null:
+        mutacoes = mini(5, run.player.bestiario_abatidos.size())
+        classe = run.player.classe_base
+        dificuldade = run.nome_dificuldade()
+        dia = run.clock.dia()
+    _resumo.text = "Dificuldade: %s  ·  Classe: %s\nDia alcançado: %d de 7  ·  Mutações de Goblin registradas: %d/5" % [dificuldade, classe, dia, mutacoes]
+    _botao.text = "NOVA TENTATIVA"
+    _abrir()
+
+
+func _ao_pressionar() -> void:
+    if _morte:
+        voltar_menu.emit()
+    else:
+        reiniciar.emit()
 
 
 func _abrir() -> void:

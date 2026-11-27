@@ -2,6 +2,8 @@
 
 Etapa 1 (base jogável) — concluída e verificada por sonda automática, 12/12.
 Etapa 2 (caverna grande, névoa, giz e portais) — concluída e verificada por sonda, 26/26 + 2/2 frames.
+Etapa 3 (combate tático e Família Goblin) — concluída e verificada por sonda: 20/20 asserções,
+0 erros de script, mais o smoke de inicialização sem erros.
 
 Funciona: menu com 5 dificuldades e 6 classes (intacto); Andar 1 procedural 90x90 fixo por run,
 com salas, túneis, becos, estalagmites e bolsões; nascimento aleatório sobre portal apagado;
@@ -11,5 +13,16 @@ portal azul a 45+ m, portal vermelho único e fenda dourada/roxa entre o Dia 2 e
 log de 3 linhas; minimapa só para Rastreador com M; câmera 1,4x com limites.
 Turnos, sobrevivência, desmaio, descanso e Puxão do Portal no turno 1008 seguem iguais.
 
-Testes: sonda em `.godot/summer_verify/` (26 asserções). Geração até a caverna pronta: ~1,1 s.
-Capturas: `andar1-inicio.jpg`, `andar1-explorado.jpg`, `caverna-90x90.jpg`.
+Combate: bump-to-attack (FOR/AGI), ataque à distância por clique (Rastreador/Mago, 4 m),
+prece do Sacerdote com H (15 turnos), `em_combate` por alerta ou visão, números flutuantes,
+tremor, barra de HP acima de goblins feridos e log. Flanqueado/Cercado no HUD.
+Ruído de passo (3 m) e de golpe (8 m) alerta e faz a IA perseguir o som fora da visão.
+Armadilhas invisíveis no escuro, reveladas com PER >= 6 iluminado ou passivo de Ladino/Rastreador,
+desarmadas com E adjacente. Ferimentos persistentes (Sangramento, Fratura, Infecção) e poções Q.
+XP único por variante com bestiário; level-up e +2 pontos na Ficha (C). Game Over com resumo e
+Nova Tentativa. População observada: 15 Comuns, 5 Arqueiros, 3 Caçadores, 2 Xamãs e 1 Hobgoblin,
+com 6 armadilhas e 10 m de zona segura.
+
+Testes: sondas em `.godot/summer_verify/` (20 asserções da etapa 3 + 52 da etapa 2). Geração até a caverna pronta: ~1,1 s.
+Capturas: `inicio.jpg`, `cerco_final.jpg`, `cerco.jpg`. As capturas antigas de ferimentos/game over
+saíram pretas por atraso de câmera do probe ao teletransportar (não é bug do jogo).

@@ -503,6 +503,34 @@ func celula_para_mundo(c: Vector2i) -> Vector2:
     return Vector2(float(c.x) * Consts.TILE + Consts.TILE * 0.5, float(c.y) * Consts.TILE + Consts.TILE * 0.5)
 
 
+func mundo_para_celula(p: Vector2) -> Vector2i:
+    return Vector2i(floori(p.x / Consts.TILE), floori(p.y / Consts.TILE))
+
+
+func tem_linha_visao(a: Vector2i, b: Vector2i) -> bool:
+    # Bresenham: rocha e estalagmite bloqueiam a linha de visao.
+    var dx := absi(b.x - a.x)
+    var dy := absi(b.y - a.y)
+    var sx := 1 if a.x < b.x else -1
+    var sy := 1 if a.y < b.y else -1
+    var erro := dx - dy
+    var x := a.x
+    var y := a.y
+    while true:
+        if x == b.x and y == b.y:
+            return true
+        if not (x == a.x and y == a.y) and bloqueia_visao(Vector2i(x, y)):
+            return false
+        var e2 := 2 * erro
+        if e2 > -dy:
+            erro -= dy
+            x += sx
+        if e2 < dx:
+            erro += dx
+            y += sy
+    return true
+
+
 func valor_rocha(p: Vector2) -> float:
     # Campo de distância suavizado (positivo = rocha), amostrado bilinearmente.
     var gx := p.x - 0.5

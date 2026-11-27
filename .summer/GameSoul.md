@@ -24,7 +24,9 @@ velho. O único calor da tela vem da tocha. UI minimalista, dourado fosco sobre 
 - HP 60+VIT*10 · Estamina 40+AGI*6 · Peso 50+FOR*10.
 - Caverna 90x90 metros, salas amplas ligadas por túneis, becos, estalagmites e bolsões de acampamento.
 - Névoa de guerra em 3 estados com linha de visão real (rocha e estalagmite bloqueiam).
-- Etapa atual: sem inimigos, combate ou inventário. Portais do Andar 1 levam a placeholders.
+- Família Goblin do Andar 1 com IA por turno, cerco, ruído, armadilhas e ferimentos; morte é permanente.
+- Etapa atual: sem inventário completo, sem os 5 slots de Essências ativos e sem o Boss Cérbero.
+  Os portais do Andar 1 ainda levam a placeholders.
 
 ## Controles
-WASD/Setas 1 quadrado · Espaço encerra turno · R dorme no chão · C ficha · G giz (Shift troca o símbolo) · E portal/fenda · M minimapa (Rastreador) · Esc menu.
+WASD/Setas mover ou atacar por bump · Clique atacar à distância (Rastreador/Mago) · Espaço encerra turno · R dorme no chão · C ficha · G giz (Shift troca o símbolo) · E portal/fenda/desarmar · M minimapa (Rastreador) · Q poção (fora de combate) · H prece (Sacerdote) · Esc menu.

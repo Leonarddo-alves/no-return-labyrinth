@@ -16,3 +16,11 @@
   `light_mask = 0`, ou a tocha a ilumina e apaga a memória.
 - Mudar `custom_minimum_size` de um Control ancorado em BOTTOM_RIGHT não reaplica o preset:
   recalcular `offset_left/top` explicitamente.
+- Sonda: `_pegar("comum")` devolve sempre o primeiro vivo; ao montar flanqueamento use inimigos
+  distintos (`Array[Inimigo]` + `pop_back()`), senão o segundo `_posicionar` repete a mesma célula.
+- Sonda: procurar `/m` em `Mov: 4/4m` falha (o formato é `/4m`). Conferir o texto real no `report`.
+- Sonda: teletransportar o jogador com `position` e capturar logo depois gera frame preto por causa
+  do `position_smoothing` da câmera. Sincronizar `camera.global_position` e chamar `reset_smoothing`.
+- IA por som: usar o campo BFS do jogador fazia o goblin perseguir o jogador, não o ruído.
+  Calcular o campo a partir de `alvo_som` (com cache por origem) e cair no campo do jogador se o alvo for inalcançável.
+- Retornar `cache[origem]` (Variant) de uma função tipada `PackedInt32Array` exige variável tipada intermediária.

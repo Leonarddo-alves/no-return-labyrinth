@@ -7,6 +7,7 @@ const ZOOM_CAMERA := 1.4
 
 @onready var cave_view: CaveView = $World/CaveView
 @onready var player_actor: PlayerActor = $World/Player
+@onready var inimigos: EnemyField = $World/Inimigos
 @onready var camera: Camera2D = $World/Camera2D
 @onready var hud: GameHUD = $UILayer/HUD
 @onready var ficha: CharacterSheet = $UILayer/Ficha
@@ -24,6 +25,8 @@ var _rng := RandomNumberGenerator.new()
 var _buffer_direcao := Vector2i.ZERO
 var _buffer_tempo := 0.0
 var _portal_pendente := ""
+var _recarga_sacerdote := 0
+var _shake := 0.0
 var _banner: PanelContainer
 var _banner_titulo: Label
 var _banner_sub: Label
@@ -53,6 +56,7 @@ func _ready() -> void:
     dialogo.cancelado.connect(_dialogo_cancelado)
     transicao.continuar.connect(_transicao_continuar)
     transicao.reiniciar.connect(_reiniciar)
+    ficha.atributo_alterado.connect(_atualizar_tudo)
     fade.visible = false
 
     _atualizar_tudo()
@@ -72,6 +76,12 @@ func _iniciar_caverna() -> void:
 
     RunState.posicao = mapa.spawn
     RunState.metros_restantes = RunState.player.movimento_maximo_turno()
+    RunState.combate = CombatState.new()
+    var povoamento := GoblinDB.povoar(mapa, _rng, RunState.dificuldade_id)
+    var lista: Array[Inimigo] = povoamento.get("inimigos", [])
+    var armadilhas: Array[Armadilha] = povoamento.get("armadilhas", [])
+    RunState.combate.inimigos = lista
+    RunState.combate.armadilhas = armadilhas
     RunState.fenda_ativa = false
     # Abre entre o início do Dia 2 (turno 144) e o fim do Dia 6 (turno 828),
     # ficando aberta por 36 turnos (6 horas).
@@ -80,6 +90,7 @@ func _iniciar_caverna() -> void:
 
     cave_view.construir(mapa, nev)
     player_actor.configurar(mapa, mapa.spawn)
+    inimigos.construir(mapa, RunState.combate)
 
     var largura_mundo := float(mapa.largura) * Consts.TILE
     var altura_mundo := float(mapa.altura) * Consts.TILE
@@ -95,6 +106,11 @@ func _iniciar_caverna() -> void:
 func _process(delta: float) -> void:
     if player_actor != null:
         camera.global_position = player_actor.global_position
+    if _shake > 0.0:
+        _shake = maxf(0.0, _shake - delta * 22.0)
+        camera.offset = Vector2(_rng.randf_range(-_shake, _shake), _rng.randf_range(-_shake, _shake))
+    elif camera.offset != Vector2.ZERO:
+        camera.offset = Vector2.ZERO
     _buffer_tempo = maxf(0.0, _buffer_tempo - delta)
 
 
@@ -124,6 +140,12 @@ func _unhandled_input(evento: InputEvent) -> void:
         return
     if _bloqueado():
         return
+    if evento is InputEventMouseButton:
+        var clique := evento as InputEventMouseButton
+        if clique.pressed and clique.button_index == MOUSE_BUTTON_LEFT:
+            _ataque_mouse()
+            get_viewport().set_input_as_handled()
+        return
     if evento.is_action_pressed("interagir"):
         _interagir()
         get_viewport().set_input_as_handled()
@@ -132,6 +154,12 @@ func _unhandled_input(evento: InputEvent) -> void:
         get_viewport().set_input_as_handled()
     elif evento.is_action_pressed("minimapa"):
         _alternar_minimapa()
+        get_viewport().set_input_as_handled()
+    elif evento.is_action_pressed("pocao"):
+        _beber_pocao()
+        get_viewport().set_input_as_handled()
+    elif evento.is_action_pressed("sacerdote"):
+        _usar_apoio_sacerdote()
         get_viewport().set_input_as_handled()
     elif evento.is_action_pressed("encerrar_turno"):
         _encerrar_turno(true)
@@ -167,11 +195,19 @@ func _passo(direcao: Vector2i) -> void:
     if not mapa.eh_andavel(destino):
         player_actor.bater(direcao)
         return
+    var inimigo := RunState.combate.inimigo_em(destino)
+    if inimigo != null:
+        _atacar_corpo(inimigo, direcao)
+        return
 
     RunState.posicao = destino
     RunState.metros_restantes -= 1
     RunState.passos_totais += 1
     RunState.player.estamina_atual = maxf(0.0, RunState.player.estamina_atual - Consts.ESTAMINA_POR_METRO)
+    RunState.combate.emitir_ruido(destino, CombatState.RUIDO_PASSO)
+    _verificar_armadilha(destino)
+    if _verificar_fim():
+        return
     if destino == mapa.spawn:
         _mostrar_banner("O PORTAL ESTÁ APAGADO", "Você ainda não pode voltar à superfície.", 2.0)
     elif destino == mapa.portal_azul:
@@ -206,6 +242,10 @@ func _encerrar_turno(manual: bool) -> void:
     var eventos := RunState.survival.processar_turno(RunState.player, andou_todos)
     RunState.clock.avancar(1)
     RunState.metros_restantes = RunState.player.movimento_maximo_turno()
+    var avisos := Combate.tick_ferimentos(RunState)
+    for aviso in avisos:
+        hud.registrar_evento(aviso)
+    await _turno_dos_inimigos()
     _atualizar_tudo()
     _reagir_eventos(eventos)
     if _verificar_fim():
@@ -296,14 +336,17 @@ func _derrota() -> void:
     tw.tween_property(fade, "color", Color(0.0, 0.0, 0.0, 1.0), 0.9)
     await tw.finished
     fade.visible = false
-    tela_fim.mostrar_derrota(RunState)
+    tela_fim.mostrar_morte(RunState)
 
 
 func _atualizar_tudo() -> void:
     _verificar_fenda()
     _atualizar_visao()
+    _atualizar_combate()
     if cave_view != null:
         cave_view.mostrar_fenda(RunState.fenda_ativa)
+    if inimigos != null:
+        inimigos.sincronizar(RunState)
     hud.atualizar(RunState)
     if ficha.visible:
         ficha.atualizar(RunState)
@@ -317,6 +360,14 @@ func _atualizar_visao() -> void:
     RunState.nevoa.atualizar(RunState.posicao, mapa, raio)
     cave_view.atualizar_nevoa(RunState.nevoa)
     player_actor.aplicar_tocha(RunState.survival.tocha_ratio(), raio)
+
+
+func _atualizar_combate() -> void:
+    if RunState.combate == null or RunState.player == null:
+        return
+    RunState.combate.atualizar_cerco(RunState.posicao)
+    RunState.player.em_combate = RunState.combate.em_combate(RunState.nevoa)
+    _revelar_armadilhas()
 
 
 func _verificar_fenda() -> void:
@@ -341,6 +392,257 @@ func _reagir_eventos(eventos: Dictionary) -> void:
         _flutuar("-2 Vida (fome)", Color(0.88, 0.42, 0.36))
 
 
+# ---------------------------------------------------------------- combate
+
+func _turno_dos_inimigos() -> void:
+    if RunState.combate == null or _fim:
+        return
+    var acoes := Combate.turno_inimigos(RunState, _rng)
+    if acoes.is_empty():
+        return
+    for acao in acoes:
+        var tipo := String(acao.get("tipo", ""))
+        var inimigo: Inimigo = acao.get("inimigo")
+        if inimigo == null:
+            continue
+        match tipo:
+            "mover":
+                inimigos.mover(inimigo, acao["para"])
+            "ataque":
+                _resolver_ataque(acao)
+            "maldicao":
+                _resolver_maldicao(acao)
+            "buff":
+                inimigos.flutuar(inimigo, "+FOR", Color(0.74, 0.56, 1.0))
+                hud.registrar_evento("%s fortalece um aliado." % inimigo.nome)
+            "armadilha":
+                var armadilha := RunState.combate.armadilha_em(acao["celula"])
+                if armadilha != null:
+                    inimigos.adicionar_armadilha(armadilha)
+    await get_tree().create_timer(0.26).timeout
+
+
+func _resolver_ataque(acao: Dictionary) -> void:
+    var inimigo: Inimigo = acao.get("inimigo")
+    if inimigo.variante == "arqueiro":
+        _traco_projetil(inimigo, Color(0.880, 0.920, 0.660))
+    if bool(acao.get("acertou", false)):
+        var dano := float(acao.get("dano", 0.0))
+        _flutuar("-%d" % roundi(dano), Color(0.92, 0.40, 0.34))
+        _tremer(4.0)
+        hud.registrar_evento("%s acerta você (-%d)." % [inimigo.nome, roundi(dano)])
+        var ferimento := String(acao.get("ferimento", ""))
+        if ferimento != "":
+            hud.registrar_evento(_texto_ferimento(ferimento))
+    else:
+        _flutuar("Esquiva", Color(0.70, 0.84, 0.64))
+        hud.registrar_evento("%s erra o golpe." % inimigo.nome)
+
+
+func _resolver_maldicao(acao: Dictionary) -> void:
+    var inimigo: Inimigo = acao.get("inimigo")
+    _traco_projetil(inimigo, Color(0.680, 0.460, 0.900))
+    if not bool(acao.get("acertou", false)):
+        hud.registrar_evento("A maldição de %s se desfaz antes de tocar você." % inimigo.nome)
+        return
+    var dano := float(acao.get("dano", 0.0))
+    var sanidade := float(acao.get("sanidade", 0.0))
+    _flutuar("-%d Vida  -%d Sanidade" % [roundi(dano), roundi(sanidade)], Color(0.68, 0.46, 0.90))
+    _tremer(2.5)
+    hud.registrar_evento("%s sussurra uma maldição (-%d Vida, -%d Sanidade)." % [inimigo.nome, roundi(dano), roundi(sanidade)])
+
+
+func _texto_ferimento(id: String) -> String:
+    match id:
+        "sangramento":
+            return "Ferimento: Sangramento. Você perde vida a cada turno."
+        "fratura":
+            return "Ferimento: Fratura. Seu alcance de movimento cai 1 metro."
+        "infeccao":
+            return "Ferimento: Infecção. Sua fome cai o dobro."
+    return ""
+
+
+func _atacar_corpo(inimigo: Inimigo, direcao: Vector2i) -> void:
+    if RunState.metros_restantes <= 0:
+        return
+    if RunState.player.estamina_atual < CombatRules.custo_estamina_corpo():
+        _flutuar("Sem fôlego", Color(0.90, 0.68, 0.45))
+        return
+    RunState.metros_restantes -= 1
+    RunState.player.estamina_atual = maxf(0.0, RunState.player.estamina_atual - CombatRules.custo_estamina_corpo())
+    player_actor.bater(direcao)
+    RunState.combate.emitir_ruido(RunState.posicao, CombatState.RUIDO_GOLPE)
+    _aplicar_dano_inimigo(inimigo, CombatRules.dano_corpo_a_corpo(RunState.player, _rng))
+    if RunState.metros_restantes <= 0 and not _fim:
+        _encerrar_turno(false)
+
+
+func _ataque_mouse() -> void:
+    if not CombatRules.pode_atacar_a_distancia() or mapa == null:
+        return
+    var celula := mapa.mundo_para_celula(get_global_mouse_position())
+    var inimigo := RunState.combate.inimigo_em(celula)
+    if inimigo == null or not RunState.nevoa.visivel_em(celula):
+        return
+    var alcance := CombatRules.alcance_distancia()
+    var dist := maxi(absi(celula.x - RunState.posicao.x), absi(celula.y - RunState.posicao.y))
+    if dist > alcance:
+        hud.registrar_evento("Alvo fora de alcance (%d/%dm)." % [dist, alcance])
+        return
+    _atacar_distancia(inimigo)
+
+
+func _atacar_distancia(inimigo: Inimigo) -> void:
+    if RunState.metros_restantes < 2:
+        _flutuar("Sem passos", Color(0.90, 0.68, 0.45))
+        hud.registrar_evento("Você precisa de 2 passos de movimento para atacar à distância.")
+        return
+    if RunState.player.estamina_atual < CombatRules.custo_estamina_distancia():
+        _flutuar("Sem fôlego", Color(0.90, 0.68, 0.45))
+        hud.registrar_evento("Estamina insuficiente para atacar à distância.")
+        return
+    RunState.metros_restantes = maxi(0, RunState.metros_restantes - 2)
+    RunState.player.estamina_atual = maxf(0.0, RunState.player.estamina_atual - CombatRules.custo_estamina_distancia())
+    RunState.combate.emitir_ruido(RunState.posicao, CombatState.RUIDO_GOLPE)
+    _aplicar_dano_inimigo(inimigo, CombatRules.dano_distancia(RunState.player, _rng))
+    if RunState.metros_restantes <= 0 and not _fim:
+        _encerrar_turno(false)
+
+
+func _aplicar_dano_inimigo(inimigo: Inimigo, dano: float) -> void:
+    if not inimigo.vivo:
+        return
+    var acertou := _rng.randi_range(1, 100) > inimigo.esquiva
+    if not acertou:
+        inimigos.flutuar(inimigo, "Esquiva", Color(0.72, 0.80, 0.66))
+        hud.registrar_evento("%s esquiva do seu golpe." % inimigo.nome)
+        _atualizar_tudo()
+        return
+    var real := inimigo.receber_dano(dano)
+    inimigos.flutuar(inimigo, "-%d" % roundi(real), Color(0.95, 0.74, 0.42))
+    hud.registrar_evento("Você atinge %s (-%d)." % [inimigo.nome, roundi(real)])
+    if not inimigo.vivo:
+        _matar_inimigo(inimigo)
+    _atualizar_tudo()
+
+
+func _matar_inimigo(inimigo: Inimigo) -> void:
+    RunState.combate.mortes += 1
+    inimigos.derrubar(inimigo)
+    var resultado: Dictionary = RunState.player.ganhar_xp(inimigo.variante, inimigo.xp)
+    if bool(resultado.get("novo", false)):
+        hud.registrar_evento("Novo abate registrado! (+%d XP)" % int(resultado.get("ganho", 0)))
+        _mostrar_banner("NOVO ABATE", "%s no bestiário (+%d XP)." % [inimigo.nome, int(resultado.get("ganho", 0))], 2.2)
+    else:
+        hud.registrar_evento("+1 XP — criatura já conhecida.")
+    if int(resultado.get("niveis", 0)) > 0:
+        hud.registrar_evento("Você subiu para o nível %d! +2 pontos de atributo." % RunState.player.nivel)
+        _flutuar("NÍVEL %d" % RunState.player.nivel, Color(0.95, 0.86, 0.52))
+    if inimigo.variante == "hobgoblin":
+        RunState.player.possui_chave_fenda = true
+        hud.registrar_evento("O Hobgoblin cai e deixa o Catalisador de Fenda. Você o guarda.")
+        _mostrar_banner("CATALISADOR DE FENDA", "A lasca dourada pulsou em suas mãos. A fenda agora pode se abrir.", 2.8)
+
+
+func _verificar_armadilha(celula: Vector2i) -> void:
+    var armadilha := RunState.combate.armadilha_em(celula)
+    if armadilha == null:
+        return
+    armadilha.ativa = false
+    armadilha.revelada = true
+    RunState.combate.armadilhas_disparadas += 1
+    var dano := float(_rng.randi_range(4, 8)) * RunState.escala_inimigos()
+    RunState.player.hp_atual = maxf(0.0, RunState.player.hp_atual - roundf(dano))
+    RunState.player.aplicar_ferimento(armadilha.tipo, 4)
+    _flutuar("-%d  %s" % [roundi(dano), "Sangramento" if armadilha.tipo == "sangramento" else "Fratura"], Color(0.88, 0.36, 0.30))
+    _tremer(5.0)
+    hud.registrar_evento("%s dispara sob seus pés (-%d)." % [armadilha.descricao(), roundi(dano)])
+    hud.registrar_evento(_texto_ferimento(armadilha.tipo))
+    inimigos.esconder_armadilha(armadilha)
+
+
+func _revelar_armadilhas() -> void:
+    var percebe := RunState.player.percepcao >= 6 or RunState.eh_ladino() or RunState.eh_rastreador()
+    if not percebe:
+        return
+    for armadilha in RunState.combate.armadilhas:
+        if not armadilha.ativa or armadilha.revelada:
+            continue
+        var d := maxi(absi(armadilha.celula.x - RunState.posicao.x), absi(armadilha.celula.y - RunState.posicao.y))
+        if d > 2:
+            continue
+        if not RunState.nevoa.visivel_em(armadilha.celula):
+            continue
+        inimigos.revelar_armadilha(armadilha)
+        hud.registrar_evento("Você nota uma armadilha escondida no chão." if d > 1 else "Uma armadilha range ao seu lado.")
+
+
+func _beber_pocao() -> void:
+    if _bloqueado():
+        return
+    var p: PlayerCharacter = RunState.player
+    if p.em_combate:
+        hud.registrar_evento("Você só pode consumir poções após o combate.")
+        _flutuar("Sem combate para beber", Color(0.90, 0.62, 0.48))
+        return
+    if p.pocoes <= 0:
+        hud.registrar_evento("Você não tem mais poções de cura.")
+        return
+    p.pocoes -= 1
+    var antes := p.hp_atual
+    p.hp_atual = minf(p.hp_maximo(), p.hp_atual + CombatRules.dano_cura_pocao(p))
+    var ganho := p.hp_atual - antes
+    var sanidade := CombatRules.sanidade_pocao(RunState)
+    RunState.survival.sanidade = maxf(0.0, RunState.survival.sanidade - sanidade)
+    _flutuar("+%d Vida" % roundi(ganho), Color(0.55, 0.86, 0.56))
+    hud.registrar_evento("Poção consumida: +%d Vida, -%d Sanidade." % [roundi(ganho), roundi(sanidade)])
+    _atualizar_tudo()
+
+
+func _usar_apoio_sacerdote() -> void:
+    if _bloqueado():
+        return
+    if RunState.classe_id != "sacerdote":
+        hud.registrar_evento("Só um Sacerdote sabe erguer essa prece.")
+        return
+    if RunState.player.em_combate:
+        hud.registrar_evento("Você não consegue rezar em combate.")
+        return
+    if RunState.clock.turno < _recarga_sacerdote:
+        hud.registrar_evento("A prece ainda não responde (%d turnos)." % (_recarga_sacerdote - RunState.clock.turno))
+        return
+    _recarga_sacerdote = RunState.clock.turno + 15
+    var curado := RunState.player.curar_ferimento_leve()
+    if curado != "":
+        hud.registrar_evento("A prece fecha seus ferimentos: %s curado." % curado)
+        _flutuar("Ferimento curado", Color(0.62, 0.88, 0.66))
+    else:
+        RunState.survival.sanidade = minf(100.0, RunState.survival.sanidade + 18.0)
+        hud.registrar_evento("A prece acalma sua mente (+18 Sanidade).")
+        _flutuar("+18 Sanidade", Color(0.55, 0.80, 0.82))
+    _atualizar_tudo()
+
+
+func _tremer(intensidade: float) -> void:
+    _shake = maxf(_shake, intensidade)
+
+
+func _traco_projetil(inimigo: Inimigo, cor: Color) -> void:
+    var ator := inimigos.ator(inimigo)
+    if ator == null:
+        return
+    var linha := Line2D.new()
+    linha.width = 2.0
+    linha.default_color = cor
+    linha.z_index = 2
+    linha.points = PackedVector2Array([ator.global_position, player_actor.global_position])
+    $World.add_child(linha)
+    var tw := create_tween()
+    tw.tween_property(linha, "modulate:a", 0.0, 0.24)
+    tw.tween_callback(linha.queue_free)
+
+
 # ---------------------------------------------------------------- interação
 
 func _interagir() -> void:
@@ -353,6 +655,8 @@ func _interagir() -> void:
             _abrir_dialogo_portal("vermelho")
         "fenda":
             _tocar_fenda()
+        "desarmar":
+            _desarmar_armadilha()
         _:
             hud.registrar_evento("Não há nada ao seu alcance.")
 
@@ -367,11 +671,38 @@ func _alvo_interacao() -> String:
         return "vermelho"
     if RunState.fenda_ativa and mapa.sala_fenda >= 0 and _perto(c, mapa.celula_fenda):
         return "fenda"
+    if _armadilha_adjacente() != null:
+        return "desarmar"
     return ""
 
 
 func _perto(a: Vector2i, b: Vector2i) -> bool:
     return absi(a.x - b.x) + absi(a.y - b.y) <= 1
+
+
+func _armadilha_adjacente() -> Armadilha:
+    if RunState.combate == null:
+        return null
+    if not RunState.eh_ladino() and not RunState.eh_rastreador():
+        return null
+    for armadilha in RunState.combate.armadilhas:
+        if not armadilha.ativa or not armadilha.revelada:
+            continue
+        var d := absi(armadilha.celula.x - RunState.posicao.x) + absi(armadilha.celula.y - RunState.posicao.y)
+        if d == 1:
+            return armadilha
+    return null
+
+
+func _desarmar_armadilha() -> void:
+    var armadilha := _armadilha_adjacente()
+    if armadilha == null:
+        return
+    armadilha.ativa = false
+    inimigos.esconder_armadilha(armadilha)
+    hud.registrar_evento("Você desarma %s com mãos firmes." % armadilha.descricao())
+    _flutuar("Armadilha desarmada", Color(0.70, 0.84, 0.66))
+    _atualizar_tudo()
 
 
 func _atualizar_prompt() -> void:
@@ -384,6 +715,8 @@ func _atualizar_prompt() -> void:
             _prompt.text = "E  ·  arriscar o Portal de Anomalia"
         "fenda":
             _prompt.text = "E  ·  tocar a Fenda Oculta"
+        "desarmar":
+            _prompt.text = "E  ·  desarmar armadilha"
         _:
             _prompt.text = ""
     _prompt.visible = not _prompt.text.is_empty() and not _bloqueado()
