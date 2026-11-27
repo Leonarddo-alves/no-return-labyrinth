@@ -24,3 +24,6 @@
 - IA por som: usar o campo BFS do jogador fazia o goblin perseguir o jogador, não o ruído.
   Calcular o campo a partir de `alvo_som` (com cache por origem) e cair no campo do jogador se o alvo for inalcançável.
 - Retornar `cache[origem]` (Variant) de uma função tipada `PackedInt32Array` exige variável tipada intermediária.
+- DoT que zera HP antes do golpe fazia _matar abortar; checar mortos.has(e) em vez de e.vivo.
+- _resolver_telegrafo precisa copiar e.telegrafo antes de limpar, senão perde o membro a amputar.
+- Corpo do inimigo no card deve ser SHRINK_CENTER para os botões de partes acompanharem o sprite.

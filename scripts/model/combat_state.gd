@@ -3,7 +3,8 @@ extends RefCounted
 ## Estado do combate do Andar 1: inimigos, armadilhas, ruido e cerco.
 
 const RUIDO_PASSO := 3.0
-const RUIDO_GOLPE := 8.0
+const RUIDO_GOLPE := 6.0
+const RUIDO_BARULHENTO := 10.0
 
 var inimigos: Array[Inimigo] = []
 var armadilhas: Array[Armadilha] = []
@@ -16,6 +17,11 @@ var ruido_raio := 0.0
 var ruido_origem := Vector2i.ZERO
 var mortes := 0
 var armadilhas_disparadas := 0
+
+var recargas: Dictionary = {}
+var postura_ferro := 0
+var critico_garantido := false
+var contra_ataques := 0
 
 
 func vivos() -> Array[Inimigo]:
@@ -31,6 +37,36 @@ func inimigo_em(celula: Vector2i) -> Inimigo:
         if i.vivo and i.celula == celula:
             return i
     return null
+
+
+func inimigo_mais_proximo(origem: Vector2i, raio: float) -> Inimigo:
+    var melhor: Inimigo = null
+    var melhor_dist := INF
+    for i in vivos():
+        var d := float(maxi(absi(i.celula.x - origem.x), absi(i.celula.y - origem.y)))
+        if d <= raio and d < melhor_dist:
+            melhor_dist = d
+            melhor = i
+    return melhor
+
+
+func inimigos_proximos(origem: Vector2i, raio: float, maximo := 3) -> Array[Inimigo]:
+    var candidatos: Array[Inimigo] = []
+    for i in vivos():
+        var d := float(maxi(absi(i.celula.x - origem.x), absi(i.celula.y - origem.y)))
+        if d <= raio:
+            candidatos.append(i)
+    candidatos.sort_custom(func(a: Inimigo, b: Inimigo) -> bool:
+        var da := maxi(absi(a.celula.x - origem.x), absi(a.celula.y - origem.y))
+        var db := maxi(absi(b.celula.x - origem.x), absi(b.celula.y - origem.y))
+        return da < db
+    )
+    var lista: Array[Inimigo] = []
+    for i in candidatos:
+        if lista.size() >= maximo:
+            break
+        lista.append(i)
+    return lista
 
 
 func armadilha_em(celula: Vector2i) -> Armadilha:
@@ -73,3 +109,27 @@ func emitir_ruido(origem: Vector2i, raio: float) -> int:
         i.tem_alvo_som = true
         alertados += 1
     return alertados
+
+
+func recarga_restante(hab_id: String, turno: int) -> int:
+    var pronto := int(recargas.get(hab_id, 0))
+    return maxi(0, pronto - turno)
+
+
+func definir_recarga(hab_id: String, turno_pronto: int) -> void:
+    recargas[hab_id] = turno_pronto
+
+
+func inimigos_em(celulas: Array[Vector2i]) -> Array[Inimigo]:
+    var lista: Array[Inimigo] = []
+    for i in vivos():
+        if celulas.has(i.celula):
+            lista.append(i)
+    return lista
+
+
+func armadilha_de_jogador_em(celula: Vector2i) -> Armadilha:
+    for a in armadilhas:
+        if a.ativa and a.dono == "jogador" and a.celula == celula:
+            return a
+    return null

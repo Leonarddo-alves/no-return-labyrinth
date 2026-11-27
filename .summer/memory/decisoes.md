@@ -28,3 +28,10 @@
 - Fratura/Infecção curam ao dormir 20 turnos; Sangramento tem contagem própria por turno.
 - XP é por variante em `bestiario_abatidos`; a primeira morte paga o valor cheio, as demais pagam 1.
 - Hobgoblin é mutação Lendária comum (sem barra de chefe); o drop seta `possui_chave_fenda`.
+- Combate Fear & Hunger em BattleState (dados) + BattleOverlay (UI). O mapa só dispara o encontro;
+  dano, partes, telegrafias, rede, amputação e XP são resolvidos sem nós de cena.
+- Partes do inimigo persistem entre encontros (fugir não cura o goblin); DoT pode matar e registra XP/drop.
+- A mira é por parte clicável; Cabeça 25% (85% com Pernas cortadas), Tronco/Cabeça matam.
+- Defender aplica 0.4 de dano e limpa a amputação do telegrafado; destruir a parte telegrafada cancela.
+- Amputação usa membros_intactos e multiplicador_luz_tocha/multiplicador_dano_arma/multiplicador_fuga.
+- HUD é ocultado durante a batalha; o overlay é a única UI. Ao fechar, HUD volta e o turno avança.

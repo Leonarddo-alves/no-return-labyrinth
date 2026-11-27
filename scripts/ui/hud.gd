@@ -31,18 +31,25 @@ var _tempo := 0.0
 var _giz: Label
 var _pocoes: Label
 var _ferimentos: Label
+var _membros: Label
 var _combate: Label
 var _cerco: Label
 var _log_painel: PanelContainer
 var _log_linhas: Array = []
 var _log_textos: Array[String] = []
 var _minimapa: Minimap
+var _rodape: VBoxContainer
+var _linha_rodape: HBoxContainer
+var _painel_esq: PanelContainer
+var _painel_dir: PanelContainer
 
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _montar()
+    resized.connect(_ajustar_margens)
+    _ajustar_margens()
 
 
 func _process(delta: float) -> void:
@@ -58,7 +65,9 @@ func _process(delta: float) -> void:
 func _montar() -> void:
     var painel_esq := PanelContainer.new()
     painel_esq.name = "PainelSobrevivencia"
-    painel_esq.custom_minimum_size = Vector2(352, 0)
+    painel_esq.custom_minimum_size = Vector2(360, 0)
+    painel_esq.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    _painel_esq = painel_esq
     add_child(painel_esq)
 
     var col := VBoxContainer.new()
@@ -128,11 +137,24 @@ func _montar() -> void:
     _ferimentos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     linha_ferimentos.add_child(_ferimentos)
 
+    var linha_membros := HBoxContainer.new()
+    linha_membros.add_theme_constant_override("separation", 8)
+    col.add_child(linha_membros)
+    var rot_membros := ThemeFactory.rotulo("MEMBROS", 11, ThemeFactory.COR_TEXTO_FRACO)
+    rot_membros.custom_minimum_size = Vector2(72, 0)
+    linha_membros.add_child(rot_membros)
+    _membros = ThemeFactory.rotulo("Todos intactos", 10, Color(0.560, 0.700, 0.520))
+    _membros.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _membros.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _membros.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    linha_membros.add_child(_membros)
+
     painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 
     var painel_dir := PanelContainer.new()
     painel_dir.name = "PainelRelogio"
     painel_dir.custom_minimum_size = Vector2(310, 0)
+    _painel_dir = painel_dir
     add_child(painel_dir)
 
     var col_dir := VBoxContainer.new()
@@ -179,64 +201,80 @@ func _montar() -> void:
     _cerco.visible = false
     avisos.add_child(_cerco)
 
-    var rodape := VBoxContainer.new()
-    rodape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    rodape.offset_left = 16
-    rodape.offset_right = -16
-    rodape.offset_top = 210
-    rodape.offset_bottom = -12
-    rodape.alignment = BoxContainer.ALIGNMENT_END
-    rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(rodape)
+    # Rodapé fixo: log no canto inferior esquerdo e atalhos ao lado.
+    # Margens de 16px nunca são cortadas, em nenhuma resolução.
+    _rodape = VBoxContainer.new()
+    _rodape.name = "Rodape"
+    _rodape.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    _rodape.offset_left = 16
+    _rodape.offset_right = -16
+    _rodape.offset_top = -148
+    _rodape.offset_bottom = -16
+    _rodape.alignment = BoxContainer.ALIGNMENT_END
+    _rodape.add_theme_constant_override("separation", 5)
+    _rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_rodape)
 
-    var centro := CenterContainer.new()
-    centro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    centro.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rodape.add_child(centro)
-
-    var dica := PanelContainer.new()
-    dica.name = "Dica"
-    dica.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    centro.add_child(dica)
-    var col_dica := VBoxContainer.new()
-    col_dica.add_theme_constant_override("separation", 1)
-    dica.add_child(col_dica)
-    var texto_dica := ThemeFactory.rotulo(
-        "WASD / Setas  mover   ·   Espaço  encerrar turno   ·   R  dormir   ·   C  ficha   ·   Q  poção   ·   Esc  menu",
-        11,
-        ThemeFactory.COR_TEXTO_FRACO
-    )
-    col_dica.add_child(texto_dica)
-    var texto_dica2 := ThemeFactory.rotulo(
-        "G  giz (Shift troca)   ·   E  portal / fenda / desarmar   ·   M  minimapa   ·   Clique  ataque à distância   ·   H  prece",
-        10,
-        Color(0.430, 0.415, 0.390)
-    )
-    texto_dica2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col_dica.add_child(texto_dica2)
+    _linha_rodape = HBoxContainer.new()
+    _linha_rodape.name = "LinhaInferior"
+    _linha_rodape.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _linha_rodape.add_theme_constant_override("separation", 14)
+    _linha_rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _rodape.add_child(_linha_rodape)
 
     _criar_log()
+
+    var dicas := ThemeFactory.rotulo(
+        "WASD / setas  mover · atacar   ·   Espaço  encerrar turno   ·   R  dormir   ·   C  ficha\n" +
+        "Q  poção (fora de combate)   ·   G  giz (Shift troca)   ·   E  interagir / desarmar   ·   M  mapa   ·   H  prece",
+        9,
+        Color(0.470, 0.450, 0.410)
+    )
+    dicas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    dicas.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+    dicas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    dicas.size_flags_vertical = Control.SIZE_SHRINK_END
+    dicas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _linha_rodape.add_child(dicas)
 
 
 func _criar_log() -> void:
     _log_painel = PanelContainer.new()
     _log_painel.name = "LogEventos"
-    _log_painel.custom_minimum_size = Vector2(430, 0)
+    _log_painel.custom_minimum_size = Vector2(330, 0)
+    _log_painel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    _log_painel.size_flags_vertical = Control.SIZE_SHRINK_END
     _log_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _log_painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.78))
-    add_child(_log_painel)
+    _linha_rodape.add_child(_log_painel)
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", 1)
     _log_painel.add_child(col)
     for i in 3:
         var l := ThemeFactory.rotulo("", 10, Color(0.560, 0.535, 0.495))
         l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        l.custom_minimum_size = Vector2(0, 13)
         col.add_child(l)
         _log_linhas.append(l)
-    _log_painel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-    _log_painel.offset_top -= 50
-    _log_painel.offset_bottom -= 50
     _log_painel.visible = false
+
+
+func _ajustar_margens() -> void:
+    var largura := get_viewport_rect().size.x
+    if largura <= 1.0:
+        largura = 1280.0
+    if _painel_esq != null:
+        _painel_esq.custom_minimum_size.x = minf(clampf(largura * 0.32, 280.0, 372.0), largura - 32.0)
+        _painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+    if _painel_dir != null:
+        _painel_dir.custom_minimum_size.x = minf(clampf(largura * 0.26, 260.0, 330.0), largura - 32.0)
+        _painel_dir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+    if _log_painel != null:
+        _log_painel.custom_minimum_size.x = minf(clampf(largura * 0.26, 230.0, 340.0), largura - 40.0)
+    if _rodape != null:
+        _rodape.offset_left = 16
+        _rodape.offset_right = -16
+        _rodape.offset_bottom = -16
 
 
 func registrar_evento(texto: String) -> void:
@@ -290,6 +328,8 @@ func atualizar(run) -> void:
     _giz.text = "Giz: %d  [%s]" % [run.giz_usos, run.NOMES_GIZ[estilo]]
     _pocoes.text = "%d  [Q]" % p.pocoes
     _ferimentos.text = p.ferimentos_texto()
+    _membros.text = p.membros_texto()
+    _membros.add_theme_color_override("font_color", Color(0.560, 0.700, 0.520) if p.membros_perdidos() == 0 else Color(0.930, 0.330, 0.280))
     _combate.visible = p.em_combate
     var estado_combate: CombatState = run.combate
     var adjacentes := 0

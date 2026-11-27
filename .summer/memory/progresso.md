@@ -26,3 +26,19 @@ com 6 armadilhas e 10 m de zona segura.
 Testes: sondas em `.godot/summer_verify/` (20 asserções da etapa 3 + 52 da etapa 2). Geração até a caverna pronta: ~1,1 s.
 Capturas: `inicio.jpg`, `cerco_final.jpg`, `cerco.jpg`. As capturas antigas de ferimentos/game over
 saíram pretas por atraso de câmera do probe ao teletransportar (não é bug do jogo).
+
+Etapa 4 (combate frontal Fear & Hunger) — concluída e verificada por sonda: 17/17 asserções,
+0 erros de script, capturas combate_emboscada.jpg e combate_cinco_partes.jpg.
+
+Funciona: combate em overlay escuro com até 3 goblins, iniciativa do jogador (bump em inimigo
+visível) ou emboscada inimiga (perseguição, escuridão ou armadilha); cerco de 3 m no mapa.
+Mira anatômica clicável por partes (Tronco/Cabeça matam; Cabeça 25% -> 85% com pernas cortadas;
+braço armado destruído desativa a arma/golpe). Estamina permite várias ações: Atacar 12,
+Habilidade 18-24 (uma por classe), Defender 8 (-60%, bloqueia amputação e encerra o turno),
+Intimidar 10, Fugir 15; recuperação 18 + VIT*2 (metade com Fome < 20%).
+Telegrafias de mutilação (Hobgoblin, Caçador) e cântico do Xamã (-18 Sanidade) anunciadas 1 turno
+antes, com alerta vermelho na parte; cortar o membro ou Defender cancela. Amputação do jogador:
+-25 Sanidade, Sangramento Grave, trauma/panic aura, sanidade 2.5x, braço -35% dano/luz,
+pernas -2 m e fuga reduzida. Ficha C lista membros em vermelho; Game Over mostra membros perdidos.
+Poções Q só fora de combate (40% HP, estanca Sangramento, -12 Sanidade). XP único e level-up
+com +2 pontos continuam. HUD e log com margem fixa de 16 px; HUD oculto durante a batalha.

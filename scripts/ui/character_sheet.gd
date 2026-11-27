@@ -9,6 +9,7 @@ var _slots: Array[Label] = []
 var _botoes_atributo := {}
 var _pontos: Label
 var _run
+var _membros_labels := {}
 
 
 func _ready() -> void:
@@ -66,6 +67,20 @@ func _montar() -> void:
     _adicionar_linha(esquerda, "ferimentos", "Ferimentos", "—")
     _adicionar_linha(esquerda, "peso", "Peso", "—")
     _adicionar_linha(esquerda, "movimento", "Movimento Máximo", "—")
+
+    var titulo_membros := ThemeFactory.rotulo("MEMBROS", 11, ThemeFactory.COR_TEXTO_FRACO)
+    esquerda.add_child(titulo_membros)
+    for id in ["braco_esq", "braco_dir", "perna_esq", "perna_dir"]:
+        var linha_membro := HBoxContainer.new()
+        esquerda.add_child(linha_membro)
+        var nome_membro := ThemeFactory.rotulo(PlayerCharacter.NOMES_MEMBROS[id], 11, ThemeFactory.COR_TEXTO_FRACO)
+        nome_membro.custom_minimum_size = Vector2(150, 0)
+        linha_membro.add_child(nome_membro)
+        var estado := ThemeFactory.rotulo("Intacto", 11, Color(0.560, 0.700, 0.520))
+        estado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        linha_membro.add_child(estado)
+        _membros_labels[id] = estado
 
     var direita := VBoxContainer.new()
     direita.add_theme_constant_override("separation", 6)
@@ -165,6 +180,14 @@ func atualizar(run) -> void:
         botao.disabled = p.pontos_atributo <= 0
     _valores["peso"].text = "%.1f / %d kg" % [p.peso_atual, roundi(p.capacidade_peso())]
     _valores["movimento"].text = "%d m por turno" % p.movimento_maximo_turno()
+    for id in _membros_labels:
+        var label: Label = _membros_labels[id]
+        if p.membro_intacto(id):
+            label.text = "Intacto"
+            label.add_theme_color_override("font_color", Color(0.560, 0.700, 0.520))
+        else:
+            label.text = "AMPUTADO (Regenerável na Catedral da Cidade ou por Sacerdote avançado)"
+            label.add_theme_color_override("font_color", Color(0.930, 0.330, 0.280))
     for chave in ["FOR", "VIT", "AGI", "INT", "PER"]:
         _valores["atrib_" + chave].text = str(p.atributos()[chave])
     for i in _slots.size():

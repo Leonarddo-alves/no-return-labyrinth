@@ -60,6 +60,49 @@ const VARIANTES := {
 
 const ORDEM_VARIANTES := ["comum", "arqueiro", "cacador", "xama", "hobgoblin"]
 
+## Partes do corpo e frações de vida da criatura usadas na tela de combate.
+const PARTES := {
+    "comum": [
+        {"id": "braco_adaga", "nome": "Braço da Adaga", "tipo": "braco", "frac": 0.38, "arma": true},
+        {"id": "pernas", "nome": "Pernas", "tipo": "pernas", "frac": 0.42},
+        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.85},
+        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.35},
+    ],
+    "arqueiro": [
+        {"id": "braco_arco", "nome": "Braço do Arco", "tipo": "braco", "frac": 0.40, "arma": true},
+        {"id": "pernas", "nome": "Pernas", "tipo": "pernas", "frac": 0.42},
+        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.82},
+        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.32},
+    ],
+    "cacador": [
+        {"id": "mao_armadilhas", "nome": "Mão das Armadilhas", "tipo": "mao", "frac": 0.30, "arma": true},
+        {"id": "braco_faca", "nome": "Braço da Faca", "tipo": "braco", "frac": 0.38, "arma": true},
+        {"id": "pernas", "nome": "Pernas", "tipo": "pernas", "frac": 0.42},
+        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.84},
+        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.33},
+    ],
+    "xama": [
+        {"id": "braco_cajado", "nome": "Braço do Cajado", "tipo": "braco", "frac": 0.42, "arma": true},
+        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.34},
+        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.90},
+    ],
+    "hobgoblin": [
+        {"id": "braco_clava", "nome": "Braço da Clava", "tipo": "braco", "frac": 0.30, "arma": true},
+        {"id": "braco_escudo", "nome": "Braço do Escudo", "tipo": "braco", "frac": 0.30, "arma": true},
+        {"id": "pernas", "nome": "Pernas", "tipo": "pernas", "frac": 0.35},
+        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.78},
+        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.30},
+    ],
+}
+
+
+static func partes_de(variante: String) -> Array:
+    var base: Array = PARTES.get(variante, PARTES["comum"])
+    var lista: Array = []
+    for parte in base:
+        lista.append(parte.duplicate(true))
+    return lista
+
 
 static func escala_de(dificuldade_id: String) -> float:
     return float(ESCALA_POR_DIFICULDADE.get(dificuldade_id, 1.0))

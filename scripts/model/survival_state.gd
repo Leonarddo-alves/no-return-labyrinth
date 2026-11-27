@@ -55,6 +55,8 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
     var dreno_sanidade := SANIDADE_POR_TURNO
     if tocha <= 0.0:
         dreno_sanidade *= SANIDADE_BREU_MULT
+    if jogador.trauma_mutilacao:
+        dreno_sanidade *= 2.5
     sanidade = maxf(0.0, sanidade - dreno_sanidade * multiplicador)
 
     if fome < LIMIAR_FOME_CRITICA:

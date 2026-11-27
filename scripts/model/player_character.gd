@@ -34,6 +34,23 @@ var pocoes := 3
 var pontos_atributo := 0
 var reducao_movimento := 0
 
+var membros_intactos := {
+    "braco_esq": true,
+    "braco_dir": true,
+    "perna_esq": true,
+    "perna_dir": true,
+}
+var trauma_mutilacao := false
+var panico_party_aura := false
+var sangramento_grave := false
+
+const NOMES_MEMBROS := {
+    "braco_esq": "Braço Esquerdo",
+    "braco_dir": "Braço Direito",
+    "perna_esq": "Perna Esquerda",
+    "perna_dir": "Perna Direita",
+}
+
 
 static func criar(classe_id: String) -> PlayerCharacter:
     var personagem := PlayerCharacter.new()
@@ -71,7 +88,97 @@ func alcance_base_turno() -> int:
 
 
 func movimento_maximo_turno() -> int:
-    return maxi(1, alcance_base_turno() + bonus_alcance_essencia - reducao_movimento)
+    var penalidade_pernas := (2 - pernas_intactas()) * 2
+    return maxi(1, alcance_base_turno() + bonus_alcance_essencia - reducao_movimento - penalidade_pernas)
+
+
+func membro_intacto(id: String) -> bool:
+    return bool(membros_intactos.get(id, false))
+
+
+func bracos_intactos() -> int:
+    var total := 0
+    for id in ["braco_esq", "braco_dir"]:
+        if membro_intacto(id):
+            total += 1
+    return total
+
+
+func pernas_intactas() -> int:
+    var total := 0
+    for id in ["perna_esq", "perna_dir"]:
+        if membro_intacto(id):
+            total += 1
+    return total
+
+
+func membros_perdidos() -> int:
+    return 4 - bracos_intactos() - pernas_intactas()
+
+
+func membros_lista_perdidos() -> Array[String]:
+    var lista: Array[String] = []
+    for id in ["braco_esq", "braco_dir", "perna_esq", "perna_dir"]:
+        if not membro_intacto(id):
+            lista.append(String(NOMES_MEMBROS[id]))
+    return lista
+
+
+func membros_texto() -> String:
+    var perdidos := membros_lista_perdidos()
+    if perdidos.is_empty():
+        return "Todos intactos"
+    return "AMPUTADO: " + " · ".join(perdidos)
+
+
+func pode_usar_armas() -> bool:
+    return bracos_intactos() >= 1
+
+
+func multiplicador_dano_arma() -> float:
+    var bracos := bracos_intactos()
+    if bracos <= 0:
+        return 0.0
+    if bracos == 1:
+        return 0.65
+    return 1.0
+
+
+func multiplicador_luz_tocha() -> float:
+    var bracos := bracos_intactos()
+    if bracos <= 0:
+        return 0.45
+    if bracos == 1:
+        return 0.65
+    return 1.0
+
+
+func multiplicador_fuga() -> float:
+    var pernas := pernas_intactas()
+    if pernas <= 0:
+        return 0.0
+    if pernas == 1:
+        return 0.5
+    return 1.0
+
+
+func amputar_membro(id: String) -> bool:
+    if not membros_intactos.has(id) or not membro_intacto(id):
+        return false
+    membros_intactos[id] = false
+    trauma_mutilacao = true
+    panico_party_aura = true
+    sangramento_grave = true
+    aplicar_ferimento("sangramento", 12)
+    return true
+
+
+func estabilizar_trauma() -> void:
+    if ferimentos.has("sangramento") and int(ferimentos.get("sangramento", 0)) > 0:
+        return
+    sangramento_grave = false
+    trauma_mutilacao = false
+    panico_party_aura = false
 
 
 func atributos() -> Dictionary:
@@ -173,7 +280,7 @@ func curar_ferimento_leve() -> String:
 func ferimentos_texto() -> String:
     var nomes: Array[String] = []
     if ferimentos.has("sangramento"):
-        nomes.append("Sangramento")
+        nomes.append("Sangramento Grave" if sangramento_grave else "Sangramento")
     if ferimentos.has("fratura"):
         nomes.append("Fratura")
     if ferimentos.has("infeccao"):

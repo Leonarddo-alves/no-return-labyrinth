@@ -25,6 +25,18 @@ var turnos_buff := 0
 var bonus_dano := 0.0
 var armadilhas_restantes := 0
 
+var atordoado := 0
+var precisao_reduzida := 0
+var telegrafo: Dictionary = {}
+var recarga_ritual := 0
+var contabilizado := false
+
+# Estado do combate anatômico (preenchido por BattleState ao iniciar a luta).
+var partes: Dictionary = {}
+var sangramento_turnos := 0
+var queimando_turnos := 0
+var imovel_turnos := 0
+
 
 func receber_dano(quantidade: float) -> float:
     var real := minf(hp, maxf(0.0, quantidade))
@@ -51,3 +63,33 @@ func barra_visivel() -> bool:
 func receber_buff(quantidade: float, turnos: int) -> void:
     bonus_dano = quantidade
     turnos_buff = turnos
+
+
+func parte(id: String) -> Dictionary:
+    return partes.get(id, {})
+
+
+func parte_viva(id: String) -> bool:
+    var p: Dictionary = partes.get(id, {})
+    return not p.is_empty() and float(p.get("hp", 0.0)) > 0.0 and bool(p.get("viva", true))
+
+
+func parte_cortada(id: String) -> bool:
+    var p: Dictionary = partes.get(id, {})
+    return p.is_empty() or float(p.get("hp", 0.0)) <= 0.0
+
+
+func pernas_cortadas() -> bool:
+    return parte_cortada("pernas")
+
+
+func integridade_partes() -> float:
+    var atual := 0.0
+    var total := 0.0
+    for chave in partes:
+        var p: Dictionary = partes[chave]
+        atual += maxf(0.0, float(p.get("hp", 0.0)))
+        total += maxf(1.0, float(p.get("hp_max", 1.0)))
+    if total <= 0.0:
+        return hp_ratio()
+    return clampf(atual / total, 0.0, 1.0)

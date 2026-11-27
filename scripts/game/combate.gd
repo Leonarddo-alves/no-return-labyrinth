@@ -1,9 +1,10 @@
 class_name Combate
 extends RefCounted
-## Inteligencia e resolucao do turno dos Gobins do Andar 1.
-## Devolve acoes para a cena animar; o dano no jogador ja e aplicado aqui.
+## Inteligência dos Goblins no mapa: patrulha, ruído, cerco e emboscadas.
+## Golpes não acontecem mais no mapa: ao encostar, a tela de combate abre.
 
 const VISAO_INIMIGO := 9
+const ZONA_SEGURA := 10.0
 
 
 static func campo_distancias(mapa: Caverna, origem: Vector2i) -> PackedInt32Array:
@@ -64,10 +65,20 @@ static func turno_inimigos(run, rng: RandomNumberGenerator) -> Array[Dictionary]
     for inimigo in combate.vivos():
         if not inimigo.vivo:
             continue
+        if inimigo.imovel_turnos > 0:
+            inimigo.imovel_turnos -= 1
+            acoes.append({"tipo": "imovel", "inimigo": inimigo})
+            continue
+        if inimigo.atordoado > 0:
+            inimigo.atordoado -= 1
+            acoes.append({"tipo": "atordoado", "inimigo": inimigo})
+            continue
         if inimigo.turnos_buff > 0:
             inimigo.turnos_buff -= 1
             if inimigo.turnos_buff <= 0:
                 inimigo.bonus_dano = 0.0
+        if inimigo.recarga_ritual > 0:
+            inimigo.recarga_ritual -= 1
 
         var enxerga := enxerga_jogador(mapa, inimigo, run.posicao)
         if enxerga:
@@ -82,24 +93,32 @@ static func turno_inimigos(run, rng: RandomNumberGenerator) -> Array[Dictionary]
                 inimigo.tem_alvo_som = false
                 inimigo.fugindo = false
         if not inimigo.alertado:
+            if rng.randf() < 0.24:
+                var passeio := _vagar(mapa, inimigo, ocupadas, rng)
+                if not passeio.is_empty():
+                    acoes.append(passeio)
             continue
+
+        if _adjacente(inimigo.celula, run.posicao):
+            acoes.append({"tipo": "encontro", "inimigo": inimigo, "emboscada": not enxerga})
+            return acoes
 
         var alvo: Vector2i = run.posicao if enxerga else inimigo.alvo_som
         var campo_alvo := _campo_para(mapa, alvo, campos)
         var indice_atual := inimigo.celula.y * mapa.largura + inimigo.celula.x
         if indice_atual < 0 or indice_atual >= campo_alvo.size() or campo_alvo[indice_atual] < 0:
             campo_alvo = campo
-        for _passo in _passos_do_turno(inimigo):
-            var acao := _agir(run, inimigo, alvo, enxerga, campo_alvo, ocupadas, rng)
+        var passos := 1 if (inimigo.variante == "arqueiro" or inimigo.variante == "xama") else 2
+        for _passo in passos:
+            var acao := _agir_mapa(run, inimigo, enxerga, campo_alvo, ocupadas, rng)
             if acao.is_empty():
                 break
             acoes.append(acao)
             if String(acao.get("tipo", "")) != "mover":
                 break
-            if p.hp_atual <= 0.0:
-                break
-        if p.hp_atual <= 0.0:
-            break
+            if _adjacente(inimigo.celula, run.posicao):
+                acoes.append({"tipo": "encontro", "inimigo": inimigo, "emboscada": not enxerga})
+                return acoes
     return acoes
 
 
@@ -112,66 +131,47 @@ static func _campo_para(mapa: Caverna, origem: Vector2i, cache: Dictionary) -> P
     return campo
 
 
-static func _passos_do_turno(inimigo: Inimigo) -> int:
-    match inimigo.variante:
-        "arqueiro", "xama":
-            return 1
-        "hobgoblin":
-            return 2
-        _:
-            return 2
-
-
-static func _agir(run, e: Inimigo, alvo: Vector2i, enxerga: bool, campo: PackedInt32Array, ocupadas: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-    var combate: CombatState = run.combate
+static func _agir_mapa(run, e: Inimigo, enxerga: bool, campo: PackedInt32Array, ocupadas: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
     var dist_p := maxi(absi(e.celula.x - run.posicao.x), absi(e.celula.y - run.posicao.y))
     match e.variante:
         "arqueiro":
-            if enxerga and dist_p >= 3 and dist_p <= 5:
-                return _atacar_jogador(run, e, rng, "flecha")
             if enxerga and dist_p < 3:
                 var recuo := _mover(run, e, false, campo, ocupadas)
                 if not recuo.is_empty():
                     return recuo
-                return _atacar_jogador(run, e, rng, "flecha")
             return _mover(run, e, true, campo, ocupadas)
         "cacador":
-            if enxerga and dist_p == 1:
-                return _atacar_jogador(run, e, rng, "corpo")
-            if enxerga and dist_p >= 3 and e.armadilhas_restantes > 0 and rng.randf() < 0.40:
+            if enxerga and dist_p >= 3 and e.armadilhas_restantes > 0 and rng.randf() < 0.35:
                 var armadilha := _colocar_armadilha(run, e, rng)
                 if not armadilha.is_empty():
                     return armadilha
             return _mover(run, e, true, campo, ocupadas)
         "xama":
-            var aliado := _aliado_para_buff(run, e)
-            if aliado != null:
-                aliado.receber_buff(2.0, 3)
-                return {"tipo": "buff", "inimigo": e, "alvo": aliado}
-            if enxerga and dist_p <= 5:
-                return _maldicao(run, e, rng)
-            if enxerga and dist_p < 3:
+            if rng.randf() < 0.28:
+                var aliado := _aliado_para_buff(run, e)
+                if aliado != null:
+                    aliado.receber_buff(2.0, 3)
+                    return {"tipo": "buff", "inimigo": e, "alvo": aliado}
+            if enxerga and dist_p <= 3:
+                var recuo_x := _mover(run, e, false, campo, ocupadas)
+                if not recuo_x.is_empty():
+                    return recuo_x
+            return _mover(run, e, true, campo, ocupadas)
+        "hobgoblin":
+            _alertar_vizinhos(run, e, run.posicao)
+            return _mover(run, e, true, campo, ocupadas)
+        _:
+            if enxerga and e.hp_ratio() < 0.30:
+                e.fugindo = true
                 var fuga := _mover(run, e, false, campo, ocupadas)
                 if not fuga.is_empty():
                     return fuga
-            return _mover(run, e, true, campo, ocupadas)
-        "hobgoblin":
-            _alertar_vizinhos(run, e, run.posicao if enxerga else alvo)
-            if enxerga and dist_p == 1:
-                return _atacar_jogador(run, e, rng, "pesado")
-            return _mover(run, e, true, campo, ocupadas)
-        _:
-            if enxerga and dist_p == 1:
-                return _atacar_jogador(run, e, rng, "corpo")
-            if enxerga and e.hp_ratio() < 0.30:
-                e.fugindo = true
-                var fuga_comum := _mover(run, e, false, campo, ocupadas)
-                if not fuga_comum.is_empty():
-                    return fuga_comum
             e.fugindo = false
-            if combate == null:
-                return {}
             return _mover(run, e, true, campo, ocupadas)
+
+
+static func _adjacente(a: Vector2i, b: Vector2i) -> bool:
+    return absi(a.x - b.x) + absi(a.y - b.y) == 1
 
 
 static func _mover(run, e: Inimigo, aproximar: bool, campo: PackedInt32Array, ocupadas: Dictionary) -> Dictionary:
@@ -210,62 +210,23 @@ static func _mover(run, e: Inimigo, aproximar: bool, campo: PackedInt32Array, oc
     return {"tipo": "mover", "inimigo": e, "de": antiga, "para": melhor}
 
 
-static func _atacar_jogador(run, e: Inimigo, rng: RandomNumberGenerator, tipo: String) -> Dictionary:
-    var p: PlayerCharacter = run.player
-    var combate: CombatState = run.combate
-    combate.atualizar_cerco(run.posicao)
-    var esquiva := CombatRules.esquiva_com_cerco(CombatRules.esquiva_player(p), combate.adjacentes)
-    var acertou := rng.randi_range(1, 100) > esquiva
-    var dano := 0.0
-    var ferimento := ""
-    if acertou:
-        var mult := CombatRules.multiplicador_cerco(combate.adjacentes)
-        dano = maxf(1.0, roundf(e.dano_efetivo() * rng.randf_range(0.90, 1.10) * mult))
-        p.hp_atual = maxf(0.0, p.hp_atual - dano)
-        ferimento = _sorteia_ferimento(e, tipo, combate, rng)
-        if ferimento != "":
-            p.aplicar_ferimento(ferimento, 4)
-    return {"tipo": "ataque", "inimigo": e, "dano": dano, "acertou": acertou, "ferimento": ferimento}
-
-
-static func _maldicao(run, e: Inimigo, rng: RandomNumberGenerator) -> Dictionary:
-    var p: PlayerCharacter = run.player
-    var esquiva := int(CombatRules.esquiva_player(p) * 0.5)
-    var acertou := rng.randi_range(1, 100) > esquiva
-    var dano := 0.0
-    var sanidade := 0.0
-    if acertou:
-        dano = maxf(1.0, roundf(e.dano_efetivo() * 1.1))
-        p.hp_atual = maxf(0.0, p.hp_atual - dano)
-        sanidade = 5.0 * float(run.survival.multiplicador)
-        run.survival.sanidade = maxf(0.0, run.survival.sanidade - sanidade)
-    return {"tipo": "maldicao", "inimigo": e, "dano": dano, "sanidade": sanidade, "acertou": acertou}
-
-
-static func _sorteia_ferimento(e: Inimigo, tipo: String, combate: CombatState, rng: RandomNumberGenerator) -> String:
-    var chance := 0.0
-    var ferimento := ""
-    match e.variante:
-        "hobgoblin":
-            chance = 0.45
-            ferimento = "fratura"
-        "cacador":
-            chance = 0.20
-            ferimento = "fratura"
-        "arqueiro":
-            chance = 0.18
-            ferimento = "sangramento"
-        "comum":
-            chance = 0.10
-            ferimento = "sangramento"
-    if tipo == "pesado":
-        chance = maxf(chance, 0.55)
-        ferimento = "fratura"
-    if ferimento == "":
-        return ""
-    if combate.cercado:
-        chance *= 2.0
-    return ferimento if rng.randf() < chance else ""
+static func _vagar(mapa: Caverna, e: Inimigo, ocupadas: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+    var opcoes: Array[Vector2i] = []
+    for dir in Caverna.DIRS:
+        var c := e.celula + dir
+        if not mapa.eh_andavel(c) or ocupadas.has(c):
+            continue
+        if Vector2(c).distance_to(Vector2(mapa.spawn)) < ZONA_SEGURA:
+            continue
+        opcoes.append(c)
+    if opcoes.is_empty():
+        return {}
+    var destino: Vector2i = opcoes[rng.randi_range(0, opcoes.size() - 1)]
+    var antiga := e.celula
+    ocupadas.erase(antiga)
+    e.celula = destino
+    ocupadas[destino] = true
+    return {"tipo": "mover", "inimigo": e, "de": antiga, "para": destino}
 
 
 static func _aliado_para_buff(run, xama: Inimigo) -> Inimigo:
@@ -274,7 +235,7 @@ static func _aliado_para_buff(run, xama: Inimigo) -> Inimigo:
     for outro in combate.vivos():
         if outro == xama or outro.turnos_buff > 0:
             continue
-        if Vector2(outro.celula).distance_to(Vector2(xama.celula)) > 3.0:
+        if Vector2(outro.celula).distance_to(Vector2(xama.celula)) > 5.0:
             continue
         if melhor == null or outro.hp_ratio() < melhor.hp_ratio():
             melhor = outro
@@ -307,7 +268,7 @@ static func _colocar_armadilha(run, e: Inimigo, rng: RandomNumberGenerator) -> D
             continue
         if combate.armadilha_em(c) != null:
             continue
-        if Vector2(c).distance_to(Vector2(mapa.spawn)) < 10.0:
+        if Vector2(c).distance_to(Vector2(mapa.spawn)) < ZONA_SEGURA:
             continue
         var armadilha := Armadilha.new()
         armadilha.celula = c
@@ -325,9 +286,11 @@ static func tick_ferimentos(run) -> Array[String]:
         return avisos
     if p.ferimentos.has("sangramento"):
         var restantes := int(p.ferimentos["sangramento"]) - 1
-        p.hp_atual = maxf(0.0, p.hp_atual - 3.0)
+        var dano := 5.0 if p.sangramento_grave else 3.0
+        p.hp_atual = maxf(0.0, p.hp_atual - dano)
         if restantes <= 0:
             p.ferimentos.erase("sangramento")
+            p.estabilizar_trauma()
             avisos.append("O sangramento finalmente parou.")
         else:
             p.ferimentos["sangramento"] = restantes

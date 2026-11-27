@@ -109,12 +109,14 @@ func mostrar_morte(run) -> void:
     var classe := "—"
     var dificuldade := "—"
     var dia := 1
+    var membros := "Todos intactos"
     if run != null and run.player != null:
         mutacoes = mini(5, run.player.bestiario_abatidos.size())
         classe = run.player.classe_base
         dificuldade = run.nome_dificuldade()
         dia = run.clock.dia()
-    _resumo.text = "Dificuldade: %s  ·  Classe: %s\nDia alcançado: %d de 7  ·  Mutações de Goblin registradas: %d/5" % [dificuldade, classe, dia, mutacoes]
+        membros = run.player.membros_texto()
+    _resumo.text = "Dificuldade: %s  ·  Classe: %s\nDia alcançado: %d de 7  ·  Mutações de Goblin registradas: %d/5\n%s" % [dificuldade, classe, dia, mutacoes, membros]
     _botao.text = "NOVA TENTATIVA"
     _abrir()
 
@@ -143,6 +145,7 @@ func _resumo_run(run) -> String:
         "Vida: %d/%d  ·  Fome: %d%%  ·  Sanidade: %d%%" % [
             roundi(p.hp_atual), roundi(p.hp_maximo()), roundi(run.survival.fome), roundi(run.survival.sanidade)
         ],
+        "Membros: %s" % p.membros_texto(),
         "Desmaios: %d  ·  Descansos: %d" % [run.desmaios, run.descansos],
     ]
     return "\n".join(linhas)

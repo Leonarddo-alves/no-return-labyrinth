@@ -65,7 +65,8 @@ func raio_visao() -> float:
     if player == null or survival == null:
         return 6.0
     var per := float(player.percepcao)
-    return 2.0 + per * 0.15 + survival.tocha_ratio() * (4.5 + per * 0.35)
+    var luz := survival.tocha_ratio() * (4.5 + per * 0.35) * player.multiplicador_luz_tocha()
+    return 2.0 + per * 0.15 + luz
 
 
 func eh_rastreador() -> bool:
