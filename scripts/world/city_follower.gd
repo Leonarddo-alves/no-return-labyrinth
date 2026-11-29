@@ -44,17 +44,17 @@ func _montar_visual() -> void:
 		add_child(_sombra)
 	if _corpo == null:
 		_corpo = AnimatedSprite2D.new()
-		_corpo.sprite_frames = PixelArt.gerar_frames_jogador()
 		_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_corpo.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 0.95
-		_corpo.position = Vector2(0, -2)
+		_corpo.scale = Vector2(0.58, 0.58)
+		_corpo.position = Vector2(0, -6)
 		add_child(_corpo)
-	_corpo.modulate = CORES_CLASSE.get(classe_id, Color(0.9, 0.88, 0.84, 1.0))
+	_corpo.sprite_frames = CharacterArt.frames_classe(classe_id)
+	_corpo.modulate = Color.WHITE
 	if _rotulo == null:
 		_rotulo = Label.new()
 		_rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rotulo.custom_minimum_size = Vector2(120, 0)
-		_rotulo.position = Vector2(-60, -28)
+		_rotulo.position = Vector2(-60, -34)
 		_rotulo.z_index = 10
 		_rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rotulo.add_theme_font_size_override("font_size", 9)
@@ -90,6 +90,10 @@ func _process(delta: float) -> void:
 			clampf(nova.x, limites.position.x, limites.position.x + limites.size.x),
 			clampf(nova.y, limites.position.y, limites.position.y + limites.size.y)
 		)
+		if dir_vec.x < -0.01:
+			_corpo.flip_h = CharacterArt.flip_h_para_direcao(classe_id, -1)
+		elif dir_vec.x > 0.01:
+			_corpo.flip_h = CharacterArt.flip_h_para_direcao(classe_id, 1)
 		if absf(dir_vec.x) >= absf(dir_vec.y):
 			_dir = Vector2i.RIGHT if dir_vec.x > 0.0 else Vector2i.LEFT
 		else:

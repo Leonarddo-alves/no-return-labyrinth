@@ -10,9 +10,20 @@ const CAMINHOS_CLASSE := {
 	"sacerdote": "res://sprites/characters/priest.png",
 }
 
+## Orientação natural do PNG original de cada classe:
+## true = sprite original já aponta/olha para a esquerda; false = aponta/olha para a direita.
+const OLHA_ESQUERDA_PADRAO := {
+	"guerreiro": true,
+	"ladino": false,
+	"patrulheiro": true,
+	"sacerdote": true,
+}
+
 static var _cache_texturas: Dictionary = {}
 static var _cache_imagens: Dictionary = {}
 static var _cache_frames: Dictionary = {}
+static var _cache_cadaver: ImageTexture
+static var _cache_anel_turno: ImageTexture
 
 
 static func normalizar_classe(classe_id: String) -> String:
@@ -20,6 +31,16 @@ static func normalizar_classe(classe_id: String) -> String:
 	if CAMINHOS_CLASSE.has(cid):
 		return cid
 	return "guerreiro"
+
+
+static func flip_h_para_direcao(classe_id: String, dir_x: int) -> bool:
+	var cid := normalizar_classe(classe_id)
+	var olha_esq := bool(OLHA_ESQUERDA_PADRAO.get(cid, false))
+	if dir_x < 0:
+		return not olha_esq
+	if dir_x > 0:
+		return olha_esq
+	return false
 
 
 static func textura_classe(classe_id: String) -> Texture2D:
@@ -80,37 +101,23 @@ static func frames_classe(classe_id: String) -> SpriteFrames:
 	if frames.has_animation("default"):
 		frames.remove_animation("default")
 
-	var img_dir := base_img.duplicate() as Image
-	var img_esq := base_img.duplicate() as Image
-	img_esq.flip_x()
+	var img_base := base_img.duplicate() as Image
+	var passo_base := _deslocar_y(img_base, -2)
 
-	var passo_dir := _deslocar_y(img_dir, -2)
-	var passo_esq := _deslocar_y(img_esq, -2)
+	var tex_parado := ImageTexture.create_from_image(img_base)
+	var tex_passo := ImageTexture.create_from_image(passo_base)
 
-	var tex_dir := ImageTexture.create_from_image(img_dir)
-	var tex_esq := ImageTexture.create_from_image(img_esq)
-	var tex_passo_dir := ImageTexture.create_from_image(passo_dir)
-	var tex_passo_esq := ImageTexture.create_from_image(passo_esq)
-
-	var mapa_tex := {
-		"baixo": [tex_dir, tex_passo_dir],
-		"cima": [tex_dir, tex_passo_dir],
-		"direita": [tex_dir, tex_passo_dir],
-		"esquerda": [tex_esq, tex_passo_esq],
-	}
-
-	for nome_dir in mapa_tex:
-		var par: Array = mapa_tex[nome_dir]
-		var parado_tex: Texture2D = par[0]
-		var passo_tex: Texture2D = par[1]
+	# A orientação horizontal é controlada exclusivamente via flip_h do nó visual
+	# (usando flip_h_para_direcao) para respeitar a orientação original de cada PNG.
+	for nome_dir in ["baixo", "cima", "direita", "esquerda"]:
 		frames.add_animation("parado_" + String(nome_dir))
-		frames.add_frame("parado_" + String(nome_dir), parado_tex)
+		frames.add_frame("parado_" + String(nome_dir), tex_parado)
 		frames.set_animation_speed("parado_" + String(nome_dir), 1.0)
 		frames.set_animation_loop("parado_" + String(nome_dir), false)
 
 		frames.add_animation("andar_" + String(nome_dir))
-		frames.add_frame("andar_" + String(nome_dir), passo_tex)
-		frames.add_frame("andar_" + String(nome_dir), parado_tex)
+		frames.add_frame("andar_" + String(nome_dir), tex_passo)
+		frames.add_frame("andar_" + String(nome_dir), tex_parado)
 		frames.set_animation_speed("andar_" + String(nome_dir), 8.0)
 		frames.set_animation_loop("andar_" + String(nome_dir), true)
 
@@ -126,3 +133,42 @@ static func _deslocar_y(orig: Image, dy: int) -> Image:
 	var dst := Vector2i(0, dy)
 	nova.blit_rect(orig, Rect2i(0, 0, w, h), dst)
 	return nova
+
+
+static func textura_cadaver() -> ImageTexture:
+	if _cache_cadaver != null:
+		return _cache_cadaver
+	var img := Image.create_empty(28, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	# Poça escura de sangue sob o corpo caído
+	PixelArt._elipse(img, 14, 17, 11.0, 4.5, Color(0.32, 0.05, 0.05, 0.85))
+	PixelArt._elipse(img, 13, 16, 8.0, 3.0, Color(0.48, 0.08, 0.08, 0.90))
+	# Capa caída + crânio / lápide improvisada de combate
+	PixelArt._fill(img, 7, 12, 14, 6, Color(0.18, 0.17, 0.20, 1.0))
+	PixelArt._fill(img, 9, 10, 10, 5, Color(0.28, 0.26, 0.30, 1.0))
+	# Pequeno crânio pálido e cruz de espada fincada
+	PixelArt._elipse(img, 14, 11, 3.6, 3.0, Color(0.76, 0.72, 0.65, 1.0))
+	PixelArt._pintar(img, 13, 11, Color(0.08, 0.07, 0.09, 1.0))
+	PixelArt._pintar(img, 15, 11, Color(0.08, 0.07, 0.09, 1.0))
+	PixelArt._fill(img, 19, 3, 2, 13, Color(0.64, 0.64, 0.70, 1.0))
+	PixelArt._fill(img, 16, 6, 8, 2, Color(0.78, 0.62, 0.28, 1.0))
+	_cache_cadaver = ImageTexture.create_from_image(img)
+	return _cache_cadaver
+
+
+static func textura_anel_turno() -> ImageTexture:
+	if _cache_anel_turno != null:
+		return _cache_anel_turno
+	var img := Image.create_empty(28, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in 16:
+		for x in 28:
+			var dx := (float(x) - 13.5) / 11.5
+			var dy := (float(y) - 7.5) / 5.5
+			var d := sqrt(dx * dx + dy * dy)
+			if d >= 0.72 and d <= 1.0:
+				var a := 0.92 if (d >= 0.80 and d <= 0.94) else 0.45
+				img.set_pixel(x, y, Color(1.0, 0.82, 0.28, a))
+	_cache_anel_turno = ImageTexture.create_from_image(img)
+	return _cache_anel_turno
+

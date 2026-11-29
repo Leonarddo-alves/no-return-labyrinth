@@ -8,11 +8,16 @@ signal movimento_concluido
 @onready var sombra: Sprite2D = $Sombra
 @onready var tocha: PointLight2D = $Tocha
 
+const CORPO_Y_BASE := -6.0
+const ESCALA_SPRITE_CLASSE := 0.62
+
 @export var is_in_city := false
 @export var velocidade_cidade := 160.0
 
 var _mapa: Caverna
+var _classe_id := "guerreiro"
 var _direcao := Vector2i.DOWN
+var _olhando_x := 0
 var _movendo := false
 var _energia_base := 1.2
 var _tempo := 0.0
@@ -23,16 +28,24 @@ var _tween_mov: Tween
 var _tween_passo: Tween
 var limites_cidade := Rect2(80.0, 80.0, 1120.0, 640.0)
 var bloqueio_movimento_cidade := false
+var obstaculos_cidade: Array[Rect2] = []
+var _indicador_turno: Node2D
+var _cadaver_spr: Sprite2D
+var _turno_ativo := false
+var _morto := false
 
 
 func _ready() -> void:
-	corpo.sprite_frames = PixelArt.gerar_frames_jogador()
-	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	corpo.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE)
-	corpo.position = Vector2(0, -2)
+	var cid_ini := _classe_id
+	if RunState != null:
+		if RunState.player != null:
+			cid_ini = RunState.player.classe_id
+		elif RunState.classe_id != "":
+			cid_ini = RunState.classe_id
+	definir_classe(cid_ini)
 	sombra.texture = PixelArt.gerar_sombra()
 	sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sombra.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 0.9
+	sombra.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 0.95
 	sombra.modulate = Color(1, 1, 1, 0.75)
 	sombra.position = Vector2(0, 11)
 	tocha.texture = PixelArt.gerar_textura_luz()
@@ -41,11 +54,98 @@ func _ready() -> void:
 	tocha.shadow_filter = Light2D.SHADOW_FILTER_PCF5
 	tocha.shadow_filter_smooth = 3.0
 	_criar_indicador_movimento()
+	_criar_indicador_turno()
 	_tocar("parado_baixo")
 	if is_in_city:
 		definir_modo_cidade(true, limites_cidade)
 	else:
 		aplicar_tocha(1.0, 6.0)
+
+
+func _criar_indicador_turno() -> void:
+	_indicador_turno = Node2D.new()
+	_indicador_turno.name = "IndicadorTurno"
+	_indicador_turno.z_index = -1
+	_indicador_turno.visible = false
+	var anel := Sprite2D.new()
+	anel.texture = CharacterArt.textura_anel_turno()
+	anel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anel.scale = Vector2(1.4, 1.4)
+	anel.position = Vector2(0, 10)
+	anel.light_mask = 0
+	_indicador_turno.add_child(anel)
+	var seta := Label.new()
+	seta.text = "▼"
+	seta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	seta.custom_minimum_size = Vector2(24, 0)
+	seta.position = Vector2(-12, -46)
+	seta.z_index = 14
+	seta.light_mask = 0
+	seta.add_theme_font_size_override("font_size", 11)
+	seta.add_theme_color_override("font_color", Color(1.0, 0.85, 0.32))
+	seta.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	seta.add_theme_constant_override("outline_size", 3)
+	_indicador_turno.add_child(seta)
+	add_child(_indicador_turno)
+
+
+func definir_turno_ativo(ativo: bool) -> void:
+	_turno_ativo = ativo and not _morto
+	if _indicador_turno != null:
+		_indicador_turno.visible = _turno_ativo
+
+
+func definir_morto(morto: bool) -> void:
+	_morto = morto
+	if morto:
+		definir_turno_ativo(false)
+		if corpo != null:
+			corpo.visible = false
+		if _cadaver_spr == null:
+			_cadaver_spr = Sprite2D.new()
+			_cadaver_spr.name = "MarcadorCadaver"
+			_cadaver_spr.texture = CharacterArt.textura_cadaver()
+			_cadaver_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_cadaver_spr.scale = Vector2(1.15, 1.15)
+			_cadaver_spr.position = Vector2(0, 2)
+			add_child(_cadaver_spr)
+		_cadaver_spr.visible = true
+	else:
+		if corpo != null:
+			corpo.visible = true
+		if _cadaver_spr != null:
+			_cadaver_spr.visible = false
+
+
+func definir_obstaculos_cidade(lista: Array[Rect2]) -> void:
+	obstaculos_cidade = lista.duplicate()
+
+
+func _colide_cidade(p: Vector2) -> bool:
+	var caixa := Rect2(p - Vector2(9.0, 6.0), Vector2(18.0, 12.0))
+	for obs in obstaculos_cidade:
+		if obs.intersects(caixa):
+			return true
+	return false
+
+
+func definir_classe(classe_id: String) -> void:
+	_classe_id = CharacterArt.normalizar_classe(classe_id)
+	if corpo == null:
+		return
+	corpo.sprite_frames = CharacterArt.frames_classe(_classe_id)
+	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
+	corpo.position = Vector2(0, CORPO_Y_BASE)
+	_aplicar_orientacao_horizontal(_olhando_x)
+	_tocar("parado_" + _nome_direcao(_direcao))
+
+
+func _aplicar_orientacao_horizontal(dir_x: int) -> void:
+	if dir_x != 0:
+		_olhando_x = -1 if dir_x < 0 else 1
+	if corpo != null:
+		corpo.flip_h = CharacterArt.flip_h_para_direcao(_classe_id, _olhando_x)
 
 
 func definir_modo_cidade(ativo: bool, limites := Rect2(80.0, 80.0, 1120.0, 640.0)) -> void:
@@ -69,7 +169,7 @@ func teletransportar_cidade(destino: Vector2) -> void:
 	if _tween_passo != null and _tween_passo.is_valid():
 		_tween_passo.kill()
 	_movendo = false
-	corpo.position = Vector2(0, -2)
+	corpo.position = Vector2(0, CORPO_Y_BASE)
 	position = Vector2(
 		clampf(destino.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x),
 		clampf(destino.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
@@ -116,6 +216,8 @@ func _process(delta: float) -> void:
 	_tempo += delta
 	var cintilar := 0.94 + 0.05 * sin(_tempo * 7.3) + 0.02 * sin(_tempo * 13.7)
 	tocha.energy = _energia_base * cintilar
+	if _indicador_turno != null and _indicador_turno.visible:
+		_indicador_turno.modulate.a = 0.72 + 0.28 * sin(_tempo * 6.5)
 	if is_in_city:
 		_processar_movimento_livre_cidade(delta)
 		return
@@ -138,10 +240,20 @@ func _processar_movimento_livre_cidade(delta: float) -> void:
 		eixo.y += 1.0
 	if eixo.length_squared() > 0.001:
 		var vel := eixo.normalized() * velocidade_cidade * delta
-		position = Vector2(
-			clampf(position.x + vel.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x),
-			clampf(position.y + vel.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
-		)
+		var nx := clampf(position.x + vel.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x)
+		var ny := clampf(position.y + vel.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
+		var pos_final := position
+		var cand_x := Vector2(nx, pos_final.y)
+		if not _colide_cidade(cand_x):
+			pos_final.x = nx
+		var cand_y := Vector2(pos_final.x, ny)
+		if not _colide_cidade(cand_y):
+			pos_final.y = ny
+		position = pos_final
+		if eixo.x < -0.01:
+			_aplicar_orientacao_horizontal(-1)
+		elif eixo.x > 0.01:
+			_aplicar_orientacao_horizontal(1)
 		if absf(eixo.x) >= absf(eixo.y):
 			_direcao = Vector2i.RIGHT if eixo.x > 0.0 else Vector2i.LEFT
 		else:
@@ -161,9 +273,11 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 		_tween_mov.kill()
 	if _tween_passo != null and _tween_passo.is_valid():
 		_tween_passo.kill()
-	corpo.position = Vector2(0, -2)
+	corpo.position = Vector2(0, CORPO_Y_BASE)
 	_movendo = true
 	_direcao = dir
+	if dir.x != 0:
+		_aplicar_orientacao_horizontal(dir.x)
 	_tocar("andar_" + _nome_direcao(dir))
 	var alvo := _mapa.celula_para_mundo(celula)
 	var tw := create_tween()
@@ -173,8 +287,8 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 	var passo := create_tween()
 	_tween_passo = passo
 	passo.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	passo.tween_property(corpo, "position:y", -4.0, 0.06)
-	passo.tween_property(corpo, "position:y", -2.0, 0.07)
+	passo.tween_property(corpo, "position:y", CORPO_Y_BASE - 2.0, 0.06)
+	passo.tween_property(corpo, "position:y", CORPO_Y_BASE, 0.07)
 	await tw.finished
 	if _tween_mov == tw:
 		_movendo = false
@@ -187,6 +301,8 @@ func bater(dir: Vector2i) -> void:
 		return
 	_movendo = true
 	_direcao = dir
+	if dir.x != 0:
+		_aplicar_orientacao_horizontal(dir.x)
 	_tocar("parado_" + _nome_direcao(dir))
 	var inicio := position
 	var tw := create_tween()

@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/world/cave_view.gd" id="2_cave"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/world/itens_field.gd" id="11_itens"]
 [ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="12_inventario"]
 [ext_resource type="Script" path="res://scripts/ui/essence_panel.gd" id="13_essencia"]
+[ext_resource type="Script" path="res://scripts/world/party_field.gd" id="14_party"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -26,8 +27,12 @@ script = ExtResource("2_cave")
 z_index = 2
 script = ExtResource("11_itens")
 
-[node name="Player" type="Node2D" parent="World"]
+[node name="PartyAliados" type="Node2D" parent="World"]
 z_index = 3
+script = ExtResource("14_party")
+
+[node name="Player" type="Node2D" parent="World"]
+z_index = 4
 script = ExtResource("3_player")
 
 [node name="Inimigos" type="Node2D" parent="World"]

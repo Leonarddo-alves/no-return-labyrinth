@@ -438,6 +438,9 @@ func _atualizar_party_strip(run) -> void:
         var vivo: bool = m.esta_vivo()
         var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
         b.text = "%d:%s %d%%" % [i + 1, m.nome.left(7), hp_pct] if vivo else "%d:%s †" % [i + 1, m.nome.left(6)]
+        b.icon = CharacterArt.textura_classe(m.classe_id)
+        b.expand_icon = true
+        b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
         b.disabled = not vivo
         b.tooltip_text = "%s (%s) · HP %d/%d" % [m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo())]
         if not vivo:

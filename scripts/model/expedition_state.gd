@@ -23,6 +23,9 @@ var sobrevivencia_por_id: Dictionary = {}
 ## Posição individual opcional por character_id (padrão sincronizado com a posição do grupo).
 var posicoes_por_id: Dictionary = {}
 
+## Histórico de tiles percorridos pelo líder (para fila tática / caterpillar no labirinto).
+var historico_posicoes: Array[Vector2i] = []
+
 ## Comportamento automático configurável por NPC em combate:
 ## "manual", "auto_ofensivo", "auto_defensivo", "auto_suporte"
 var auto_aliados: Dictionary = {}
@@ -41,6 +44,7 @@ func iniciar(records: Array[CharacterRecord], dificuldade: Dictionary, rng: Rand
 	party.clear()
 	sobrevivencia_por_id.clear()
 	posicoes_por_id.clear()
+	historico_posicoes.clear()
 	auto_aliados.clear()
 	sangramento_por_id.clear()
 	amputacoes_na_run.clear()
@@ -115,6 +119,118 @@ func definir_posicao(nova_pos: Vector2i) -> void:
 	for p in party:
 		if p != null and p.esta_vivo():
 			posicoes_por_id[p.id] = nova_pos
+
+
+func iniciar_formacao(spawn: Vector2i, mapa = null) -> void:
+	posicao = spawn
+	historico_posicoes.clear()
+	historico_posicoes.append(spawn)
+	if party.is_empty():
+		return
+	var prot: PlayerCharacter = party[0]
+	if prot != null:
+		posicoes_por_id[prot.id] = spawn
+	var usados := {spawn: true}
+	var dirs := [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP]
+	for i in range(1, party.size()):
+		var aliado: PlayerCharacter = party[i]
+		if aliado == null:
+			continue
+		if not aliado.esta_vivo():
+			if not posicoes_por_id.has(aliado.id):
+				posicoes_por_id[aliado.id] = spawn
+			continue
+		var escolhido := spawn
+		if mapa != null:
+			for d in dirs:
+				var cand: Vector2i = spawn + d
+				if not usados.has(cand) and mapa.eh_andavel(cand):
+					escolhido = cand
+					break
+		usados[escolhido] = true
+		posicoes_por_id[aliado.id] = escolhido
+		historico_posicoes.append(escolhido)
+
+
+func avancar_fila(novo_tile: Vector2i) -> void:
+	if historico_posicoes.is_empty():
+		historico_posicoes.append(posicao)
+	if historico_posicoes[0] != novo_tile:
+		historico_posicoes.push_front(novo_tile)
+		while historico_posicoes.size() > MAX_PARTY + 4:
+			historico_posicoes.pop_back()
+	posicao = novo_tile
+	var ordem_vivo := 0
+	for p in party:
+		if p == null or not p.esta_vivo():
+			continue
+		var idx := mini(ordem_vivo, historico_posicoes.size() - 1)
+		posicoes_por_id[p.id] = historico_posicoes[idx]
+		ordem_vivo += 1
+
+
+func reagrupar_em(centro: Vector2i, mapa = null) -> void:
+	posicao = centro
+	historico_posicoes.clear()
+	historico_posicoes.append(centro)
+	var usados := {centro: true}
+	var ordem_vivo := 0
+	for p in party:
+		if p == null or not p.esta_vivo():
+			continue
+		if ordem_vivo == 0:
+			posicoes_por_id[p.id] = centro
+		else:
+			var alvo := _tile_livre_proximo(centro, mapa, usados)
+			usados[alvo] = true
+			posicoes_por_id[p.id] = alvo
+			historico_posicoes.append(alvo)
+		ordem_vivo += 1
+
+
+func separar_para_combate(mapa, ocupadas_inimigos: Dictionary = {}) -> Dictionary:
+	var usados: Dictionary = ocupadas_inimigos.duplicate()
+	var ordem_vivo := 0
+	for p in party:
+		if p == null or not p.esta_vivo():
+			continue
+		var atual := posicao_de(p)
+		if ordem_vivo == 0:
+			atual = posicao
+			posicoes_por_id[p.id] = atual
+			usados[atual] = true
+		else:
+			if usados.has(atual) or (mapa != null and not mapa.eh_andavel(atual)):
+				atual = _tile_livre_proximo(atual, mapa, usados)
+			posicoes_por_id[p.id] = atual
+			usados[atual] = true
+		ordem_vivo += 1
+	return posicoes_por_id.duplicate()
+
+
+func _tile_livre_proximo(origem: Vector2i, mapa, ocupadas: Dictionary) -> Vector2i:
+	if mapa == null:
+		return origem
+	if mapa.eh_andavel(origem) and not ocupadas.has(origem):
+		return origem
+	var fila: Array[Vector2i] = [origem]
+	var vistos := {origem: true}
+	var cab := 0
+	var dirs := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+	while cab < fila.size() and cab < 48:
+		var c: Vector2i = fila[cab]
+		cab += 1
+		for d in dirs:
+			var n: Vector2i = c + d
+			if vistos.has(n):
+				continue
+			vistos[n] = true
+			if not mapa.eh_andavel(n):
+				continue
+			if not ocupadas.has(n):
+				return n
+			fila.append(n)
+	return origem
 
 
 func posicao_de(p: PlayerCharacter) -> Vector2i:

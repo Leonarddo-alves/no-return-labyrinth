@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/animated_fire.gd" id="1_fire"]
+
+[node name="AnimatedFire" type="Node2D"]
+script = ExtResource("1_fire")
+
+[node name="Chama" type="AnimatedSprite2D" parent="."]
+
+[node name="Fumaca" type="CPUParticles2D" parent="."]
+z_index = 1
+
+[node name="Faiscas" type="CPUParticles2D" parent="."]
+z_index = 2
+
+[node name="LuzFogo" type="PointLight2D" parent="."]

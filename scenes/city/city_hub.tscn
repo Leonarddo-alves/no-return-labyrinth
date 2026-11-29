@@ -6,10 +6,10 @@
 [ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
 
 [sub_resource type="CircleShape2D" id="Shape_Interacao"]
-radius = 64.0
+radius = 68.0
 
 [sub_resource type="CircleShape2D" id="Shape_Portao"]
-radius = 70.0
+radius = 76.0
 
 [sub_resource type="CircleShape2D" id="Shape_Jogador"]
 radius = 18.0
@@ -19,11 +19,14 @@ script = ExtResource("1_city")
 
 [node name="World" type="Node2D" parent="."]
 
+[node name="ChaoLayer" type="Node2D" parent="World"]
+z_index = -5
+
 [node name="PontosInteracao" type="Node2D" parent="World"]
-z_index = 1
+z_index = -1
 
 [node name="Marker_Taverna" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(260, 250)
+position = Vector2(296, 266)
 
 [node name="Area_Taverna" type="Area2D" parent="World/PontosInteracao/Marker_Taverna"]
 monitoring = true
@@ -33,7 +36,7 @@ monitorable = true
 shape = SubResource("Shape_Interacao")
 
 [node name="Marker_Mercador" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(1020, 250)
+position = Vector2(972, 272)
 
 [node name="Area_Mercador" type="Area2D" parent="World/PontosInteracao/Marker_Mercador"]
 monitoring = true
@@ -43,7 +46,7 @@ monitorable = true
 shape = SubResource("Shape_Interacao")
 
 [node name="Marker_Cemiterio" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(260, 570)
+position = Vector2(276, 592)
 
 [node name="Area_Cemiterio" type="Area2D" parent="World/PontosInteracao/Marker_Cemiterio"]
 monitoring = true
@@ -53,7 +56,7 @@ monitorable = true
 shape = SubResource("Shape_Interacao")
 
 [node name="Marker_Portao" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(1020, 570)
+position = Vector2(986, 598)
 
 [node name="Area_Portao" type="Area2D" parent="World/PontosInteracao/Marker_Portao"]
 monitoring = true
@@ -62,30 +65,29 @@ monitorable = true
 [node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Portao/Area_Portao"]
 shape = SubResource("Shape_Portao")
 
-[node name="Seguidores" type="Node2D" parent="World"]
-z_index = 2
+[node name="YSortArea" type="Node2D" parent="World"]
+y_sort_enabled = true
 
-[node name="Player" type="Node2D" parent="World"]
-position = Vector2(640, 410)
-z_index = 3
+[node name="Player" type="Node2D" parent="World/YSortArea"]
+position = Vector2(640, 474)
 script = ExtResource("2_player")
 is_in_city = true
 
-[node name="Sombra" type="Sprite2D" parent="World/Player"]
+[node name="Sombra" type="Sprite2D" parent="World/YSortArea/Player"]
 
-[node name="Corpo" type="AnimatedSprite2D" parent="World/Player"]
+[node name="Corpo" type="AnimatedSprite2D" parent="World/YSortArea/Player"]
 
-[node name="Tocha" type="PointLight2D" parent="World/Player"]
+[node name="Tocha" type="PointLight2D" parent="World/YSortArea/Player"]
 position = Vector2(6, -6)
 
-[node name="AreaJogador" type="Area2D" parent="World/Player"]
+[node name="AreaJogador" type="Area2D" parent="World/YSortArea/Player"]
 monitoring = true
 monitorable = true
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="World/Player/AreaJogador"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/YSortArea/Player/AreaJogador"]
 shape = SubResource("Shape_Jogador")
 
-[node name="Camera2D" type="Camera2D" parent="World/Player"]
+[node name="Camera2D" type="Camera2D" parent="World/YSortArea/Player"]
 zoom = Vector2(1.15, 1.15)
 position_smoothing_enabled = true
 position_smoothing_speed = 7.0
@@ -94,8 +96,11 @@ limit_top = 0
 limit_right = 1280
 limit_bottom = 820
 
+[node name="AtmosferaLayer" type="Node2D" parent="World"]
+z_index = 6
+
 [node name="CanvasModulate" type="CanvasModulate" parent="."]
-color = Color(0.32, 0.33, 0.4, 1)
+color = Color(0.24, 0.27, 0.36, 1)
 
 [node name="UILayer" type="CanvasLayer" parent="."]
 layer = 2

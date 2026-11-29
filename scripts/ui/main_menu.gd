@@ -13,6 +13,11 @@ var _box_aliados: HBoxContainer
 var _rotulo_grupo: Label
 var _botoes_contratar: Array[Button] = []
 var _resumo: Label
+var _preview_sprite: TextureRect
+var _preview_nome: Label
+var _preview_papel: Label
+var _preview_desc: Label
+var _preview_stats: Label
 var _entrando := false
 
 
@@ -110,7 +115,7 @@ func _montar_titulo(raiz: VBoxContainer) -> void:
 
 func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 	var painel := PanelContainer.new()
-	painel.custom_minimum_size = Vector2(396, 0)
+	painel.custom_minimum_size = Vector2(336, 0)
 	conteudo.add_child(painel)
 
 	var col := VBoxContainer.new()
@@ -181,12 +186,20 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 
 	col.add_child(HSeparator.new())
 
+	var corpo_classes := HBoxContainer.new()
+	corpo_classes.add_theme_constant_override("separation", 12)
+	corpo_classes.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(corpo_classes)
+
 	var grade := GridContainer.new()
 	grade.columns = 2
-	grade.add_theme_constant_override("h_separation", 10)
-	grade.add_theme_constant_override("v_separation", 10)
+	grade.add_theme_constant_override("h_separation", 8)
+	grade.add_theme_constant_override("v_separation", 8)
+	grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grade.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(grade)
+	corpo_classes.add_child(grade)
+
+	_montar_preview_classe(corpo_classes)
 
 	var grupo := ButtonGroup.new()
 	grupo.allow_unpress = false
@@ -199,6 +212,11 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 			if ligado:
 				_selecionar_classe(id)
 		)
+		cartao.focus_entered.connect(func() -> void:
+			if not cartao.button_pressed:
+				cartao.button_pressed = true
+			_selecionar_classe(id)
+		)
 		grade.add_child(cartao)
 		cartoes[id] = cartao
 	if cartoes.has("guerreiro"):
@@ -207,6 +225,58 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 
 	col.add_child(HSeparator.new())
 	_montar_seletor_aliados(col)
+
+
+func _montar_preview_classe(pai: HBoxContainer) -> void:
+	var moldura := PanelContainer.new()
+	moldura.name = "PreviewClasse"
+	moldura.custom_minimum_size = Vector2(216, 0)
+	moldura.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	moldura.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	pai.add_child(moldura)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	moldura.add_child(vb)
+
+	var cab := ThemeFactory.titulo("PRÉ-VISUALIZAÇÃO", 10, ThemeFactory.COR_TEXTO_FRACO, 2)
+	cab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(cab)
+
+	var palco := PanelContainer.new()
+	palco.custom_minimum_size = Vector2(156, 156)
+	palco.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	palco.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.032, 0.044, 0.96), ThemeFactory.COR_SELECAO))
+	vb.add_child(palco)
+
+	_preview_sprite = TextureRect.new()
+	_preview_sprite.name = "PreviewSprite"
+	_preview_sprite.custom_minimum_size = Vector2(132, 132)
+	_preview_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	palco.add_child(_preview_sprite)
+
+	_preview_nome = ThemeFactory.titulo("GUERREIRO", 16, ThemeFactory.COR_DESTAQUE, 2)
+	_preview_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_preview_nome)
+
+	_preview_papel = ThemeFactory.rotulo("TANQUE", 10, ThemeFactory.COR_TEXTO)
+	_preview_papel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_preview_papel)
+
+	_preview_desc = ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO_FRACO)
+	_preview_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_preview_desc)
+
+	vb.add_child(HSeparator.new())
+
+	_preview_stats = ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO)
+	_preview_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_preview_stats)
 
 
 func _montar_seletor_aliados(col: VBoxContainer) -> void:
@@ -277,7 +347,10 @@ func _atualizar_chips_aliados() -> void:
 		var dados := GameDB.classe(cid)
 		var chip := Button.new()
 		chip.text = "%d. %s (%s)  ×" % [i + 2, String(dados["nome"]), String(dados.get("papel", ""))]
-		chip.custom_minimum_size = Vector2(0, 24)
+		chip.icon = CharacterArt.textura_classe(cid)
+		chip.expand_icon = true
+		chip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		chip.custom_minimum_size = Vector2(0, 26)
 		chip.add_theme_font_size_override("font_size", 10)
 		chip.tooltip_text = "Clique para remover este aliado"
 		chip.pressed.connect(_remover_aliado.bind(i))
@@ -407,12 +480,12 @@ func _criar_cartao_classe(classe: Dictionary) -> Button:
 		caixa.add_child(valor)
 
 	var icone := TextureRect.new()
-	icone.texture = PixelArt.gerar_emblema(String(classe["id"]))
-	icone.custom_minimum_size = Vector2(72, 72)
+	icone.texture = CharacterArt.textura_classe(String(classe["id"]))
+	icone.custom_minimum_size = Vector2(56, 56)
 	icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icone.modulate = Color(0.92, 0.87, 0.72, 0.95)
+	icone.modulate = Color.WHITE
 	icone.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	linha.add_child(icone)
 
@@ -434,7 +507,25 @@ func _selecionar_dificuldade(id: String) -> void:
 
 func _selecionar_classe(id: String) -> void:
 	_classe_id = id
+	_atualizar_preview_classe()
 	_atualizar_resumo()
+
+
+func _atualizar_preview_classe() -> void:
+	if _preview_sprite == null:
+		return
+	var classe := GameDB.classe(_classe_id)
+	var p := PlayerCharacter.criar(_classe_id)
+	_preview_sprite.texture = CharacterArt.textura_classe(_classe_id)
+	_preview_nome.text = String(classe["nome"]).to_upper()
+	_preview_papel.text = "PAPEL: %s" % String(classe.get("papel", "")).to_upper()
+	_preview_desc.text = String(classe.get("descricao", ""))
+	_preview_stats.text = "Vida %d · Estamina %d\nPeso %d kg · Mov %dm" % [
+		int(p.hp_maximo()),
+		int(p.estamina_maxima()),
+		int(p.capacidade_peso()),
+		p.movimento_maximo_turno(),
+	]
 
 
 func _atualizar_resumo() -> void:

@@ -5,6 +5,7 @@ extends Control
 
 signal batalha_encerrada(resultado: String)
 signal inimigo_morto(inimigo: Inimigo)
+signal estado_atualizado
 
 const MARGEM := 16.0
 const TOPO := 58.0
@@ -125,7 +126,7 @@ func _posicionar(no: Control, a_esq: float, a_dir: float, a_topo: float, a_base:
 
 func _montar() -> void:
     var fundo := ColorRect.new()
-    fundo.color = Color(0.006, 0.007, 0.011, 0.972)
+    fundo.color = Color(0.006, 0.007, 0.011, 0.78)
     fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     fundo.mouse_filter = Control.MOUSE_FILTER_STOP
     add_child(fundo)
@@ -972,7 +973,7 @@ func _atualizar() -> void:
         _ataques_label.add_theme_color_override("font_color", Color(0.930, 0.420, 0.320) if rest <= 0 else ThemeFactory.COR_DESTAQUE)
 
     if _retrato.texture == null or _retrato_classe_id != p.classe_id:
-        _retrato.texture = PixelArt.gerar_emblema(p.classe_id)
+        _retrato.texture = CharacterArt.textura_classe(p.classe_id)
         _retrato_classe_id = p.classe_id
     _nome_classe.text = "%s (%s) · Nv %d" % [p.nome, p.classe_base, p.nivel]
     _nivel.text = "XP %d/%d  |  Poções %d (fora de combate)" % [p.xp, p.xp_para_proximo(), p.pocoes]
@@ -1012,6 +1013,7 @@ func _atualizar() -> void:
     _atualizar_lista_aliados()
     _atualizar_botoes()
     _sincronizar_log()
+    estado_atualizado.emit()
 
 
 func _atualizar_lista_aliados() -> void:
@@ -1037,6 +1039,9 @@ func _atualizar_lista_aliados() -> void:
         b_sel.custom_minimum_size = Vector2(0, 22)
         b_sel.add_theme_font_size_override("font_size", 9)
         b_sel.clip_text = true
+        b_sel.icon = CharacterArt.textura_classe(m.classe_id)
+        b_sel.expand_icon = true
+        b_sel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
         b_sel.disabled = not vivo or _ocupado or not _estado.turno_jogador
         if vivo:
             b_sel.text = "%s · %d/%d HP · %d/%d" % [m.nome.left(9), roundi(m.hp_atual), roundi(m.hp_maximo()), rest, m.get_max_ataques_turno()]

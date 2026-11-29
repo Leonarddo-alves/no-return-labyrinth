@@ -16,6 +16,7 @@ const SUSSURROS_PARANOIA := [
 ]
 
 @onready var cave_view: CaveView = $World/CaveView
+@onready var party_field: PartyField = $World/PartyAliados
 @onready var player_actor: PlayerActor = $World/Player
 @onready var inimigos: EnemyField = $World/Inimigos
 @onready var camera: Camera2D = $World/Camera2D
@@ -98,6 +99,7 @@ func _ready() -> void:
 	transicao.reiniciar.connect(_reiniciar)
 	batalha.batalha_encerrada.connect(_batalha_encerrada)
 	batalha.inimigo_morto.connect(_registrar_morte_batalha)
+	batalha.estado_atualizado.connect(_sincronizar_party_mapa)
 	inventario_tela.alterado.connect(_atualizar_tudo)
 	inventario_tela.evento.connect(_registrar_evento_ui)
 	inventario_tela.pedir_pocao.connect(_beber_pocao_pela_mochila)
@@ -129,7 +131,7 @@ func _iniciar_caverna() -> void:
 	RunState.posicao = mapa.spawn
 	if RunState.expedition != null:
 		RunState.expedition.seed_mapa = semente
-		RunState.expedition.definir_posicao(mapa.spawn)
+		RunState.expedition.iniciar_formacao(mapa.spawn, mapa)
 	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
 	RunState.combate = CombatState.new()
 	var povoamento := GoblinDB.povoar(mapa, _rng, RunState.dificuldade_id)
@@ -144,7 +146,15 @@ func _iniciar_caverna() -> void:
 	RunState.fenda_turno_abertura = RunState.fenda_turno_agendado
 
 	cave_view.construir(mapa, nev)
+	var prot: PlayerCharacter = RunState.protagonista()
+	if prot != null:
+		player_actor.definir_classe(prot.classe_id)
+	elif RunState.player != null:
+		player_actor.definir_classe(RunState.player.classe_id)
+	player_actor.definir_morto(false)
 	player_actor.configurar(mapa, mapa.spawn)
+	if party_field != null:
+		party_field.construir(mapa, RunState)
 	inimigos.construir(mapa, RunState.combate)
 	itens.configurar(mapa, RunState)
 
@@ -364,7 +374,7 @@ func _passo(direcao: Vector2i, continuo := false) -> void:
 	RunState.metros_restantes -= 1
 	RunState.passos_totais += 1
 	if RunState.expedition != null:
-		RunState.expedition.definir_posicao(destino)
+		RunState.expedition.avancar_fila(destino)
 		RunState.expedition.passos_totais = RunState.passos_totais
 	RunState.player.estamina_atual = maxf(0.0, RunState.player.estamina_atual - Consts.ESTAMINA_POR_METRO)
 	if RunState.survival.gastar_fome_passo(RunState.player):
@@ -630,6 +640,7 @@ func _atualizar_tudo() -> void:
 		inimigos.sincronizar(RunState)
 	if itens != null:
 		itens.sincronizar(RunState)
+	_sincronizar_party_mapa(true)
 	if player_actor != null and RunState.player != null:
 		player_actor.atualizar_movimento(RunState.metros_restantes, RunState.player.movimento_maximo_turno())
 	hud.atualizar(RunState)
@@ -645,6 +656,12 @@ func _atualizar_visao() -> void:
 		return
 	var raio := RunState.raio_visao()
 	RunState.nevoa.atualizar(RunState.posicao, mapa, raio)
+	if RunState.expedition != null:
+		for aliado in RunState.party_vivos():
+			if aliado == null or aliado.eh_protagonista:
+				continue
+			var pos_a: Vector2i = RunState.expedition.posicao_de(aliado)
+			RunState.nevoa.adicionar_luz_extra(pos_a, mapa, 2.5)
 	for fog in RunState.fogueiras:
 		if bool(fog.get("acesa", false)):
 			RunState.nevoa.adicionar_luz_extra(Vector2i(fog.get("celula", Vector2i.ZERO)), mapa, 8.0)
@@ -1013,6 +1030,12 @@ func _iniciar_batalha(inimigo: Inimigo, iniciativa_jogador: bool) -> void:
 		e.alvo_som = RunState.posicao
 		e.tem_alvo_som = true
 	RunState.combate.emitir_ruido(RunState.posicao, 8.0)
+	if RunState.expedition != null:
+		var ocup_inimigos := {}
+		for e_v in RunState.combate.vivos():
+			ocup_inimigos[e_v.celula] = true
+		RunState.expedition.separar_para_combate(mapa, ocup_inimigos)
+		_sincronizar_party_mapa(true)
 	_batalha_estado = BattleState.new()
 	_batalha_estado.iniciar(RunState, lista, iniciativa_jogador, _rng)
 	RunState.player.em_combate = true
@@ -1101,7 +1124,10 @@ func _mover_fuga(estado: BattleState) -> void:
 	if destino == RunState.posicao:
 		destino = _celula_fuga(1, estado)
 	RunState.posicao = destino
+	if RunState.expedition != null:
+		RunState.expedition.reagrupar_em(destino, mapa)
 	player_actor.configurar(mapa, destino)
+	_sincronizar_party_mapa(false)
 	camera.global_position = player_actor.global_position
 	camera.reset_smoothing()
 	for e in estado.inimigos:
@@ -1487,6 +1513,8 @@ func _transicao_continuar() -> void:
 	transicao.fechar()
 	_portal_pendente = ""
 	_ocupado = false
+	if RunState.expedition != null:
+		RunState.expedition.reagrupar_em(RunState.posicao, mapa)
 	hud.registrar_evento("Você permanece no Andar 1. A caverna ainda espera.")
 	_atualizar_tudo()
 
@@ -1930,6 +1958,8 @@ func _acender_fogueira(celula: Vector2i, em_acampamento: bool, metodo: String) -
 			"acesa": true,
 		})
 	var horas_dur := 6 if em_acampamento else 3
+	if RunState.expedition != null:
+		RunState.expedition.reagrupar_em(RunState.posicao, mapa)
 	hud.registrar_evento("Fogueira acesa (%d turnos / %dh, raio de luz 8m). Pressione E para assar ou apagar." % [dur, horas_dur])
 	_flutuar("Fogueira acesa!", Color(1.0, 0.68, 0.28))
 	_atualizar_tudo()
@@ -2338,6 +2368,17 @@ func _reiniciar() -> void:
 
 func _voltar_menu() -> void:
 	get_tree().change_scene_to_file(CENA_MENU)
+
+
+func _sincronizar_party_mapa(animar := true) -> void:
+	if player_actor != null:
+		var prot: PlayerCharacter = RunState.protagonista()
+		if prot != null:
+			player_actor.definir_morto(not prot.esta_vivo())
+			var mostrar_ind := RunState.party().size() > 1 or batalha.visible
+			player_actor.definir_turno_ativo(mostrar_ind and RunState.player == prot)
+	if party_field != null:
+		party_field.sincronizar(RunState, animar)
 
 
 func _selecionar_integrante_party(idx: int) -> void:

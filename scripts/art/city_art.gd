@@ -1,124 +1,147 @@
 class_name CityArt
 extends RefCounted
-## Arte procedural em pixel art Dark Fantasy para o Hub da Cidade (escala 2x):
-## piso de terra/paralelepípedos, muralha, Taverna, Mercador & Baú, Cemitério,
-## Portão do Labirinto, braseiros e névoa espectral.
+## Arte procedural modular em pixel art Dark Fantasy 16-bit para o Hub da Cidade (escala 2x):
+## piso de terra/pedra, praça circular concêntrica, caminhos radiais, fogo animado (6 frames)
+## e props individuais com base no chão para profundidade com Y-Sort.
 
-static var _cache_piso: ImageTexture
-static var _cache_taverna: ImageTexture
-static var _cache_mercador: ImageTexture
-static var _cache_cemiterio: ImageTexture
-static var _cache_portao: ImageTexture
-static var _cache_braseiro: ImageTexture
-static var _cache_nevoa: ImageTexture
+static var _cache: Dictionary = {}
+static var _cache_frames_fogo: Dictionary = {}
 
+
+static func _pegar_cache(chave: String) -> ImageTexture:
+	if _cache.has(chave):
+		return _cache[chave] as ImageTexture
+	return null
+
+
+static func _salvar_cache(chave: String, img: Image) -> ImageTexture:
+	var tex := ImageTexture.create_from_image(img)
+	_cache[chave] = tex
+	return tex
+
+
+# ---------------------------------------------------------------- piso e estradas
 
 static func gerar_piso_cidade() -> ImageTexture:
-	if _cache_piso != null:
-		return _cache_piso
+	var cached := _pegar_cache("piso")
+	if cached != null:
+		return cached
 	var w := 640
 	var h := 410
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 
-	# 1. Fundo externo e muralha de pedra
+	var cx := 320.0
+	var cy := 205.0
+
+	# 1. Base de terra úmida, grama sombria nas bordas e pedregulhos
 	for y in h:
 		for x in w:
-			var n := NoiseUtil.fbm(float(x) * 0.06, float(y) * 0.06, 17)
+			var fx := float(x)
+			var fy := float(y)
+			var n := NoiseUtil.fbm(fx * 0.048, fy * 0.048, 17)
+			var n2 := NoiseUtil.fbm(fx * 0.11, fy * 0.11, 41)
 			var h0 := NoiseUtil.hash01(x, y, 31)
-			var dentro_patio := x >= 38 and x < w - 38 and y >= 44 and y < h - 44
-			var na_muralha := (x >= 26 and x < w - 26 and y >= 32 and y < h - 32) and not dentro_patio
+			var d_borda := minf(minf(fx, float(w) - fx), minf(fy, float(h) - fy))
 
-			if not dentro_patio and not na_muralha:
-				# Terra escura / floresta fora das muralhas
-				var cor_fora := Color(0.055, 0.064, 0.062).lerp(Color(0.085, 0.095, 0.080), n)
-				if h0 > 0.86:
-					cor_fora = cor_fora.lightened(0.08)
-				img.set_pixel(x, y, cor_fora)
-			elif na_muralha:
-				# Blocos de pedra da muralha com argamassa
-				var bx := floori(float(x) / 10.0)
-				var by := floori(float(y) / 6.0)
-				var offset := 5 if (by % 2 == 1) else 0
-				var borda_bloco := ((x + offset) % 10 == 0) or (y % 6 == 0)
-				var base_m := Color(0.185, 0.178, 0.172).lerp(Color(0.240, 0.232, 0.218), NoiseUtil.hash01(bx, by, 53))
-				if borda_bloco:
-					base_m = base_m.darkened(0.45)
-				elif n > 0.68:
-					base_m = base_m.lerp(Color(0.11, 0.17, 0.12), 0.45) # musgo
-				img.set_pixel(x, y, base_m)
-			else:
-				# Pátio interno: terra batida + pedregulho + grama sombria nas bordas
-				var cor_terra := Color(0.132, 0.120, 0.106).lerp(Color(0.168, 0.150, 0.128), n)
-				if h0 > 0.90:
-					cor_terra = Color(0.215, 0.200, 0.178)
-				elif h0 < 0.08:
-					cor_terra = cor_terra.darkened(0.22)
-				# Manchas sutis de grama úmida longe dos caminhos
-				if n > 0.64 and (x < 170 or x > 470 or y < 110 or y > 300):
-					cor_terra = cor_terra.lerp(Color(0.105, 0.145, 0.102), 0.42)
-				img.set_pixel(x, y, cor_terra)
+			# Terra escura quente no miolo, floresta/musgo frio nas bordas
+			var cor_terra := Color(0.165, 0.138, 0.114).lerp(Color(0.215, 0.178, 0.142), n)
+			var cor_grama := Color(0.095, 0.132, 0.105).lerp(Color(0.138, 0.184, 0.135), n2)
 
-	# 2. Caminhos de paralelepípedos ligando Praça Central (320, 205) às 4 áreas
-	# Eixos principais e ramais até Taverna (130, 125), Mercador (510, 125), Cemitério (130, 285), Portão (510, 285)
-	_pintar_caminho_pedra(img, Rect2i(110, 191, 420, 28)) # avenida horizontal central
-	_pintar_caminho_pedra(img, Rect2i(306, 98, 28, 214))  # avenida vertical central
-	_pintar_caminho_pedra(img, Rect2i(118, 114, 198, 22)) # ramal Taverna
-	_pintar_caminho_pedra(img, Rect2i(324, 114, 198, 22)) # ramal Mercador
-	_pintar_caminho_pedra(img, Rect2i(118, 274, 198, 22)) # ramal Cemitério
-	_pintar_caminho_pedra(img, Rect2i(324, 274, 198, 22)) # ramal Portão
-	_pintar_caminho_pedra(img, Rect2i(118, 124, 22, 162)) # ligação lateral oeste
-	_pintar_caminho_pedra(img, Rect2i(500, 124, 22, 162)) # ligação lateral leste
+			var peso_grama := clampf((n - 0.44) * 2.2, 0.0, 1.0)
+			if d_borda < 46.0:
+				peso_grama = clampf(peso_grama + (46.0 - d_borda) / 46.0 * 0.75, 0.0, 1.0)
+			var cor := cor_terra.lerp(cor_grama, peso_grama * 0.85)
 
-	# 3. Praça Central octogonal em lajes de pedra
-	var cx := 320
-	var cy := 205
-	for dy in range(-44, 45):
-		for dx in range(-44, 45):
-			var dist := Vector2(dx, dy).length()
-			var manh := absi(dx) + absi(dy)
-			if dist <= 43.0 and manh <= 58:
-				var px := cx + dx
-				var py := cy + dy
-				var borda_ext := dist >= 39.5 or manh >= 55
-				var junta := (px % 8 == 0) or (py % 8 == 0)
-				var base_p := Color(0.245, 0.232, 0.208).lerp(Color(0.295, 0.278, 0.248), NoiseUtil.hash01(floori(float(px) / 8.0), floori(float(py) / 8.0), 71))
-				if borda_ext:
-					base_p = Color(0.320, 0.295, 0.245)
-				elif junta:
-					base_p = base_p.darkened(0.32)
-				img.set_pixel(px, py, base_p)
+			if h0 > 0.92:
+				cor = cor.lightened(0.14)
+			elif h0 < 0.07:
+				cor = cor.darkened(0.24)
+			# Toque mais frio/úmido no quadrante do Cemitério (inferior esquerdo)
+			if x < 245 and y > 225:
+				cor = cor.lerp(Color(0.115, 0.140, 0.155), 0.38)
+			# Toque pedregoso sombrio no quadrante do Portão (inferior direito)
+			elif x > 410 and y > 235:
+				cor = cor.lerp(Color(0.150, 0.150, 0.175), 0.34)
+			img.set_pixel(x, y, cor)
 
-	# Pedestal de pedra da fonte/braseiro central
-	PixelArt._elipse(img, cx, cy, 13.0, 11.0, Color(0.15, 0.14, 0.13, 1.0))
-	PixelArt._elipse(img, cx, cy, 10.5, 9.0, Color(0.30, 0.28, 0.25, 1.0))
-	PixelArt._elipse(img, cx, cy, 7.2, 6.0, Color(0.14, 0.22, 0.26, 1.0))
-	PixelArt._elipse(img, cx, cy - 1, 4.0, 3.0, Color(0.24, 0.36, 0.42, 1.0))
+	# 2. Caminhos orgânicos de paralelepípedos ligando o centro aos 4 lados e 4 cantos
+	_pintar_trilha_pedra(img, Vector2(320, 0), Vector2(320, 410), 15.0)
+	_pintar_trilha_pedra(img, Vector2(0, 205), Vector2(640, 205), 15.0)
+	_pintar_trilha_pedra(img, Vector2(320, 205), Vector2(150, 134), 12.5) # Taverna
+	_pintar_trilha_pedra(img, Vector2(320, 205), Vector2(490, 134), 12.5) # Mercador
+	_pintar_trilha_pedra(img, Vector2(320, 205), Vector2(150, 294), 11.5) # Cemitério
+	_pintar_trilha_pedra(img, Vector2(320, 205), Vector2(510, 295), 14.0) # Portão
 
-	# 4. Pátios específicos das 4 áreas (piso diferenciado sob cada estrutura)
-	_pintar_patio_area(img, Vector2i(130, 125), 48, 34, Color(0.21, 0.16, 0.11), true)   # Taverna (madeira/pedra quente)
-	_pintar_patio_area(img, Vector2i(510, 125), 48, 34, Color(0.22, 0.20, 0.15), true)   # Mercador (lajes claras)
-	_pintar_patio_area(img, Vector2i(130, 285), 50, 36, Color(0.10, 0.12, 0.13), false)  # Cemitério (terra úmida escura)
-	_pintar_patio_area(img, Vector2i(510, 285), 50, 36, Color(0.15, 0.15, 0.19), true)   # Portão (pedra rúnica)
+	# Pátios suaves sob os 4 cantos
+	_pintar_patio_area(img, Vector2i(145, 136), 60, 40, Color(0.215, 0.175, 0.132), false)
+	_pintar_patio_area(img, Vector2i(492, 136), 66, 42, Color(0.210, 0.178, 0.138), false)
+	_pintar_patio_area(img, Vector2i(146, 298), 76, 46, Color(0.130, 0.150, 0.165), false)
+	_pintar_patio_area(img, Vector2i(518, 298), 64, 42, Color(0.220, 0.205, 0.190), true)
 
-	_cache_piso = ImageTexture.create_from_image(img)
-	return _cache_piso
-
-
-static func _pintar_caminho_pedra(img: Image, r: Rect2i) -> void:
-	for y in range(r.position.y, r.position.y + r.size.y):
-		for x in range(r.position.x, r.position.x + r.size.x):
-			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+	# 3. Praça Central circular em anéis concêntricos de paralelepípedos
+	var raio_praca := 66.0
+	for dy in range(-68, 69):
+		for dx in range(-68, 69):
+			var dist := Vector2(float(dx), float(dy)).length()
+			if dist > raio_praca:
 				continue
-			var eh_borda := (x == r.position.x or x == r.position.x + r.size.x - 1
-				or y == r.position.y or y == r.position.y + r.size.y - 1)
+			var px := int(cx) + dx
+			var py := int(cy) + dy
+			if px < 0 or py < 0 or px >= w or py >= h:
+				continue
+			var anel := floori(dist / 8.0)
+			var ang := atan2(float(dy), float(dx)) + PI
+			var setores := maxi(8, anel * 8)
+			var ang_norm := ang / TAU * float(setores)
+			var setor_idx := floori(ang_norm)
+			var frac_r := fmod(dist, 8.0)
+			var frac_a := ang_norm - float(setor_idx)
+			var junta := frac_r < 1.1 or frac_a < 0.09
+			var tom := NoiseUtil.hash01(anel * 19 + setor_idx, anel * 7, 93)
+			var cor_p := Color(0.245, 0.235, 0.220).lerp(Color(0.325, 0.308, 0.282), tom)
+			if dist < 24.0:
+				# Miolo levemente aquecido pelas cinzas da fogueira
+				cor_p = cor_p.lerp(Color(0.235, 0.195, 0.155), 0.38)
+			if dist > raio_praca - 2.2:
+				cor_p = cor_p.darkened(0.36)
+			elif junta:
+				cor_p = cor_p.darkened(0.42)
+			img.set_pixel(px, py, cor_p)
+
+	return _salvar_cache("piso", img)
+
+
+static func _pintar_trilha_pedra(img: Image, a: Vector2, b: Vector2, meia_largura: float) -> void:
+	var dir := b - a
+	var comp := dir.length()
+	if comp < 1.0:
+		return
+	var minx := clampi(floori(minf(a.x, b.x) - meia_largura - 6.0), 0, img.get_width() - 1)
+	var maxx := clampi(ceili(maxf(a.x, b.x) + meia_largura + 6.0), 0, img.get_width() - 1)
+	var miny := clampi(floori(minf(a.y, b.y) - meia_largura - 6.0), 0, img.get_height() - 1)
+	var maxy := clampi(ceili(maxf(a.y, b.y) + meia_largura + 6.0), 0, img.get_height() - 1)
+	var ab2 := dir.length_squared()
+	for y in range(miny, maxy + 1):
+		for x in range(minx, maxx + 1):
+			var p := Vector2(float(x), float(y))
+			var t := clampf((p - a).dot(dir) / ab2, 0.0, 1.0)
+			var proj := a + dir * t
+			var curva := (NoiseUtil.fbm(float(x) * 0.05, float(y) * 0.05, 61) - 0.5) * 7.0
+			var dist := p.distance_to(proj) + curva * 0.35
+			if dist > meia_largura:
+				continue
 			var by := floori(float(y) / 5.0)
 			var bx := floori(float(x + (3 if (by % 2 == 1) else 0)) / 6.0)
 			var junta := ((x + (3 if (by % 2 == 1) else 0)) % 6 == 0) or (y % 5 == 0)
-			var cor := Color(0.225, 0.212, 0.192).lerp(Color(0.275, 0.258, 0.232), NoiseUtil.hash01(bx, by, 89))
-			if eh_borda:
+			var h_pedra := NoiseUtil.hash01(bx, by, 89)
+			# Bordas irregulares para parecer calçamento antigo
+			if dist > meia_largura - 2.6 and h_pedra < 0.45:
+				continue
+			var cor := Color(0.235, 0.228, 0.218).lerp(Color(0.310, 0.296, 0.278), h_pedra)
+			if junta:
 				cor = cor.darkened(0.36)
-			elif junta:
-				cor = cor.darkened(0.28)
+			elif dist > meia_largura - 2.0:
+				cor = cor.darkened(0.22)
 			img.set_pixel(x, y, cor)
 
 
@@ -132,263 +155,618 @@ static func _pintar_patio_area(img: Image, centro: Vector2i, rx: int, ry: int, c
 			var d := Vector2(float(dx) / float(rx), float(dy) / float(ry)).length()
 			if d > 1.0:
 				continue
-			var cor := cor_base.lerp(cor_base.lightened(0.14), NoiseUtil.hash01(floori(float(px) / 5.0), floori(float(py) / 5.0), 101))
+			var n := NoiseUtil.hash01(floori(float(px) / 5.0), floori(float(py) / 5.0), 101)
+			var cor := cor_base.lerp(cor_base.lightened(0.14), n)
 			if com_pedra and (px % 7 == 0 or py % 6 == 0):
-				cor = cor.darkened(0.24)
-			elif d > 0.90:
-				cor = cor.darkened(0.28)
-			img.set_pixel(px, py, cor)
+				cor = cor.darkened(0.30)
+			var fator := clampf((1.0 - d) * 2.2, 0.0, 1.0)
+			var atual := img.get_pixel(px, py)
+			img.set_pixel(px, py, atual.lerp(cor, fator * 0.78))
 
 
-# ---------------------------------------------------------------- estruturas dos 4 pontos
+# ---------------------------------------------------------------- fogo animado (6 frames 16-bit)
 
-static func gerar_taverna() -> ImageTexture:
-	if _cache_taverna != null:
-		return _cache_taverna
-	var w := 112
-	var h := 78
+static func gerar_frames_fogo(estilo := "fogueira") -> SpriteFrames:
+	var chave := "fogo_" + estilo
+	if _cache_frames_fogo.has(chave):
+		return _cache_frames_fogo[chave] as SpriteFrames
+	var frames := SpriteFrames.new()
+	if frames.has_animation("default"):
+		frames.remove_animation("default")
+	frames.add_animation("queimar")
+	frames.set_animation_speed("queimar", 9.0)
+	frames.set_animation_loop("queimar", true)
+	for i in 6:
+		var img := _imagem_fogo_frame(estilo, i)
+		frames.add_frame("queimar", ImageTexture.create_from_image(img))
+	_cache_frames_fogo[chave] = frames
+	return frames
+
+
+static func _imagem_fogo_frame(estilo: String, quadro: int) -> Image:
+	var eh_fog := estilo == "fogueira"
+	var w := 34 if eh_fog else 22
+	var h := 32 if eh_fog else 28
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
+	var cx := floori(float(w) * 0.5)
+	var base_y := h - 6
 
-	# Sombra no solo
-	PixelArt._fill(img, 10, 56, 92, 14, Color(0.02, 0.02, 0.03, 0.55))
+	if eh_fog:
+		# Sombra suave
+		PixelArt._elipse(img, cx, base_y + 2, 14.0, 5.2, Color(0.02, 0.02, 0.03, 0.55))
+		# Anel de pedras da fogueira
+		for ang_i in 10:
+			var ang := float(ang_i) * TAU / 10.0
+			var sx := cx + roundi(cos(ang) * 11.2)
+			var sy := base_y + roundi(sin(ang) * 4.4)
+			var cor_pedra := Color(0.28, 0.27, 0.26, 1.0) if (ang_i % 2 == 0) else Color(0.36, 0.34, 0.32, 1.0)
+			PixelArt._elipse(img, sx, sy, 2.6, 2.0, cor_pedra)
+			PixelArt._pintar(img, sx - 1, sy - 1, cor_pedra.lightened(0.22))
+		# Toras cruzadas + brasas acesas no centro
+		PixelArt._linha(img, cx - 7, base_y + 1, cx + 7, base_y - 2, Color(0.24, 0.14, 0.08, 1.0))
+		PixelArt._linha(img, cx - 6, base_y - 2, cx + 7, base_y + 1, Color(0.29, 0.17, 0.09, 1.0))
+		PixelArt._elipse(img, cx, base_y - 1, 6.2, 2.4, Color(0.76, 0.22, 0.07, 1.0))
+	else:
+		# Braseiro de ferro forjado com tripé
+		PixelArt._elipse(img, cx, base_y + 3, 7.2, 2.6, Color(0.02, 0.02, 0.03, 0.55))
+		var ferro := Color(0.18, 0.18, 0.21, 1.0)
+		var ferro_claro := Color(0.30, 0.30, 0.35, 1.0)
+		PixelArt._linha(img, cx - 5, base_y + 3, cx - 2, base_y - 3, ferro)
+		PixelArt._linha(img, cx + 5, base_y + 3, cx + 2, base_y - 3, ferro)
+		PixelArt._linha(img, cx, base_y + 3, cx, base_y - 3, ferro)
+		PixelArt._fill(img, cx - 6, base_y - 6, 12, 4, ferro)
+		PixelArt._fill(img, cx - 7, base_y - 7, 14, 2, ferro_claro)
+		PixelArt._fill(img, cx - 5, base_y - 8, 10, 2, Color(0.84, 0.26, 0.08, 1.0))
+		base_y -= 7
 
-	# Fachada principal em madeira quente / reboco escuro
-	PixelArt._fill(img, 16, 26, 72, 36, Color(0.34, 0.24, 0.16, 1.0))
-	# Base de pedra
-	PixelArt._fill(img, 16, 54, 72, 8, Color(0.24, 0.22, 0.21, 1.0))
-	# Vigas de enxaimel (madeira escura)
-	var viga := Color(0.18, 0.11, 0.07, 1.0)
-	PixelArt._fill(img, 16, 26, 72, 3, viga)
-	PixelArt._fill(img, 16, 40, 72, 3, viga)
-	for vx in [16, 34, 52, 70, 85]:
-		PixelArt._fill(img, vx, 26, 3, 36, viga)
+	# Línguas de chama animadas em 6 frames
+	var lista_x: Array[int] = [0, 1, 1, 0, -1, -1]
+	var lista_h: Array[int] = [0, 2, 1, -1, 1, 2]
+	var oscil_x: int = lista_x[quadro]
+	var oscil_h: int = lista_h[quadro]
+	var r_base := 7.0 if eh_fog else 5.0
+	var alt_chama := (14 if eh_fog else 10) + oscil_h
 
-	# Telhado inclinado escuro com telhas
-	for ry in 24:
-		var recuo := maxi(0, 12 - int(ry * 0.65))
-		var cor_telha := Color(0.26, 0.14, 0.12, 1.0) if (ry % 3 != 0) else Color(0.18, 0.09, 0.08, 1.0)
-		PixelArt._fill(img, 8 + recuo, 4 + ry, 88 - recuo * 2, 1, cor_telha)
-	# Chaminé de pedra
-	PixelArt._fill(img, 70, 2, 10, 16, Color(0.28, 0.26, 0.25, 1.0))
-	PixelArt._fill(img, 69, 2, 12, 2, Color(0.38, 0.35, 0.33, 1.0))
+	# Camada externa vermelho-alaranjada
+	for dy in range(alt_chama):
+		var frac := float(dy) / float(maxi(1, alt_chama))
+		var larg := r_base * (1.0 - pow(frac, 1.25))
+		var desl := roundi(sin(frac * 4.2 + float(quadro) * 1.1) * (1.8 if eh_fog else 1.2)) + roundi(float(oscil_x) * frac)
+		var y_px := base_y - 1 - dy
+		var cor_ext := Color(0.92, 0.28, 0.08, 1.0).lerp(Color(0.98, 0.54, 0.12, 1.0), frac)
+		for dx in range(-floori(larg), floori(larg) + 1):
+			PixelArt._pintar(img, cx + dx + desl, y_px, cor_ext)
 
-	# Porta de carvalho com arco
-	PixelArt._fill(img, 45, 42, 14, 20, Color(0.22, 0.13, 0.07, 1.0))
-	PixelArt._fill(img, 47, 44, 10, 18, Color(0.29, 0.17, 0.09, 1.0))
-	PixelArt._pintar(img, 55, 53, Color(0.86, 0.68, 0.28, 1.0)) # maçaneta dourada
+	# Camada média dourada
+	var alt_med := floori(float(alt_chama) * 0.72)
+	for dy in range(alt_med):
+		var frac := float(dy) / float(maxi(1, alt_med))
+		var larg := (r_base * 0.62) * (1.0 - frac * 0.92)
+		var desl := roundi(sin(frac * 3.8 + float(quadro) * 1.3 + 0.7) * 1.1)
+		var y_px := base_y - 1 - dy
+		var cor_med := Color(0.99, 0.70, 0.18, 1.0).lerp(Color(1.0, 0.88, 0.36, 1.0), frac)
+		for dx in range(-floori(larg), floori(larg) + 1):
+			PixelArt._pintar(img, cx + dx + desl, y_px, cor_med)
 
-	# Duas janelas iluminadas em âmbar acolhedor
-	for jx in [22, 66]:
-		PixelArt._fill(img, jx, 30, 14, 10, viga)
-		PixelArt._fill(img, jx + 2, 32, 10, 6, Color(0.96, 0.72, 0.28, 1.0))
-		PixelArt._fill(img, jx + 6, 32, 2, 6, viga)
-		PixelArt._fill(img, jx + 2, 34, 10, 1, viga)
+	# Núcleo branco-amarelo vibrante
+	var alt_nuc := floori(float(alt_chama) * 0.42)
+	for dy in range(alt_nuc):
+		var larg := (r_base * 0.32) * (1.0 - float(dy) / float(maxi(1, alt_nuc)))
+		for dx in range(-floori(larg), floori(larg) + 1):
+			PixelArt._pintar(img, cx + dx, base_y - 1 - dy, Color(1.0, 0.97, 0.76, 1.0))
 
-	# Placa pendurada da Taverna (à direita)
-	PixelArt._fill(img, 88, 32, 14, 2, Color(0.20, 0.20, 0.22, 1.0))
-	PixelArt._fill(img, 91, 35, 11, 10, Color(0.38, 0.25, 0.13, 1.0))
-	PixelArt._fill(img, 93, 37, 7, 6, Color(0.92, 0.76, 0.38, 1.0)) # ícone caneca
-
-	# Barris de carvalho na frente esquerda
-	for bx in [20, 31]:
-		PixelArt._fill(img, bx, 52, 9, 12, Color(0.38, 0.23, 0.12, 1.0))
-		PixelArt._fill(img, bx, 54, 9, 1, Color(0.20, 0.20, 0.22, 1.0))
-		PixelArt._fill(img, bx, 60, 9, 1, Color(0.20, 0.20, 0.22, 1.0))
-		PixelArt._fill(img, bx + 2, 53, 2, 10, Color(0.48, 0.31, 0.17, 1.0))
-
-	_cache_taverna = ImageTexture.create_from_image(img)
-	return _cache_taverna
-
-
-static func gerar_mercador() -> ImageTexture:
-	if _cache_mercador != null:
-		return _cache_mercador
-	var w := 112
-	var h := 78
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-
-	# Sombra
-	PixelArt._fill(img, 10, 56, 92, 14, Color(0.02, 0.02, 0.03, 0.55))
-
-	# Postes da tenda
-	var madeira := Color(0.28, 0.18, 0.10, 1.0)
-	PixelArt._fill(img, 14, 18, 4, 44, madeira)
-	PixelArt._fill(img, 76, 18, 4, 44, madeira)
-
-	# Fundo sombreado interno da tenda
-	PixelArt._fill(img, 18, 28, 58, 30, Color(0.12, 0.10, 0.10, 0.92))
-
-	# Toldo listrado vinho e ocre envelhecido
-	for y in range(8, 30):
-		for x in range(10, 84):
-			var faixa := (floori(float(x - 10) / 8.0) % 2) == 0
-			var cor := Color(0.52, 0.16, 0.15, 1.0) if faixa else Color(0.74, 0.58, 0.34, 1.0)
-			if y > 26:
-				cor = cor.darkened(0.28)
-			elif y < 12:
-				cor = cor.lightened(0.10)
-			img.set_pixel(x, y, cor)
-
-	# Balcão de madeira com itens/frascos
-	PixelArt._fill(img, 16, 44, 62, 18, Color(0.36, 0.24, 0.13, 1.0))
-	PixelArt._fill(img, 15, 42, 64, 4, Color(0.46, 0.32, 0.18, 1.0))
-	# Frascos/poções/espada expostos no balcão
-	PixelArt._fill(img, 24, 37, 4, 5, Color(0.84, 0.24, 0.24, 1.0))
-	PixelArt._fill(img, 32, 37, 4, 5, Color(0.34, 0.74, 0.44, 1.0))
-	PixelArt._fill(img, 42, 39, 14, 2, Color(0.72, 0.74, 0.78, 1.0))
-	PixelArt._fill(img, 60, 36, 8, 6, Color(0.82, 0.70, 0.44, 1.0))
-
-	# Caixotes empilhados à esquerda
-	PixelArt._fill(img, 6, 48, 12, 12, Color(0.42, 0.29, 0.16, 1.0))
-	PixelArt._fill(img, 7, 49, 10, 10, Color(0.32, 0.21, 0.11, 1.0))
-
-	# Baú metálico persistente visível à direita (ferro escuro + ouro)
-	PixelArt._fill(img, 82, 44, 22, 18, Color(0.24, 0.22, 0.25, 1.0))
-	PixelArt._fill(img, 84, 46, 18, 14, Color(0.34, 0.24, 0.14, 1.0))
-	PixelArt._fill(img, 82, 50, 22, 2, Color(0.82, 0.64, 0.26, 1.0)) # faixa dourada
-	PixelArt._fill(img, 91, 49, 4, 6, Color(0.95, 0.78, 0.34, 1.0))  # fecho dourado
-
-	_cache_mercador = ImageTexture.create_from_image(img)
-	return _cache_mercador
-
-
-static func gerar_cemiterio() -> ImageTexture:
-	if _cache_cemiterio != null:
-		return _cache_cemiterio
-	var w := 112
-	var h := 78
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-
-	# Cerca de ferro forjado ao fundo e laterais
-	var ferro := Color(0.18, 0.20, 0.24, 1.0)
-	var ferro_claro := Color(0.34, 0.38, 0.44, 1.0)
-	PixelArt._fill(img, 8, 14, 96, 2, ferro)
-	PixelArt._fill(img, 8, 24, 96, 2, ferro)
-	for fx in range(10, 104, 6):
-		PixelArt._fill(img, fx, 8, 2, 22, ferro)
-		PixelArt._pintar(img, fx, 7, ferro_claro)
-	# Pilares de pedra nos cantos
-	for px in [6, 98]:
-		PixelArt._fill(img, px, 10, 8, 22, Color(0.30, 0.31, 0.34, 1.0))
-		PixelArt._fill(img, px - 1, 8, 10, 3, Color(0.40, 0.41, 0.44, 1.0))
-
-	# 5 Lápides de pedra variadas + terra revolvida
-	var lapides := [
-		[22, 36, 12, 18, false],
-		[44, 30, 14, 22, true],
-		[68, 36, 12, 18, false],
-		[32, 48, 10, 16, false],
-		[78, 46, 11, 17, true],
-	]
-	for lap in lapides:
-		var lx := int(lap[0])
-		var ly := int(lap[1])
-		var lw := int(lap[2])
-		var lh := int(lap[3])
-		var cruz := bool(lap[4])
-		# Monte de terra escura
-		var half_w := floori(float(lw) * 0.5)
-		PixelArt._elipse(img, lx + half_w, ly + lh + 2, float(lw) * 0.65, 4.0, Color(0.10, 0.09, 0.09, 0.85))
-		if cruz:
-			PixelArt._fill(img, lx + half_w - 2, ly, 4, lh, Color(0.42, 0.44, 0.48, 1.0))
-			PixelArt._fill(img, lx + 1, ly + 5, lw - 2, 4, Color(0.42, 0.44, 0.48, 1.0))
-			PixelArt._fill(img, lx + half_w - 2, ly, 1, lh, Color(0.56, 0.58, 0.62, 1.0))
-		else:
-			PixelArt._fill(img, lx, ly + 3, lw, lh - 3, Color(0.38, 0.40, 0.44, 1.0))
-			PixelArt._fill(img, lx + 2, ly + 1, lw - 4, 3, Color(0.44, 0.46, 0.50, 1.0))
-			PixelArt._fill(img, lx + 2, ly + 7, lw - 4, 1, Color(0.22, 0.24, 0.27, 1.0))
-			PixelArt._fill(img, lx + 3, ly + 10, lw - 6, 1, Color(0.22, 0.24, 0.27, 1.0))
-
-	_cache_cemiterio = ImageTexture.create_from_image(img)
-	return _cache_cemiterio
-
-
-static func gerar_portao_labirinto() -> ImageTexture:
-	if _cache_portao != null:
-		return _cache_portao
-	var w := 116
-	var h := 84
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-
-	# Sombra
-	PixelArt._fill(img, 12, 64, 92, 14, Color(0.01, 0.01, 0.02, 0.65))
-
-	# Vão escuro do portal ao centro com brilho abissal azul-arcano
-	PixelArt._fill(img, 34, 24, 48, 46, Color(0.03, 0.04, 0.08, 1.0))
-	PixelArt._elipse(img, 58, 46, 20.0, 22.0, Color(0.08, 0.16, 0.30, 0.92))
-	PixelArt._elipse(img, 58, 46, 12.0, 14.0, Color(0.16, 0.34, 0.56, 0.85))
-	PixelArt._elipse(img, 58, 46, 5.0, 7.0, Color(0.42, 0.72, 0.96, 0.80))
-
-	# Grade de ferro entreaberta no topo do arco
-	var grade := Color(0.16, 0.17, 0.21, 1.0)
-	for gx in range(38, 80, 7):
-		PixelArt._fill(img, gx, 24, 2, 18, grade)
-	PixelArt._fill(img, 34, 32, 48, 2, grade)
-	PixelArt._fill(img, 34, 40, 48, 2, grade)
-
-	# Pilares laterais de pedra talhada + arco superior
-	var pedra := Color(0.28, 0.28, 0.32, 1.0)
-	var pedra_clara := Color(0.40, 0.39, 0.43, 1.0)
-	var pedra_esc := Color(0.16, 0.16, 0.20, 1.0)
-	PixelArt._fill(img, 18, 16, 18, 54, pedra)
-	PixelArt._fill(img, 80, 16, 18, 54, pedra)
-	PixelArt._fill(img, 16, 8, 84, 18, pedra)
-	PixelArt._fill(img, 14, 6, 88, 4, pedra_clara)
-	# Linhas de alvenaria
-	for ly in [16, 28, 40, 52, 62]:
-		PixelArt._fill(img, 18, ly, 18, 1, pedra_esc)
-		PixelArt._fill(img, 80, ly, 18, 1, pedra_esc)
-
-	# Runas brilhantes gravadas nos pilares e na pedra-chave
-	var runa := Color(0.45, 0.82, 1.0, 1.0)
-	var runa_brilho := Color(0.82, 0.96, 1.0, 1.0)
-	for ry in [24, 38, 52]:
-		PixelArt._fill(img, 25, ry, 4, 6, runa)
-		PixelArt._pintar(img, 26, ry + 2, runa_brilho)
-		PixelArt._fill(img, 87, ry, 4, 6, runa)
-		PixelArt._pintar(img, 88, ry + 2, runa_brilho)
-	# Pedra-chave rúnica no topo
-	PixelArt._fill(img, 54, 11, 8, 10, Color(0.36, 0.36, 0.42, 1.0))
-	PixelArt._fill(img, 56, 13, 4, 6, Color(0.95, 0.76, 0.34, 1.0))
-
-	_cache_portao = ImageTexture.create_from_image(img)
-	return _cache_portao
+	# 2 fagulhas soltas acima da ponta da chama
+	var spark_y := base_y - alt_chama - 2 - (quadro % 3)
+	PixelArt._pintar(img, cx + oscil_x * 2, spark_y, Color(1.0, 0.84, 0.34, 0.95))
+	PixelArt._pintar(img, cx - oscil_x - 2, spark_y + 2, Color(0.98, 0.52, 0.16, 0.85))
+	return img
 
 
 static func gerar_braseiro() -> ImageTexture:
-	if _cache_braseiro != null:
-		return _cache_braseiro
-	var img := Image.create_empty(18, 22, false, Image.FORMAT_RGBA8)
+	var cached := _pegar_cache("braseiro")
+	if cached != null:
+		return cached
+	return _salvar_cache("braseiro", _imagem_fogo_frame("braseiro", 0))
+
+
+# ---------------------------------------------------------------- props da praça central
+
+static func gerar_banco_tronco() -> ImageTexture:
+	var cached := _pegar_cache("banco_tronco")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(34, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	PixelArt._elipse(img, 9, 19, 6.0, 2.5, Color(0.02, 0.02, 0.03, 0.6))
-	# Base de ferro forjado
-	PixelArt._fill(img, 6, 14, 6, 5, Color(0.18, 0.18, 0.20, 1.0))
-	PixelArt._fill(img, 4, 11, 10, 4, Color(0.24, 0.23, 0.26, 1.0))
-	# Brasas e chama
-	PixelArt._fill(img, 5, 9, 8, 3, Color(0.90, 0.34, 0.14, 1.0))
-	PixelArt._fill(img, 6, 6, 6, 4, Color(0.98, 0.62, 0.20, 1.0))
-	PixelArt._fill(img, 8, 4, 2, 4, Color(1.0, 0.90, 0.54, 1.0))
-	_cache_braseiro = ImageTexture.create_from_image(img)
-	return _cache_braseiro
+	PixelArt._fill(img, 3, 11, 28, 4, Color(0.02, 0.02, 0.03, 0.52))
+	PixelArt._fill(img, 4, 6, 26, 6, Color(0.38, 0.24, 0.13, 1.0))
+	PixelArt._fill(img, 4, 5, 26, 2, Color(0.50, 0.34, 0.19, 1.0))
+	PixelArt._fill(img, 4, 10, 26, 2, Color(0.24, 0.14, 0.08, 1.0))
+	# Extremidades cortadas do tronco
+	PixelArt._fill(img, 2, 6, 3, 5, Color(0.56, 0.42, 0.25, 1.0))
+	PixelArt._fill(img, 29, 6, 3, 5, Color(0.32, 0.20, 0.11, 1.0))
+	return _salvar_cache("banco_tronco", img)
+
+
+static func gerar_mesa_praca() -> ImageTexture:
+	var cached := _pegar_cache("mesa_praca")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(42, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._fill(img, 3, 17, 36, 5, Color(0.02, 0.02, 0.03, 0.52))
+	# Pernas
+	var esc := Color(0.24, 0.15, 0.08, 1.0)
+	PixelArt._fill(img, 6, 12, 3, 9, esc)
+	PixelArt._fill(img, 33, 12, 3, 9, esc)
+	# Tampo
+	PixelArt._fill(img, 3, 7, 36, 6, Color(0.42, 0.27, 0.14, 1.0))
+	PixelArt._fill(img, 3, 7, 36, 2, Color(0.54, 0.36, 0.20, 1.0))
+	PixelArt._fill(img, 3, 12, 36, 2, esc)
+	# Caneca, pergaminho e vela sobre a mesa
+	PixelArt._fill(img, 9, 4, 4, 4, Color(0.68, 0.58, 0.40, 1.0))
+	PixelArt._fill(img, 18, 5, 9, 3, Color(0.84, 0.76, 0.58, 1.0))
+	PixelArt._fill(img, 31, 4, 2, 4, Color(0.92, 0.88, 0.74, 1.0))
+	PixelArt._pintar(img, 31, 3, Color(1.0, 0.78, 0.26, 1.0))
+	return _salvar_cache("mesa_praca", img)
+
+
+static func gerar_pilha_lenha() -> ImageTexture:
+	var cached := _pegar_cache("pilha_lenha")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(30, 18, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 15, 14, 12.0, 3.5, Color(0.02, 0.02, 0.03, 0.52))
+	var troncos := [[5, 10], [11, 10], [17, 10], [8, 6], [14, 6], [11, 3]]
+	for t in troncos:
+		var tx := int(t[0])
+		var ty := int(t[1])
+		PixelArt._fill(img, tx, ty, 9, 4, Color(0.36, 0.22, 0.12, 1.0))
+		PixelArt._fill(img, tx, ty, 9, 1, Color(0.48, 0.32, 0.18, 1.0))
+		PixelArt._fill(img, tx + 7, ty + 1, 2, 2, Color(0.64, 0.48, 0.30, 1.0))
+	return _salvar_cache("pilha_lenha", img)
+
+
+# ---------------------------------------------------------------- Taverna (Topo Esquerdo)
+
+static func gerar_taverna() -> ImageTexture:
+	var cached := _pegar_cache("taverna")
+	if cached != null:
+		return cached
+	var w := 132
+	var h := 96
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	PixelArt._fill(img, 12, 74, 108, 16, Color(0.02, 0.02, 0.03, 0.58))
+
+	# Fachada principal reboco quente + base de pedra
+	PixelArt._fill(img, 18, 36, 86, 46, Color(0.36, 0.27, 0.19, 1.0))
+	PixelArt._fill(img, 18, 70, 86, 12, Color(0.24, 0.23, 0.22, 1.0))
+	# Vigas de madeira escura (enxaimel)
+	var viga := Color(0.17, 0.11, 0.07, 1.0)
+	PixelArt._fill(img, 18, 36, 86, 3, viga)
+	PixelArt._fill(img, 18, 54, 86, 3, viga)
+	for vx in [18, 38, 58, 78, 101]:
+		PixelArt._fill(img, vx, 36, 3, 46, viga)
+
+	# Telhado inclinado escuro de ardósia/telha com empena
+	for ry in 32:
+		var recuo := maxi(0, 16 - floori(float(ry) * 0.55))
+		var cor_t := Color(0.24, 0.20, 0.18, 1.0) if (ry % 3 != 0) else Color(0.16, 0.13, 0.12, 1.0)
+		PixelArt._fill(img, 8 + recuo, 6 + ry, 106 - recuo * 2, 1, cor_t)
+	# Empena triangular sobre a porta (direita)
+	for gy in 18:
+		var half := floori(float(gy) * 0.85) + 4
+		PixelArt._fill(img, 84 - half, 22 + gy, half * 2, 1, Color(0.32, 0.23, 0.16, 1.0))
+		PixelArt._fill(img, 84 - half - 2, 22 + gy, 2, 1, Color(0.15, 0.10, 0.07, 1.0))
+		PixelArt._fill(img, 84 + half, 22 + gy, 2, 1, Color(0.15, 0.10, 0.07, 1.0))
+	# Janelinha iluminada no sótão
+	PixelArt._fill(img, 80, 29, 8, 7, viga)
+	PixelArt._fill(img, 82, 31, 4, 3, Color(1.0, 0.78, 0.30, 1.0))
+	# Chaminé de pedra à esquerda
+	PixelArt._fill(img, 32, 4, 12, 20, Color(0.28, 0.27, 0.26, 1.0))
+	PixelArt._fill(img, 30, 3, 16, 3, Color(0.38, 0.36, 0.34, 1.0))
+
+	# Porta aberta iluminada em âmbar acolhedor
+	PixelArt._fill(img, 76, 56, 16, 26, viga)
+	PixelArt._fill(img, 78, 58, 12, 24, Color(0.95, 0.60, 0.22, 1.0))
+	PixelArt._fill(img, 80, 60, 8, 22, Color(1.0, 0.78, 0.34, 1.0))
+	PixelArt._fill(img, 78, 58, 4, 24, Color(0.30, 0.18, 0.09, 1.0))
+
+	# Duas janelas iluminadas quentes na fachada
+	for jx in [24, 44]:
+		PixelArt._fill(img, jx, 42, 14, 12, viga)
+		PixelArt._fill(img, jx + 2, 44, 10, 8, Color(1.0, 0.74, 0.26, 1.0))
+		PixelArt._fill(img, jx + 6, 44, 2, 8, viga)
+		PixelArt._fill(img, jx + 2, 47, 10, 2, viga)
+
+	# Placa pendurada com caneca de cerveja
+	PixelArt._fill(img, 104, 42, 18, 2, Color(0.20, 0.20, 0.22, 1.0))
+	PixelArt._fill(img, 108, 45, 13, 13, Color(0.34, 0.22, 0.12, 1.0))
+	PixelArt._fill(img, 110, 47, 9, 9, Color(0.18, 0.13, 0.09, 1.0))
+	PixelArt._fill(img, 112, 49, 5, 6, Color(0.94, 0.72, 0.26, 1.0))
+	PixelArt._fill(img, 112, 48, 5, 2, Color(0.96, 0.94, 0.86, 1.0))
+
+	return _salvar_cache("taverna", img)
+
+
+static func gerar_carroca() -> ImageTexture:
+	var cached := _pegar_cache("carroca")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(48, 28, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 24, 23, 20.0, 4.0, Color(0.02, 0.02, 0.03, 0.50))
+	var mad := Color(0.36, 0.24, 0.13, 1.0)
+	var mad_c := Color(0.48, 0.33, 0.18, 1.0)
+	PixelArt._fill(img, 6, 8, 30, 11, mad)
+	PixelArt._fill(img, 6, 8, 30, 2, mad_c)
+	PixelArt._fill(img, 8, 10, 26, 7, Color(0.24, 0.16, 0.09, 1.0))
+	# Carga (saco e barril)
+	PixelArt._fill(img, 10, 5, 10, 7, Color(0.56, 0.46, 0.30, 1.0))
+	PixelArt._fill(img, 22, 4, 9, 8, Color(0.42, 0.26, 0.14, 1.0))
+	# Varais
+	PixelArt._linha(img, 36, 14, 46, 17, mad)
+	# Rodas
+	for rx in [14, 30]:
+		PixelArt._elipse(img, rx, 20, 5.5, 5.5, Color(0.18, 0.12, 0.08, 1.0))
+		PixelArt._elipse(img, rx, 20, 3.5, 3.5, Color(0.38, 0.25, 0.14, 1.0))
+		PixelArt._pintar(img, rx, 20, Color(0.22, 0.22, 0.25, 1.0))
+	return _salvar_cache("carroca", img)
+
+
+static func gerar_barris_caixotes() -> ImageTexture:
+	var cached := _pegar_cache("barris_caixotes")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(36, 26, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._fill(img, 3, 19, 30, 5, Color(0.02, 0.02, 0.03, 0.50))
+	# Caixote atrás
+	PixelArt._fill(img, 4, 8, 14, 14, Color(0.42, 0.29, 0.16, 1.0))
+	PixelArt._fill(img, 6, 10, 10, 10, Color(0.30, 0.20, 0.11, 1.0))
+	PixelArt._linha(img, 6, 10, 15, 19, Color(0.44, 0.30, 0.16, 1.0))
+	# 2 Barris de carvalho
+	for bx in [16, 25]:
+		PixelArt._fill(img, bx, 10, 9, 13, Color(0.40, 0.24, 0.13, 1.0))
+		PixelArt._fill(img, bx, 13, 9, 1, Color(0.20, 0.20, 0.24, 1.0))
+		PixelArt._fill(img, bx, 19, 9, 1, Color(0.20, 0.20, 0.24, 1.0))
+		PixelArt._fill(img, bx + 2, 11, 2, 11, Color(0.50, 0.32, 0.18, 1.0))
+	return _salvar_cache("barris_caixotes", img)
+
+
+# ---------------------------------------------------------------- Mercador & Baú (Topo Direito)
+
+static func gerar_tenda_mercador() -> ImageTexture:
+	var cached := _pegar_cache("tenda_mercador")
+	if cached != null:
+		return cached
+	var w := 104
+	var h := 78
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	PixelArt._fill(img, 8, 58, 88, 14, Color(0.02, 0.02, 0.03, 0.55))
+	# Fundo escuro interior da tenda com mercadorias
+	PixelArt._fill(img, 18, 34, 68, 32, Color(0.11, 0.09, 0.09, 0.96))
+	PixelArt._fill(img, 26, 44, 12, 18, Color(0.38, 0.24, 0.13, 1.0))
+	PixelArt._fill(img, 44, 48, 14, 14, Color(0.42, 0.32, 0.20, 1.0))
+	PixelArt._fill(img, 62, 42, 12, 20, Color(0.34, 0.22, 0.12, 1.0))
+
+	# Tenda piramidal de lona clara envelhecida (como na referência)
+	var lona := Color(0.68, 0.62, 0.48, 1.0)
+	var lona_c := Color(0.80, 0.74, 0.58, 1.0)
+	var lona_s := Color(0.46, 0.41, 0.32, 1.0)
+	for ry in 34:
+		var half := 4 + floori(float(ry) * 1.38)
+		var x0 := clampi(52 - half, 6, 98)
+		var x1 := clampi(52 + half, 6, 98)
+		for x in range(x0, x1 + 1):
+			var c := lona
+			if x < 52 - floori(float(half) * 0.25):
+				c = lona_c
+			elif x > 52 + floori(float(half) * 0.35):
+				c = lona_s
+			if ry > 30:
+				c = c.darkened(0.25)
+			PixelArt._pintar(img, x, 6 + ry, c)
+	# Abas laterais descendo
+	PixelArt._fill(img, 12, 38, 12, 28, lona_s)
+	PixelArt._fill(img, 80, 38, 12, 28, lona_s.darkened(0.15))
+	# Postes de madeira
+	PixelArt._fill(img, 18, 36, 4, 32, Color(0.26, 0.17, 0.10, 1.0))
+	PixelArt._fill(img, 82, 36, 4, 32, Color(0.26, 0.17, 0.10, 1.0))
+	# Lanterninha quente pendurada na entrada
+	PixelArt._fill(img, 24, 39, 5, 7, Color(0.22, 0.18, 0.14, 1.0))
+	PixelArt._fill(img, 25, 41, 3, 4, Color(1.0, 0.80, 0.30, 1.0))
+
+	return _salvar_cache("tenda_mercador", img)
+
+
+static func gerar_banca_mercador() -> ImageTexture:
+	var cached := _pegar_cache("banca_mercador")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(56, 48, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._fill(img, 4, 36, 48, 9, Color(0.02, 0.02, 0.03, 0.52))
+	var mad := Color(0.32, 0.21, 0.12, 1.0)
+	PixelArt._fill(img, 8, 14, 3, 28, mad)
+	PixelArt._fill(img, 45, 14, 3, 28, mad)
+	# Toldo de lona
+	PixelArt._fill(img, 4, 6, 48, 12, Color(0.72, 0.64, 0.48, 1.0))
+	PixelArt._fill(img, 4, 15, 48, 3, Color(0.50, 0.43, 0.32, 1.0))
+	# Balcão com frascos e livros
+	PixelArt._fill(img, 8, 28, 40, 14, Color(0.38, 0.25, 0.14, 1.0))
+	PixelArt._fill(img, 7, 26, 42, 3, Color(0.52, 0.36, 0.20, 1.0))
+	PixelArt._fill(img, 14, 21, 4, 5, Color(0.86, 0.24, 0.22, 1.0))
+	PixelArt._fill(img, 21, 21, 4, 5, Color(0.32, 0.74, 0.44, 1.0))
+	PixelArt._fill(img, 29, 22, 12, 4, Color(0.76, 0.64, 0.42, 1.0))
+	# Lanterna acesa
+	PixelArt._fill(img, 10, 18, 4, 6, Color(1.0, 0.78, 0.28, 1.0))
+	return _salvar_cache("banca_mercador", img)
+
+
+static func gerar_bau_dourado() -> ImageTexture:
+	var cached := _pegar_cache("bau_dourado")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(28, 22, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._fill(img, 3, 16, 22, 5, Color(0.02, 0.02, 0.03, 0.55))
+	PixelArt._fill(img, 3, 5, 22, 14, Color(0.36, 0.22, 0.12, 1.0))
+	PixelArt._fill(img, 4, 4, 20, 4, Color(0.48, 0.30, 0.16, 1.0))
+	# Ferragens douradas
+	var ouro := Color(0.88, 0.68, 0.24, 1.0)
+	PixelArt._fill(img, 3, 4, 22, 2, ouro)
+	PixelArt._fill(img, 3, 10, 22, 2, ouro)
+	PixelArt._fill(img, 3, 17, 22, 2, ouro.darkened(0.2))
+	PixelArt._fill(img, 4, 5, 2, 13, ouro)
+	PixelArt._fill(img, 22, 5, 2, 13, ouro)
+	PixelArt._fill(img, 12, 9, 4, 5, Color(1.0, 0.86, 0.38, 1.0))
+	return _salvar_cache("bau_dourado", img)
+
+
+static func gerar_mercador() -> ImageTexture:
+	return gerar_tenda_mercador()
+
+
+# ---------------------------------------------------------------- Cemitério (Inferior Esquerdo)
+
+static func gerar_cripta() -> ImageTexture:
+	var cached := _pegar_cache("cripta")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(58, 52, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._fill(img, 6, 38, 46, 10, Color(0.02, 0.02, 0.03, 0.55))
+	var pedra := Color(0.32, 0.34, 0.38, 1.0)
+	var pedra_c := Color(0.44, 0.46, 0.50, 1.0)
+	var musgo := Color(0.22, 0.34, 0.22, 1.0)
+	# Corpo de pedra
+	PixelArt._fill(img, 10, 20, 38, 26, pedra)
+	# Telhado em duas águas
+	for ry in 14:
+		var recuo := 14 - ry
+		PixelArt._fill(img, 8 + recuo, 6 + ry, 42 - recuo * 2, 1, pedra_c if ry % 3 != 0 else pedra)
+	# Manchas de musgo
+	PixelArt._fill(img, 20, 12, 8, 4, musgo)
+	PixelArt._fill(img, 32, 16, 7, 4, musgo)
+	# Porta com grade escura
+	PixelArt._fill(img, 22, 28, 14, 18, Color(0.07, 0.08, 0.11, 1.0))
+	for gx in [25, 29, 33]:
+		PixelArt._fill(img, gx, 28, 1, 18, Color(0.24, 0.26, 0.30, 1.0))
+	PixelArt._fill(img, 22, 34, 14, 1, Color(0.24, 0.26, 0.30, 1.0))
+	return _salvar_cache("cripta", img)
+
+
+static func gerar_lapide(variante := 0) -> ImageTexture:
+	var chave := "lapide_%d" % variante
+	var cached := _pegar_cache(chave)
+	if cached != null:
+		return cached
+	var img := Image.create_empty(20, 26, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 10, 22, 8.0, 2.8, Color(0.08, 0.09, 0.10, 0.72))
+	var p := Color(0.40, 0.43, 0.47, 1.0)
+	var pc := Color(0.54, 0.57, 0.62, 1.0)
+	if variante % 2 == 1:
+		# Cruz de pedra
+		PixelArt._fill(img, 8, 4, 4, 18, p)
+		PixelArt._fill(img, 4, 9, 12, 4, p)
+		PixelArt._fill(img, 8, 4, 1, 18, pc)
+	else:
+		# Lápide arqueada com inscrições
+		PixelArt._fill(img, 4, 8, 12, 14, p)
+		PixelArt._fill(img, 6, 5, 8, 4, pc)
+		PixelArt._fill(img, 6, 11, 8, 1, Color(0.20, 0.22, 0.26, 1.0))
+		PixelArt._fill(img, 7, 14, 6, 1, Color(0.20, 0.22, 0.26, 1.0))
+	return _salvar_cache(chave, img)
+
+
+static func gerar_cerca_ferro() -> ImageTexture:
+	var cached := _pegar_cache("cerca_ferro")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(64, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var ferro := Color(0.16, 0.18, 0.22, 1.0)
+	var ponta := Color(0.36, 0.40, 0.46, 1.0)
+	PixelArt._fill(img, 2, 10, 60, 2, ferro)
+	PixelArt._fill(img, 2, 18, 60, 2, ferro)
+	for x in range(4, 62, 6):
+		PixelArt._fill(img, x, 4, 2, 18, ferro)
+		PixelArt._pintar(img, x, 3, ponta)
+	# Pilaretes nas pontas
+	PixelArt._fill(img, 0, 6, 5, 16, Color(0.30, 0.32, 0.36, 1.0))
+	PixelArt._fill(img, 59, 6, 5, 16, Color(0.30, 0.32, 0.36, 1.0))
+	return _salvar_cache("cerca_ferro", img)
+
+
+static func gerar_arvore_seca() -> ImageTexture:
+	var cached := _pegar_cache("arvore_seca")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(44, 52, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 22, 46, 12.0, 4.0, Color(0.02, 0.02, 0.03, 0.48))
+	var casca := Color(0.18, 0.15, 0.14, 1.0)
+	var casca_c := Color(0.28, 0.24, 0.22, 1.0)
+	PixelArt._fill(img, 19, 24, 6, 22, casca)
+	PixelArt._fill(img, 20, 24, 2, 20, casca_c)
+	# Galhos retorcidos
+	PixelArt._linha(img, 21, 26, 9, 14, casca)
+	PixelArt._linha(img, 9, 14, 4, 8, casca)
+	PixelArt._linha(img, 12, 17, 14, 9, casca)
+	PixelArt._linha(img, 23, 25, 34, 13, casca)
+	PixelArt._linha(img, 34, 13, 39, 7, casca)
+	PixelArt._linha(img, 22, 24, 21, 8, casca)
+	PixelArt._linha(img, 21, 14, 28, 6, casca)
+	return _salvar_cache("arvore_seca", img)
+
+
+static func gerar_cemiterio() -> ImageTexture:
+	return gerar_cripta()
 
 
 static func gerar_nevoa_cemiterio() -> ImageTexture:
-	if _cache_nevoa != null:
-		return _cache_nevoa
-	var w := 128
-	var h := 96
+	var cached := _pegar_cache("nevoa")
+	if cached != null:
+		return cached
+	var w := 160
+	var h := 110
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
 		for x in w:
 			var dx := (float(x) - float(w) * 0.5) / (float(w) * 0.5)
 			var dy := (float(y) - float(h) * 0.5) / (float(h) * 0.5)
 			var radial := clampf(1.0 - Vector2(dx, dy).length(), 0.0, 1.0)
-			var n := NoiseUtil.fbm(float(x) * 0.055, float(y) * 0.055, 131)
-			var alpha := clampf(radial * radial * (n * 0.42), 0.0, 0.28)
-			img.set_pixel(x, y, Color(0.62, 0.78, 0.84, alpha))
-	_cache_nevoa = ImageTexture.create_from_image(img)
-	return _cache_nevoa
+			var n := NoiseUtil.fbm(float(x) * 0.048, float(y) * 0.048, 131)
+			var alpha := clampf(radial * radial * (n * 0.52), 0.0, 0.34)
+			img.set_pixel(x, y, Color(0.68, 0.80, 0.86, alpha))
+	return _salvar_cache("nevoa", img)
+
+
+# ---------------------------------------------------------------- Portão do Labirinto (Inferior Direito)
+
+static func gerar_portao_labirinto() -> ImageTexture:
+	var cached := _pegar_cache("portao")
+	if cached != null:
+		return cached
+	var w := 132
+	var h := 96
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	# Sombra de contato
+	PixelArt._fill(img, 10, 76, 112, 16, Color(0.01, 0.01, 0.02, 0.62))
+
+	# Paredão rochoso encravado ao redor do arco
+	var rocha := Color(0.20, 0.21, 0.25, 1.0)
+	var rocha_e := Color(0.11, 0.12, 0.16, 1.0)
+	var rocha_c := Color(0.32, 0.33, 0.37, 1.0)
+	PixelArt._elipse(img, 66, 48, 60.0, 40.0, rocha_e)
+	PixelArt._elipse(img, 66, 44, 55.0, 35.0, rocha)
+	PixelArt._fill(img, 12, 42, 108, 42, rocha)
+	PixelArt._fill(img, 20, 10, 92, 10, rocha_c)
+
+	# Vão abissal escuro com grade pesada de ferro
+	PixelArt._fill(img, 42, 34, 48, 50, Color(0.03, 0.03, 0.05, 1.0))
+	var grade := Color(0.22, 0.21, 0.24, 1.0)
+	for gx in range(46, 88, 6):
+		PixelArt._fill(img, gx, 34, 2, 50, grade)
+	for gy in [44, 56, 68, 78]:
+		PixelArt._fill(img, 42, gy, 48, 2, grade)
+
+	# Arco de pedra talhada e colunas laterais
+	var pedra := Color(0.32, 0.32, 0.36, 1.0)
+	var pedra_c := Color(0.45, 0.44, 0.48, 1.0)
+	PixelArt._fill(img, 24, 26, 18, 58, pedra)
+	PixelArt._fill(img, 90, 26, 18, 58, pedra)
+	PixelArt._fill(img, 22, 18, 88, 18, pedra)
+	PixelArt._fill(img, 20, 16, 92, 4, pedra_c)
+	for ly in [30, 44, 58, 72]:
+		PixelArt._fill(img, 24, ly, 18, 1, rocha_e)
+		PixelArt._fill(img, 90, ly, 18, 1, rocha_e)
+
+	return _salvar_cache("portao", img)
+
+
+static func gerar_runas_portao() -> ImageTexture:
+	var cached := _pegar_cache("runas_portao")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(132, 96, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var runa := Color(1.0, 0.66, 0.20, 1.0)
+	var brilho := Color(1.0, 0.94, 0.62, 1.0)
+	# Runas gravadas nos pilares e no arco superior (estilo referência)
+	for ry in [36, 50, 64]:
+		PixelArt._fill(img, 31, ry, 4, 7, runa)
+		PixelArt._pintar(img, 32, ry + 2, brilho)
+		PixelArt._fill(img, 97, ry, 4, 7, runa)
+		PixelArt._pintar(img, 98, ry + 2, brilho)
+	for rx in [46, 56, 65, 74, 82]:
+		PixelArt._fill(img, rx, 22, 3, 6, runa)
+		PixelArt._pintar(img, rx + 1, 24, brilho)
+	return _salvar_cache("runas_portao", img)
+
+
+static func gerar_pilar_pedra() -> ImageTexture:
+	var cached := _pegar_cache("pilar_pedra")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(24, 44, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 12, 39, 9.0, 3.2, Color(0.02, 0.02, 0.03, 0.55))
+	PixelArt._fill(img, 6, 10, 12, 30, Color(0.32, 0.33, 0.37, 1.0))
+	PixelArt._fill(img, 6, 10, 4, 30, Color(0.44, 0.45, 0.49, 1.0))
+	PixelArt._fill(img, 4, 7, 16, 4, Color(0.46, 0.46, 0.50, 1.0))
+	PixelArt._fill(img, 4, 36, 16, 5, Color(0.28, 0.29, 0.33, 1.0))
+	return _salvar_cache("pilar_pedra", img)
+
+
+# ---------------------------------------------------------------- vegetação e rochas de entorno
+
+static func gerar_pinheiro_sombrio() -> ImageTexture:
+	var cached := _pegar_cache("pinheiro")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(42, 60, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 21, 54, 12.0, 4.0, Color(0.02, 0.02, 0.03, 0.52))
+	PixelArt._fill(img, 18, 44, 6, 11, Color(0.22, 0.14, 0.09, 1.0))
+	var folhas_e := Color(0.08, 0.16, 0.13, 1.0)
+	var folhas_m := Color(0.13, 0.24, 0.18, 1.0)
+	var folhas_c := Color(0.19, 0.32, 0.23, 1.0)
+	for camada in [[4, 18, 12], [14, 32, 16], [26, 46, 19]]:
+		var y0 := int(camada[0])
+		var y1 := int(camada[1])
+		var max_r := int(camada[2])
+		for y in range(y0, y1):
+			var frac := float(y - y0) / float(maxi(1, y1 - y0))
+			var r := floori(frac * float(max_r)) + 1
+			for dx in range(-r, r + 1):
+				var c := folhas_m
+				if dx < -floori(float(r) * 0.2):
+					c = folhas_c
+				elif dx > floori(float(r) * 0.3):
+					c = folhas_e
+				PixelArt._pintar(img, 21 + dx, y, c)
+	return _salvar_cache("pinheiro", img)
+
+
+static func gerar_rochedo() -> ImageTexture:
+	var cached := _pegar_cache("rochedo")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(44, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	PixelArt._elipse(img, 22, 26, 18.0, 5.0, Color(0.02, 0.02, 0.03, 0.50))
+	PixelArt._elipse(img, 22, 18, 16.0, 11.0, Color(0.22, 0.24, 0.28, 1.0))
+	PixelArt._elipse(img, 18, 15, 11.0, 7.0, Color(0.32, 0.34, 0.38, 1.0))
+	PixelArt._elipse(img, 27, 21, 9.0, 6.0, Color(0.16, 0.18, 0.22, 1.0))
+	PixelArt._fill(img, 14, 10, 7, 3, Color(0.18, 0.28, 0.20, 1.0))
+	return _salvar_cache("rochedo", img)

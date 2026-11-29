@@ -486,8 +486,8 @@ func _atualizar_seletor_party() -> void:
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(h)
 		var ic := TextureRect.new()
-		ic.texture = PixelArt.gerar_emblema(m.classe_id)
-		ic.custom_minimum_size = Vector2(22, 22)
+		ic.texture = CharacterArt.textura_classe(m.classe_id)
+		ic.custom_minimum_size = Vector2(28, 28)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
