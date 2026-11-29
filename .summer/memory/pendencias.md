@@ -1,20 +1,13 @@
 # Pendências
 
-Fora desta etapa (não fazer sem pedido): inventário completo, os 5 slots de Essências ativos,
-Boss Cérbero, temperatura, sprint (4 de estamina) e tecla I.
+A fila oficial e ordenada de pendências agora vive em `docs/tasks.md` (Milestone 1) e `docs/roadmap.md` (Milestones 1 a 4).
 
-Já preparado e à espera de conteúdo:
-- Andar 2, Andar 3 e Sala Secreta da Fenda são telas de placeholder (`transition_screen.gd`).
-- `PlayerCharacter.possui_chave_fenda` já é setado pelo Hobgoblin; o Cérbero deve ser a outra fonte.
-- `RunState.fenda_ativa/turno_agendado` e `Caverna.acampamentos` servem de gancho para eventos.
-
-Próximos candidatos:
-- Inventário completo e essências reais (slots e bônus de alcance já existem como dados).
-- Boss Cérbero do Andar 1, com sala própria e barra de chefe.
-- Mini-chefe e mutações exclusivas dos Andares 2 e 3.
-- Andares 2+ com nova semente/tema reusando `Caverna` e `GameDB`.
-- Servidor MCP `labyrinth_save` (save/load/list/validate/trim de eventos) com schema v1.1.
-- Suavizar a borda da névoa (hoje 1 amostra por célula) e revisar o balanceamento dos drenos.
-- Prompt 5: inventário completo, 5 slots de Essências preenchíveis e Boss Cérbero do Andar 1.
-- Interface de batalha ainda pode ganhar retrato maior dos goblins e animação de pulso no alerta vermelho.
-- Regenerar Membro permanece bloqueado (gancho de Mana/Catedral).
+## Próximas tarefas imediatas (Milestone 1 — `docs/tasks.md`)
+1. `M1-01` Saneamento rápido (`Mordida Dilacerante` só membros, teto de `bonus_alcance_essencia`, deduplicar habilidades de essência e remover atalho `F9`).
+2. `M1-02` `CharacterRecord` + adaptação de `PlayerCharacter`.
+3. `M1-03` `ExpeditionState`, `ExpeditionRecord` e evolução de `RunState` → `GameManager`.
+4. `M1-04` `SaveManager` (JSON versionado + escrita atômica Ironman).
+5. `M1-05` / `M1-06` Hub Mínimo da Cidade (`city_hub.tscn`: Taverna, Mercador, Reparo, Baú e Cemitério).
+6. `M1-07` / `M1-08` Party de até 4 integrantes na exploração, sobrevivência e combate (`BattleState` / `BattleOverlay`).
+7. `M1-09` / `M1-10` Gerador Procedural Controlado (Arena Fixa do Cérbero) e reformulação da cartografia do Patrulheiro.
+8. `M1-11` / `M1-12` Permadeath Ironman, cadáveres persistentes (até 2 dos 5 por andar) e Sucessão (*Sem Retorno*).
