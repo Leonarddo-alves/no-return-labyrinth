@@ -1,0 +1,119 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scenes/city/city_hub.gd" id="1_city"]
+[ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="3_ficha"]
+[ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
+
+[sub_resource type="CircleShape2D" id="Shape_Interacao"]
+radius = 64.0
+
+[sub_resource type="CircleShape2D" id="Shape_Portao"]
+radius = 70.0
+
+[sub_resource type="CircleShape2D" id="Shape_Jogador"]
+radius = 18.0
+
+[node name="CityHub" type="Node2D"]
+script = ExtResource("1_city")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="PontosInteracao" type="Node2D" parent="World"]
+z_index = 1
+
+[node name="Marker_Taverna" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(260, 250)
+
+[node name="Area_Taverna" type="Area2D" parent="World/PontosInteracao/Marker_Taverna"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Taverna/Area_Taverna"]
+shape = SubResource("Shape_Interacao")
+
+[node name="Marker_Mercador" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(1020, 250)
+
+[node name="Area_Mercador" type="Area2D" parent="World/PontosInteracao/Marker_Mercador"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Mercador/Area_Mercador"]
+shape = SubResource("Shape_Interacao")
+
+[node name="Marker_Cemiterio" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(260, 570)
+
+[node name="Area_Cemiterio" type="Area2D" parent="World/PontosInteracao/Marker_Cemiterio"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Cemiterio/Area_Cemiterio"]
+shape = SubResource("Shape_Interacao")
+
+[node name="Marker_Portao" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(1020, 570)
+
+[node name="Area_Portao" type="Area2D" parent="World/PontosInteracao/Marker_Portao"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Portao/Area_Portao"]
+shape = SubResource("Shape_Portao")
+
+[node name="Seguidores" type="Node2D" parent="World"]
+z_index = 2
+
+[node name="Player" type="Node2D" parent="World"]
+position = Vector2(640, 410)
+z_index = 3
+script = ExtResource("2_player")
+is_in_city = true
+
+[node name="Sombra" type="Sprite2D" parent="World/Player"]
+
+[node name="Corpo" type="AnimatedSprite2D" parent="World/Player"]
+
+[node name="Tocha" type="PointLight2D" parent="World/Player"]
+position = Vector2(6, -6)
+
+[node name="AreaJogador" type="Area2D" parent="World/Player"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/Player/AreaJogador"]
+shape = SubResource("Shape_Jogador")
+
+[node name="Camera2D" type="Camera2D" parent="World/Player"]
+zoom = Vector2(1.15, 1.15)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+limit_left = 0
+limit_top = 0
+limit_right = 1280
+limit_bottom = 820
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.32, 0.33, 0.4, 1)
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="Ficha" type="Control" parent="UILayer"]
+z_index = 40
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_ficha")
+
+[node name="Inventario" type="Control" parent="UILayer"]
+z_index = 38
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_inv")

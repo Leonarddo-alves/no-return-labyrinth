@@ -47,14 +47,14 @@ const CLASSES := [
 		"nome": "Guerreiro",
 		"papel": "Tanque",
 		"descricao": "Defesa alta, escudo e proteção de aliados na linha de frente.",
-		"for": 6, "vit": 7, "agi": 5, "int": 3, "per": 4,
+		"for": 6, "vit": 8, "agi": 5, "int": 3, "per": 4,
 	},
 	{
 		"id": "ladino",
 		"nome": "Ladino",
 		"papel": "DPS",
 		"descricao": "Alto dano físico, críticos letais e precisão na mira por membros.",
-		"for": 3, "vit": 4, "agi": 8, "int": 4, "per": 6,
+		"for": 4, "vit": 5, "agi": 8, "int": 4, "per": 6,
 	},
 	{
 		"id": "patrulheiro",

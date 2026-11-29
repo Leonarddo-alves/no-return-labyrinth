@@ -1,0 +1,346 @@
+{
+	"causas_morte": {
+		"expedicao_protagonista": {
+			"cerbero": 51,
+			"dano_direto": 304,
+			"fome": 135,
+			"sangramento": 63,
+			"sanidade": 199
+		},
+		"todos_integrantes": {
+			"cerbero": 71,
+			"dano_direto": 441,
+			"fome": 356,
+			"sangramento": 69,
+			"sanidade": 278
+		}
+	},
+	"combates_por_tipo": {
+		"cerbero": {
+			"derrotas": 53,
+			"fugas": 284,
+			"media_turnos": 3.75,
+			"qtd": 354,
+			"taxa_vitoria_pct": 4.8,
+			"turnos": 1327,
+			"vitorias": 17
+		},
+		"goblin_comum_grupo": {
+			"derrotas": 235,
+			"fugas": 410,
+			"media_turnos": 4.55,
+			"qtd": 4171,
+			"taxa_vitoria_pct": 84.54,
+			"turnos": 18972,
+			"vitorias": 3526
+		},
+		"goblin_especial": {
+			"derrotas": 61,
+			"fugas": 166,
+			"media_turnos": 2.98,
+			"qtd": 3313,
+			"taxa_vitoria_pct": 93.15,
+			"turnos": 9864,
+			"vitorias": 3086
+		},
+		"hobgoblin": {
+			"derrotas": 26,
+			"fugas": 26,
+			"media_turnos": 6.98,
+			"qtd": 391,
+			"taxa_vitoria_pct": 86.7,
+			"turnos": 2728,
+			"vitorias": 339
+		}
+	},
+	"meta": {
+		"classes_ativas": [
+			"guerreiro",
+			"ladino",
+			"patrulheiro",
+			"sacerdote"
+		],
+		"composicoes_testadas": 10,
+		"dias_totais": 7,
+		"dificuldade": "facil",
+		"dreno_sobrevivencia": 1.0,
+		"escala_inimigos": 1.0,
+		"total_expedicoes": 1000,
+		"turnos_por_dia": 48
+	},
+	"por_classe": {
+		"guerreiro": {
+			"amputacoes_totais": 9,
+			"causas_morte": {
+				"cerbero": 30,
+				"dano_direto": 58,
+				"fome": 12,
+				"sangramento": 16,
+				"sanidade": 191
+			},
+			"instancias_totais": 500,
+			"media_amputacoes": 0.018,
+			"mortes": 307,
+			"sobreviventes": 193,
+			"taxa_mortalidade_pct": 61.4
+		},
+		"ladino": {
+			"amputacoes_totais": 14,
+			"causas_morte": {
+				"cerbero": 17,
+				"dano_direto": 103,
+				"fome": 108,
+				"sangramento": 21,
+				"sanidade": 81
+			},
+			"instancias_totais": 700,
+			"media_amputacoes": 0.02,
+			"mortes": 330,
+			"sobreviventes": 370,
+			"taxa_mortalidade_pct": 47.14
+		},
+		"patrulheiro": {
+			"amputacoes_totais": 20,
+			"causas_morte": {
+				"cerbero": 15,
+				"dano_direto": 132,
+				"fome": 127,
+				"sangramento": 26,
+				"sanidade": 6
+			},
+			"instancias_totais": 500,
+			"media_amputacoes": 0.04,
+			"mortes": 306,
+			"sobreviventes": 194,
+			"taxa_mortalidade_pct": 61.2
+		},
+		"sacerdote": {
+			"amputacoes_totais": 5,
+			"causas_morte": {
+				"cerbero": 9,
+				"dano_direto": 148,
+				"fome": 109,
+				"sangramento": 6,
+				"sanidade": 0
+			},
+			"instancias_totais": 500,
+			"media_amputacoes": 0.01,
+			"mortes": 272,
+			"sobreviventes": 228,
+			"taxa_mortalidade_pct": 54.4
+		}
+	},
+	"por_composicao": {
+		"duo_tanque_dps": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 10,
+			"expedicoes": 100,
+			"fugas_estrategicas": 1,
+			"media_amputacoes_party": 0.02,
+			"media_dia_final": 4.58,
+			"media_essencias_party": 1.15,
+			"mortes": 96,
+			"taxa_vitoria_ou_fuga_pct": 4.0,
+			"taxa_vitoria_pct": 3.0,
+			"vitorias": 3
+		},
+		"duo_util_suporte": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 33,
+			"expedicoes": 100,
+			"fugas_estrategicas": 9,
+			"media_amputacoes_party": 0.17,
+			"media_dia_final": 6.11,
+			"media_essencias_party": 1.41,
+			"mortes": 86,
+			"taxa_vitoria_ou_fuga_pct": 14.0,
+			"taxa_vitoria_pct": 5.0,
+			"vitorias": 5
+		},
+		"party_completa_balanceada": {
+			"cerbero_derrotado": 14,
+			"cerbero_encontros": 100,
+			"expedicoes": 100,
+			"fugas_estrategicas": 0,
+			"media_amputacoes_party": 0.02,
+			"media_dia_final": 7.0,
+			"media_essencias_party": 2.13,
+			"mortes": 7,
+			"taxa_vitoria_ou_fuga_pct": 93.0,
+			"taxa_vitoria_pct": 93.0,
+			"vitorias": 93
+		},
+		"party_duplo_dps": {
+			"cerbero_derrotado": 3,
+			"cerbero_encontros": 100,
+			"expedicoes": 100,
+			"fugas_estrategicas": 0,
+			"media_amputacoes_party": 0.07,
+			"media_dia_final": 7.0,
+			"media_essencias_party": 2.03,
+			"mortes": 15,
+			"taxa_vitoria_ou_fuga_pct": 85.0,
+			"taxa_vitoria_pct": 85.0,
+			"vitorias": 85
+		},
+		"solo_guerreiro": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 1,
+			"expedicoes": 100,
+			"fugas_estrategicas": 0,
+			"media_amputacoes_party": 0.02,
+			"media_dia_final": 3.45,
+			"media_essencias_party": 0.66,
+			"mortes": 100,
+			"taxa_vitoria_ou_fuga_pct": 0.0,
+			"taxa_vitoria_pct": 0.0,
+			"vitorias": 0
+		},
+		"solo_ladino": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 0,
+			"expedicoes": 100,
+			"fugas_estrategicas": 0,
+			"media_amputacoes_party": 0.06,
+			"media_dia_final": 2.51,
+			"media_essencias_party": 0.18,
+			"mortes": 100,
+			"taxa_vitoria_ou_fuga_pct": 0.0,
+			"taxa_vitoria_pct": 0.0,
+			"vitorias": 0
+		},
+		"solo_patrulheiro": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 1,
+			"expedicoes": 100,
+			"fugas_estrategicas": 1,
+			"media_amputacoes_party": 0.05,
+			"media_dia_final": 3.47,
+			"media_essencias_party": 0.66,
+			"mortes": 99,
+			"taxa_vitoria_ou_fuga_pct": 1.0,
+			"taxa_vitoria_pct": 0.0,
+			"vitorias": 0
+		},
+		"solo_sacerdote": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 1,
+			"expedicoes": 100,
+			"fugas_estrategicas": 0,
+			"media_amputacoes_party": 0.01,
+			"media_dia_final": 2.75,
+			"media_essencias_party": 0.39,
+			"mortes": 100,
+			"taxa_vitoria_ou_fuga_pct": 0.0,
+			"taxa_vitoria_pct": 0.0,
+			"vitorias": 0
+		},
+		"trio_sem_suporte": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 25,
+			"expedicoes": 100,
+			"fugas_estrategicas": 0,
+			"media_amputacoes_party": 0.0,
+			"media_dia_final": 5.47,
+			"media_essencias_party": 1.55,
+			"mortes": 89,
+			"taxa_vitoria_ou_fuga_pct": 11.0,
+			"taxa_vitoria_pct": 11.0,
+			"vitorias": 11
+		},
+		"trio_sem_tanque": {
+			"cerbero_derrotado": 0,
+			"cerbero_encontros": 83,
+			"expedicoes": 100,
+			"fugas_estrategicas": 8,
+			"media_amputacoes_party": 0.06,
+			"media_dia_final": 6.9,
+			"media_essencias_party": 1.56,
+			"mortes": 60,
+			"taxa_vitoria_ou_fuga_pct": 40.0,
+			"taxa_vitoria_pct": 32.0,
+			"vitorias": 32
+		}
+	},
+	"por_dia": {
+		"1": {
+			"alcancaram_dia": 1000,
+			"combates_no_dia": 1673,
+			"fugas_combate_no_dia": 105,
+			"mortes_no_dia": 28,
+			"taxa_morte_dia_pct": 2.8,
+			"taxa_sobrevivencia_dia_pct": 97.2,
+			"vitorias_no_dia": 0
+		},
+		"2": {
+			"alcancaram_dia": 972,
+			"combates_no_dia": 1831,
+			"fugas_combate_no_dia": 150,
+			"mortes_no_dia": 95,
+			"taxa_morte_dia_pct": 9.77,
+			"taxa_sobrevivencia_dia_pct": 90.23,
+			"vitorias_no_dia": 0
+		},
+		"3": {
+			"alcancaram_dia": 877,
+			"combates_no_dia": 1500,
+			"fugas_combate_no_dia": 124,
+			"mortes_no_dia": 197,
+			"taxa_morte_dia_pct": 22.46,
+			"taxa_sobrevivencia_dia_pct": 77.54,
+			"vitorias_no_dia": 0
+		},
+		"4": {
+			"alcancaram_dia": 680,
+			"combates_no_dia": 1152,
+			"fugas_combate_no_dia": 54,
+			"mortes_no_dia": 130,
+			"taxa_morte_dia_pct": 19.12,
+			"taxa_sobrevivencia_dia_pct": 80.88,
+			"vitorias_no_dia": 0
+		},
+		"5": {
+			"alcancaram_dia": 550,
+			"combates_no_dia": 703,
+			"fugas_combate_no_dia": 44,
+			"mortes_no_dia": 81,
+			"taxa_morte_dia_pct": 14.73,
+			"taxa_sobrevivencia_dia_pct": 85.27,
+			"vitorias_no_dia": 0
+		},
+		"6": {
+			"alcancaram_dia": 469,
+			"combates_no_dia": 632,
+			"fugas_combate_no_dia": 70,
+			"mortes_no_dia": 93,
+			"taxa_morte_dia_pct": 19.83,
+			"taxa_sobrevivencia_dia_pct": 80.17,
+			"vitorias_no_dia": 0
+		},
+		"7": {
+			"alcancaram_dia": 376,
+			"combates_no_dia": 738,
+			"fugas_combate_no_dia": 339,
+			"mortes_no_dia": 128,
+			"taxa_morte_dia_pct": 34.04,
+			"taxa_sobrevivencia_dia_pct": 65.96,
+			"vitorias_no_dia": 248
+		}
+	},
+	"resumo_global": {
+		"combates_derrota_pct": 4.56,
+		"combates_fuga_pct": 10.77,
+		"combates_vitoria_pct": 84.68,
+		"fugas_estrategicas": 19,
+		"media_turnos_por_combate": 4.0,
+		"mortes": 752,
+		"principal_causa_morte_expedicao": "dano_direto",
+		"principal_causa_morte_individual": "dano_direto",
+		"taxa_morte_pct": 75.2,
+		"taxa_vitoria_ou_fuga_pct": 24.8,
+		"taxa_vitoria_pct": 22.9,
+		"total_combates": 8229,
+		"vitorias": 229
+	},
+	"tempo_execucao_ms": 92458
+}

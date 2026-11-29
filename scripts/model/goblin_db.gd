@@ -50,7 +50,7 @@ const VARIANTES := {
     "hobgoblin": {
         "nome": "Hobgoblin",
         "mutacao": "Lendário",
-        "hp": 82.0,
+        "hp": 68.0,
         "dano": 12.0,
         "esquiva": 5,
         "xp": 220,

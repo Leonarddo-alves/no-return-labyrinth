@@ -69,6 +69,88 @@ static func estilo_barra(cor: Color) -> StyleBoxFlat:
     return s
 
 
+static func estilo_painel_metalico(alpha := 0.97) -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    s.bg_color = Color(0.030, 0.029, 0.038, alpha)
+    s.border_color = Color(0.440, 0.355, 0.210, 0.96)
+    s.set_border_width_all(2)
+    s.set_corner_radius_all(4)
+    s.shadow_color = Color(0.0, 0.0, 0.0, 0.62)
+    s.shadow_size = 10
+    s.content_margin_left = 14
+    s.content_margin_right = 14
+    s.content_margin_top = 12
+    s.content_margin_bottom = 12
+    return s
+
+
+static func estilo_painel_interno() -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    s.bg_color = Color(0.020, 0.021, 0.028, 0.94)
+    s.border_color = Color(0.245, 0.220, 0.180, 0.95)
+    s.set_border_width_all(1)
+    s.set_corner_radius_all(3)
+    s.content_margin_left = 10
+    s.content_margin_right = 10
+    s.content_margin_top = 8
+    s.content_margin_bottom = 8
+    return s
+
+
+static func estilo_aba(ativa: bool) -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    if ativa:
+        s.bg_color = Color(0.145, 0.112, 0.058, 0.98)
+        s.border_color = COR_DESTAQUE
+        s.border_width_left = 1
+        s.border_width_right = 1
+        s.border_width_top = 2
+        s.border_width_bottom = 2
+    else:
+        s.bg_color = Color(0.042, 0.042, 0.052, 0.90)
+        s.border_color = Color(0.220, 0.200, 0.175, 0.85)
+        s.set_border_width_all(1)
+    s.set_corner_radius_all(3)
+    s.content_margin_left = 14
+    s.content_margin_right = 14
+    s.content_margin_top = 7
+    s.content_margin_bottom = 7
+    return s
+
+
+static func estilo_slot_item(cor_borda: Color, destaque := false, bloqueado := false) -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    if bloqueado:
+        s.bg_color = Color(0.110, 0.032, 0.032, 0.94)
+        s.border_color = Color(0.660, 0.200, 0.180, 0.95)
+        s.set_border_width_all(2)
+    else:
+        s.bg_color = Color(0.068, 0.064, 0.072, 0.98) if destaque else Color(0.036, 0.038, 0.048, 0.95)
+        s.border_color = cor_borda.lightened(0.20) if destaque else cor_borda
+        s.set_border_width_all(2 if destaque else 1)
+    s.set_corner_radius_all(3)
+    s.content_margin_left = 5
+    s.content_margin_right = 5
+    s.content_margin_top = 4
+    s.content_margin_bottom = 4
+    return s
+
+
+static func estilo_tooltip() -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    s.bg_color = Color(0.022, 0.022, 0.030, 0.97)
+    s.border_color = Color(0.640, 0.500, 0.260, 0.98)
+    s.set_border_width_all(2)
+    s.set_corner_radius_all(4)
+    s.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
+    s.shadow_size = 8
+    s.content_margin_left = 12
+    s.content_margin_right = 12
+    s.content_margin_top = 10
+    s.content_margin_bottom = 10
+    return s
+
+
 static func _estilo_linha() -> StyleBoxLine:
     var s := StyleBoxLine.new()
     s.color = COR_BORDA

@@ -86,7 +86,9 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
         eventos["tocha_apagada"] = true
 
     var dreno_sanidade := SANIDADE_POR_TURNO + jogador.dreno_sanidade_amaldicoado()
-    if tocha <= 0.0 and not em_luz_fogueira:
+    if em_luz_fogueira:
+        dreno_sanidade *= 0.80
+    elif tocha <= 0.0:
         dreno_sanidade *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
     if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_sanidade *= 2.5
@@ -146,7 +148,7 @@ func descansar(jogador: PlayerCharacter, perto_fogueira := false) -> Dictionary:
         dreno_san *= 2.0
     sanidade = maxf(0.0, sanidade - dreno_san * multiplicador)
     if perto_fogueira:
-        sanidade = minf(100.0, sanidade + 15.0)
+        sanidade = minf(100.0, sanidade + 20.0)
         eventos["sono_fogueira"] = true
 
     if fome < LIMIAR_FOME_CRITICA:

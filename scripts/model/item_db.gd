@@ -3,14 +3,29 @@ extends RefCounted
 ## Catálogo de itens do Andar 1: equipamentos, consumíveis, tesouros, saques e itens nomeados.
 ## Sem trava de classe: cada peça apenas declara a aptidão recomendada.
 
-const SLOTS := ["mao_principal", "mao_secundaria", "armadura", "colar", "anel"]
+const SLOTS := ["elmo", "colar", "armadura", "mao_principal", "mao_secundaria", "anel"]
 
 const NOMES_SLOTS := {
+    "elmo": "Elmo",
+    "colar": "Colar",
+    "armadura": "Armadura",
     "mao_principal": "Mão Principal",
     "mao_secundaria": "Mão Secundária",
-    "armadura": "Armadura",
-    "colar": "Colar",
     "anel": "Anel",
+}
+
+const CORES_RARIDADE := {
+    "comum": Color(0.46, 0.45, 0.42, 1.0),
+    "incomum": Color(0.36, 0.68, 0.44, 1.0),
+    "raro": Color(0.36, 0.60, 0.88, 1.0),
+    "nomeado": Color(0.92, 0.72, 0.28, 1.0),
+}
+
+const NOMES_RARIDADE := {
+    "comum": "Comum",
+    "incomum": "Incomum",
+    "raro": "Raro",
+    "nomeado": "Nomeado",
 }
 
 const DEFS := {
@@ -69,6 +84,18 @@ const DEFS := {
         "durabilidade_max": 50, "valor_ouro": 36, "defesa": 0.06,
         "bonus": {"INT": 1},
         "aptidao": {"atributo": "INT", "valor": 4}, "descricao": "Tecido gasto, cheiro de pó.",
+    },
+    "capuz_couro": {
+        "nome": "Capuz de Couro", "tipo": "elmo", "slot": "elmo", "peso": 0.7,
+        "durabilidade_max": 55, "valor_ouro": 38, "defesa": 0.05, "raridade": "incomum",
+        "bonus": {"PER": 1},
+        "descricao": "Protege a cabeça nas galerias e apura a visão no escuro.",
+    },
+    "elmo_ferro": {
+        "nome": "Elmo de Ferro Batido", "tipo": "elmo", "slot": "elmo", "peso": 2.2,
+        "durabilidade_max": 72, "valor_ouro": 68, "defesa": 0.09, "raridade": "raro",
+        "bonus": {"VIT": 1},
+        "aptidao": {"atributo": "VIT", "valor": 5}, "descricao": "Casco forjado que absorve golpes pesados na cabeça.",
     },
     # Equipamentos dropados por monstros do Andar 1
     "adaga_enferrujada": {
@@ -276,7 +303,69 @@ static func usa(id: String) -> bool:
 
 static func tem_durabilidade(id: String) -> bool:
     var t := tipo(id)
-    return (t == "arma" or t == "escudo" or t == "armadura") and int(dados(id).get("durabilidade_max", 0)) > 0
+    return (t == "arma" or t == "escudo" or t == "armadura" or t == "elmo") and int(dados(id).get("durabilidade_max", 0)) > 0
+
+
+static func raridade(id: String) -> String:
+    if nomeado(id):
+        return "nomeado"
+    var d := dados(id)
+    if d.has("raridade"):
+        return String(d["raridade"])
+    var val := int(d.get("valor_ouro", 0))
+    if val >= 80:
+        return "raro"
+    if val >= 45 or not Dictionary(d.get("bonus", {})).is_empty():
+        return "incomum"
+    return "comum"
+
+
+static func nome_raridade(rar: String) -> String:
+    return String(NOMES_RARIDADE.get(rar, "Comum"))
+
+
+static func cor_raridade(id: String) -> Color:
+    return CORES_RARIDADE.get(raridade(id), CORES_RARIDADE["comum"])
+
+
+static func sigla_item(id: String) -> String:
+    if id == "item_desconhecido":
+        return "???"
+    if FoodDB.eh_comida(id):
+        return "COM"
+    match tipo(id):
+        "elmo":
+            return "ELM"
+        "armadura":
+            return "ARM"
+        "escudo":
+            return "ESC"
+        "colar":
+            return "COL"
+        "anel":
+            return "ANL"
+        "tocha":
+            return "TOC"
+        "oleo":
+            return "OLE"
+        "mapa":
+            return "MAP"
+        "tesouro":
+            return "TES"
+        "tempero":
+            return "TMP"
+        "arma":
+            if id.begins_with("arco"):
+                return "ARC"
+            if id.begins_with("adaga") or id.begins_with("faca") or id == "presa_trplice":
+                return "ADG"
+            if id.begins_with("maca") or id.begins_with("clava"):
+                return "MAC"
+            if id.begins_with("cajado"):
+                return "CAJ"
+            return "ESP"
+        _:
+            return "ITM"
 
 
 static func durabilidade_max(id: String) -> int:
@@ -355,16 +444,18 @@ static func gerar_saque_inimigo(variante: String, rng: RandomNumberGenerator) ->
 
 static func kit_inicial(classe_id: String) -> Dictionary:
     var equipados := {
+        "elmo": "",
+        "colar": "",
+        "armadura": "",
         "mao_principal": "faca",
         "mao_secundaria": "tocha",
-        "armadura": "",
-        "colar": "",
         "anel": "",
     }
     var extra: Array = []
     match classe_id:
         "guerreiro":
             equipados["mao_principal"] = "espada_longa"
+            equipados["armadura"] = "armadura_couro"
             extra.append("escudo")
         "ladino":
             equipados["mao_principal"] = "adaga"

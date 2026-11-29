@@ -54,7 +54,7 @@ const PALADAR_CLASSE := {
 		"nojos": ["racao", "crua"],
 		"tolerancia_monstro": 1.00,
 		"comida_inicial": "pao_queijo_frutas",
-		"iniciais": [{"tamanho": "Pequena", "qtd": 3}],
+		"iniciais": [{"tamanho": "Media", "qtd": 2}, {"tamanho": "Pequena", "qtd": 1}],
 	},
 	"patrulheiro": {
 		"gostos": ["caca", "assada"],

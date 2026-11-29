@@ -333,7 +333,7 @@ func multiplicador_reducao_armadura() -> float:
 	if classe_id == "guerreiro":
 		reducao += 0.08
 	if inventario != null:
-		for slot in ["armadura", "mao_secundaria"]:
+		for slot in ["elmo", "armadura", "mao_secundaria"]:
 			var e := inventario.entrada_equipada(slot)
 			if e.is_empty() or Inventory.item_quebrado(e):
 				continue
@@ -342,6 +342,39 @@ func multiplicador_reducao_armadura() -> float:
 				var est := Inventory.estado_durabilidade(e)
 				reducao += def * float(est.get("mult", 1.0))
 	return clampf(1.0 - reducao, 0.45, 1.0)
+
+
+func total_power() -> int:
+	var soma_atrib := atributo_efetivo("FOR") + atributo_efetivo("VIT") + atributo_efetivo("AGI") + atributo_efetivo("INT") + atributo_efetivo("PER")
+	var poder := float(soma_atrib) * 4.0 + float(nivel - 1) * 12.0 + float(elder_path_nivel) * 22.0
+	if inventario != null:
+		for slot in ItemDB.SLOTS:
+			var e := inventario.entrada_equipada(slot)
+			if e.is_empty() or Inventory.item_quebrado(e):
+				continue
+			var iid := String(e.get("id", ""))
+			var dur := Inventory.durabilidade_ratio(e)
+			poder += ItemDB.defesa_item(iid) * 180.0 * dur
+			poder += float(ItemDB.valor_ouro(iid)) * 0.22 * dur
+			if ItemDB.nomeado(iid):
+				poder += 20.0
+	for slot_ess in essencias:
+		if slot_ess == null:
+			continue
+		var rank := EssenciaDB.rank(String(slot_ess))
+		match rank:
+			"Boss":
+				poder += 65.0
+			"Lendário":
+				poder += 46.0
+			"Épico":
+				poder += 34.0
+			"Raro":
+				poder += 26.0
+			_:
+				poder += 18.0
+	poder -= float(membros_perdidos()) * 12.0
+	return maxi(1, roundi(poder))
 
 
 func arma_quebrada() -> bool:
@@ -520,6 +553,17 @@ func amputar_membro(membro_id: String) -> bool:
 	panico_party_aura = true
 	sangramento_grave = true
 	aplicar_ferimento("sangramento", 12)
+	if inventario != null:
+		if membro_id == "braco_dir":
+			if not inventario.entrada_equipada("mao_principal").is_empty():
+				inventario.desequipar("mao_principal")
+		elif membro_id == "braco_esq":
+			if not inventario.entrada_equipada("mao_secundaria").is_empty():
+				inventario.desequipar("mao_secundaria")
+			var principal := inventario.item_equipado("mao_principal")
+			if principal != "" and ItemDB.maos(principal) == 2:
+				inventario.desequipar("mao_principal")
+		atualizar_peso()
 	return true
 
 

@@ -1,6 +1,8 @@
 class_name InventoryScreen
 extends Control
-## Inventário (tecla I): equipado no corpo à esquerda, mochila à direita.
+## Menu Integrado Dark Fantasy estilo Diablo (teclas I / C):
+## Unifica Inventário, Silhueta Interativa (Paper Doll), HUD Anatômica, Total Power,
+## Seletor de Party (até 4), Essências & Ancião, Títulos & Histórico e Guia.
 
 signal alterado
 signal evento(texto: String)
@@ -9,440 +11,877 @@ signal ruido_emitido(metros: float)
 signal equipar_mapa(entrada: Dictionary)
 signal descartar_mapa(entrada: Dictionary)
 
+const ABAS := [
+	["equipamento", "Equipamento & Corpo"],
+	["essencias", "Essências & Ancião"],
+	["historico", "Títulos & Histórico"],
+	["guia", "Guia"],
+]
+
 var _run
 var _rng := RandomNumberGenerator.new()
-var _col_equip: VBoxContainer
-var _col_mochila: VBoxContainer
+var _aba_atual := "equipamento"
+
+# Cabeçalho + Seletor de Party + Total Power
+var _lbl_identidade: Label
+var _lbl_total_power: Label
+var _party_box: HBoxContainer
+var _botoes_abas: Dictionary = {}
+
+# Conteúdo das 4 abas
+var _container_abas: Control
+var _painel_aba_equip: Control
+var _painel_aba_ess: Control
+var _painel_aba_hist: Control
+var _painel_aba_guia: Control
+
+# Aba 1: Equipamento & Corpo
+var _paper_doll: PaperDollView
+var _atrib_box: HBoxContainer
+var _lbl_pontos: Label
+var _lbl_pocoes: Label
+var _btn_pocao: Button
+var _grid_mochila: GridContainer
 var _peso: Label
-var _estado: Label
 var _tocha: Label
-var _dica: Label
+var _estado: Label
 var _btn_auto_comida: Button
+
+# Aba 2: Essências & Ancião
+var _box_essencias: VBoxContainer
+var _lbl_ess_contagem: Label
+var _lbl_ess_nota: Label
+var _box_anciao: VBoxContainer
+var _lbl_anciao_status: Label
+
+# Aba 3: Títulos & Histórico
+var _box_historico: VBoxContainer
+
+# Tooltip flutuante comparativo
+var _tooltip: ItemTooltipPanel
 
 
 func _ready() -> void:
-    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    mouse_filter = Control.MOUSE_FILTER_STOP
-    visible = false
-    _montar()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_montar()
 
 
 func _montar() -> void:
-    var fundo := ColorRect.new()
-    fundo.color = Color(0.006, 0.006, 0.010, 0.80)
-    fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    add_child(fundo)
+	var fundo := ColorRect.new()
+	fundo.color = Color(0.006, 0.006, 0.011, 0.84)
+	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(fundo)
 
-    var margem := MarginContainer.new()
-    margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    margem.add_theme_constant_override("margin_left", 40)
-    margem.add_theme_constant_override("margin_right", 40)
-    margem.add_theme_constant_override("margin_top", 32)
-    margem.add_theme_constant_override("margin_bottom", 32)
-    margem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(margem)
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margem.add_theme_constant_override("margin_left", 28)
+	margem.add_theme_constant_override("margin_right", 28)
+	margem.add_theme_constant_override("margin_top", 20)
+	margem.add_theme_constant_override("margin_bottom", 20)
+	margem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margem)
 
-    var painel := PanelContainer.new()
-    painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.985))
-    margem.add_child(painel)
+	var painel := PanelContainer.new()
+	painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.98))
+	margem.add_child(painel)
 
-    var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", 10)
-    painel.add_child(col)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	painel.add_child(col)
 
-    var cabecalho := HBoxContainer.new()
-    cabecalho.add_theme_constant_override("separation", 12)
-    col.add_child(cabecalho)
-    var tit := ThemeFactory.titulo("MOCHILA E EQUIPAMENTOS", 18, ThemeFactory.COR_DESTAQUE, 3)
-    tit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    cabecalho.add_child(tit)
-    var fechar := Button.new()
-    fechar.text = "I  fechar"
-    fechar.custom_minimum_size = Vector2(110, 30)
-    fechar.add_theme_font_size_override("font_size", 11)
-    fechar.pressed.connect(fechar_tela)
-    cabecalho.add_child(fechar)
+	# --- TOPO: Identidade + Total Power + Botão Fechar ---
+	var cab := HBoxContainer.new()
+	cab.add_theme_constant_override("separation", 12)
+	col.add_child(cab)
 
-    col.add_child(HSeparator.new())
+	_lbl_identidade = ThemeFactory.titulo("GRIMÓRIO DO AVENTUREIRO", 17, ThemeFactory.COR_DESTAQUE, 3)
+	_lbl_identidade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab.add_child(_lbl_identidade)
 
-    var corpo := HBoxContainer.new()
-    corpo.add_theme_constant_override("separation", 18)
-    corpo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col.add_child(corpo)
+	var badge_pwr := PanelContainer.new()
+	badge_pwr.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.140, 0.105, 0.052, 0.96), ThemeFactory.COR_DESTAQUE))
+	cab.add_child(badge_pwr)
+	_lbl_total_power = ThemeFactory.titulo("TOTAL POWER  0", 13, Color(0.98, 0.84, 0.44), 2)
+	badge_pwr.add_child(_lbl_total_power)
 
-    var painel_equip := PanelContainer.new()
-    painel_equip.custom_minimum_size = Vector2(400, 0)
-    painel_equip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    painel_equip.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.032, 0.040, 0.90), ThemeFactory.COR_BORDA))
-    corpo.add_child(painel_equip)
-    var col_equip := VBoxContainer.new()
-    col_equip.add_theme_constant_override("separation", 6)
-    painel_equip.add_child(col_equip)
-    col_equip.add_child(ThemeFactory.rotulo("EQUIPADO NO CORPO  (isento de imposto futuro)", 11, ThemeFactory.COR_TEXTO_FRACO))
-    _col_equip = VBoxContainer.new()
-    _col_equip.add_theme_constant_override("separation", 6)
-    _col_equip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col_equip.add_child(_col_equip)
+	var fechar := Button.new()
+	fechar.text = "Fechar (I / C / Esc)"
+	fechar.custom_minimum_size = Vector2(142, 30)
+	fechar.add_theme_font_size_override("font_size", 10)
+	fechar.pressed.connect(fechar_tela)
+	cab.add_child(fechar)
 
-    var painel_mochila := PanelContainer.new()
-    painel_mochila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    painel_mochila.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    painel_mochila.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.032, 0.040, 0.90), ThemeFactory.COR_BORDA))
-    corpo.add_child(painel_mochila)
-    var col_mochila := VBoxContainer.new()
-    col_mochila.add_theme_constant_override("separation", 6)
-    painel_mochila.add_child(col_mochila)
-    col_mochila.add_child(ThemeFactory.rotulo("MOCHILA  (sujeita ao imposto futuro de 25%)", 11, ThemeFactory.COR_TEXTO_FRACO))
-    var rolagem := ScrollContainer.new()
-    rolagem.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    col_mochila.add_child(rolagem)
-    _col_mochila = VBoxContainer.new()
-    _col_mochila.add_theme_constant_override("separation", 5)
-    _col_mochila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rolagem.add_child(_col_mochila)
+	# --- SELETOR DE PARTY (até 4 retratos) + ABAS ---
+	var barra_nav := HBoxContainer.new()
+	barra_nav.add_theme_constant_override("separation", 12)
+	col.add_child(barra_nav)
 
-    col.add_child(HSeparator.new())
+	_party_box = HBoxContainer.new()
+	_party_box.add_theme_constant_override("separation", 6)
+	barra_nav.add_child(_party_box)
 
-    var rodape := HBoxContainer.new()
-    rodape.add_theme_constant_override("separation", 18)
-    col.add_child(rodape)
-    _peso = ThemeFactory.rotulo("", 12, ThemeFactory.COR_TEXTO)
-    _peso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rodape.add_child(_peso)
-    _tocha = ThemeFactory.rotulo("", 12, ThemeFactory.COR_TEXTO_FRACO)
-    rodape.add_child(_tocha)
-    _btn_auto_comida = Button.new()
-    _btn_auto_comida.custom_minimum_size = Vector2(210, 26)
-    _btn_auto_comida.add_theme_font_size_override("font_size", 10)
-    _btn_auto_comida.tooltip_text = "Alterna Comida Automática (ajuste o limiar no menu Esc)."
-    _btn_auto_comida.pressed.connect(_alternar_auto_comida)
-    rodape.add_child(_btn_auto_comida)
+	var esp := Control.new()
+	esp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	barra_nav.add_child(esp)
 
-    _estado = ThemeFactory.rotulo("", 12, ThemeFactory.COR_ALERTA)
-    col.add_child(_estado)
+	var abas_box := HBoxContainer.new()
+	abas_box.add_theme_constant_override("separation", 5)
+	barra_nav.add_child(abas_box)
+	for par in ABAS:
+		var aid := String(par[0])
+		var anome := String(par[1])
+		var ba := Button.new()
+		ba.text = anome
+		ba.add_theme_font_size_override("font_size", 11)
+		ba.pressed.connect(func() -> void: selecionar_aba(aid))
+		abas_box.add_child(ba)
+		_botoes_abas[aid] = ba
 
-    _dica = ThemeFactory.rotulo("Clique para equipar, guardar, identificar ou usar. B larga a mochila no chão da caverna.", 10, ThemeFactory.COR_TEXTO_FRACO)
-    _dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    col.add_child(_dica)
+	col.add_child(HSeparator.new())
 
+	# --- CONTEÚDO DAS ABAS ---
+	_container_abas = Control.new()
+	_container_abas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_container_abas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(_container_abas)
+
+	_montar_aba_equipamento()
+	_montar_aba_essencias()
+	_montar_aba_historico()
+	_montar_aba_guia()
+
+	# Tooltip flutuante comparativo (sempre acima de tudo)
+	_tooltip = ItemTooltipPanel.new()
+	add_child(_tooltip)
+
+
+func _montar_aba_equipamento() -> void:
+	var raiz := VBoxContainer.new()
+	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	raiz.add_theme_constant_override("separation", 8)
+	_container_abas.add_child(raiz)
+	_painel_aba_equip = raiz
+
+	var corpo := HBoxContainer.new()
+	corpo.add_theme_constant_override("separation", 14)
+	corpo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	raiz.add_child(corpo)
+
+	# ESQUERDA: Silhueta Paper Doll + Atributos + Poções
+	var p_esq := PanelContainer.new()
+	p_esq.custom_minimum_size = Vector2(390, 0)
+	p_esq.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_esq.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	corpo.add_child(p_esq)
+
+	var col_e := VBoxContainer.new()
+	col_e.add_theme_constant_override("separation", 6)
+	p_esq.add_child(col_e)
+
+	col_e.add_child(ThemeFactory.titulo("EQUIPAMENTO & ANATOMIA", 11, ThemeFactory.COR_TEXTO_FRACO, 2))
+
+	_paper_doll = PaperDollView.new()
+	_paper_doll.slot_clicado.connect(_ao_clicar_slot_equip)
+	_paper_doll.slot_hover_iniciou.connect(_ao_hover_slot_equip)
+	_paper_doll.slot_hover_saiu.connect(_ocultar_tooltip)
+	_paper_doll.item_solto_no_slot.connect(_ao_soltar_no_equip)
+	col_e.add_child(_paper_doll)
+
+	col_e.add_child(HSeparator.new())
+
+	var cab_atrib := HBoxContainer.new()
+	col_e.add_child(cab_atrib)
+	var tit_atrib := ThemeFactory.rotulo("ATRIBUTOS", 10, ThemeFactory.COR_TEXTO_FRACO)
+	tit_atrib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab_atrib.add_child(tit_atrib)
+	_lbl_pontos = ThemeFactory.rotulo("", 10, ThemeFactory.COR_DESTAQUE)
+	cab_atrib.add_child(_lbl_pontos)
+
+	_atrib_box = HBoxContainer.new()
+	_atrib_box.add_theme_constant_override("separation", 4)
+	col_e.add_child(_atrib_box)
+
+	var linha_pocao := HBoxContainer.new()
+	linha_pocao.add_theme_constant_override("separation", 8)
+	col_e.add_child(linha_pocao)
+	_lbl_pocoes = ThemeFactory.rotulo("Poções: x3", 11, Color(0.60, 0.82, 0.58))
+	_lbl_pocoes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	linha_pocao.add_child(_lbl_pocoes)
+	_btn_pocao = Button.new()
+	_btn_pocao.text = "Beber Poção (Q)"
+	_btn_pocao.custom_minimum_size = Vector2(124, 24)
+	_btn_pocao.add_theme_font_size_override("font_size", 10)
+	_btn_pocao.pressed.connect(func() -> void: pedir_pocao.emit())
+	linha_pocao.add_child(_btn_pocao)
+
+	# DIREITA: Mochila em grade estilizada (Diablo-style)
+	var p_dir := PanelContainer.new()
+	p_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_dir.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_dir.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	corpo.add_child(p_dir)
+
+	var col_d := VBoxContainer.new()
+	col_d.add_theme_constant_override("separation", 6)
+	p_dir.add_child(col_d)
+
+	var cab_m := HBoxContainer.new()
+	col_d.add_child(cab_m)
+	var tit_m := ThemeFactory.titulo("MOCHILA  (clique ou arraste para equipar · botão direito identifica/descarta)", 10, ThemeFactory.COR_TEXTO_FRACO, 1)
+	tit_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab_m.add_child(tit_m)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col_d.add_child(scroll)
+
+	_grid_mochila = GridContainer.new()
+	_grid_mochila.columns = 6
+	_grid_mochila.add_theme_constant_override("h_separation", 7)
+	_grid_mochila.add_theme_constant_override("v_separation", 7)
+	_grid_mochila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_grid_mochila)
+
+	# RODAPÉ DA ABA EQUIPAMENTO
+	var rodape := HBoxContainer.new()
+	rodape.add_theme_constant_override("separation", 14)
+	raiz.add_child(rodape)
+	_peso = ThemeFactory.rotulo("", 11, ThemeFactory.COR_TEXTO)
+	_peso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rodape.add_child(_peso)
+	_tocha = ThemeFactory.rotulo("", 11, ThemeFactory.COR_TEXTO_FRACO)
+	rodape.add_child(_tocha)
+	_btn_auto_comida = Button.new()
+	_btn_auto_comida.custom_minimum_size = Vector2(204, 26)
+	_btn_auto_comida.add_theme_font_size_override("font_size", 10)
+	_btn_auto_comida.pressed.connect(_alternar_auto_comida)
+	rodape.add_child(_btn_auto_comida)
+
+	_estado = ThemeFactory.rotulo("", 11, ThemeFactory.COR_ALERTA)
+	raiz.add_child(_estado)
+
+
+func _montar_aba_essencias() -> void:
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.add_theme_constant_override("separation", 14)
+	h.visible = false
+	_container_abas.add_child(h)
+	_painel_aba_ess = h
+
+	# Coluna Esquerda: 5 Slots Fixos de Essências
+	var p_ess := PanelContainer.new()
+	p_ess.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_ess.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_ess.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	h.add_child(p_ess)
+
+	var col_e := VBoxContainer.new()
+	col_e.add_theme_constant_override("separation", 6)
+	p_ess.add_child(col_e)
+
+	var cab_e := HBoxContainer.new()
+	col_e.add_child(cab_e)
+	var te := ThemeFactory.titulo("ESSÊNCIAS ABSORVIDAS (5 SLOTS)", 12, ThemeFactory.COR_DESTAQUE, 2)
+	te.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab_e.add_child(te)
+	_lbl_ess_contagem = ThemeFactory.rotulo("0/5", 12, ThemeFactory.COR_DESTAQUE)
+	cab_e.add_child(_lbl_ess_contagem)
+	col_e.add_child(HSeparator.new())
+
+	var sc_e := ScrollContainer.new()
+	sc_e.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_e.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col_e.add_child(sc_e)
+	_box_essencias = VBoxContainer.new()
+	_box_essencias.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_essencias.add_theme_constant_override("separation", 6)
+	sc_e.add_child(_box_essencias)
+
+	_lbl_ess_nota = ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO_FRACO)
+	_lbl_ess_nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col_e.add_child(_lbl_ess_nota)
+
+	# Coluna Direita: Caminhos do Ancião (5 trilhas × níveis 1..5 da classe ativa)
+	var p_anc := PanelContainer.new()
+	p_anc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_anc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_anc.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	h.add_child(p_anc)
+
+	var col_a := VBoxContainer.new()
+	col_a.add_theme_constant_override("separation", 6)
+	p_anc.add_child(col_a)
+
+	var cab_a := HBoxContainer.new()
+	col_a.add_child(cab_a)
+	var ta := ThemeFactory.titulo("CAMINHOS DO ANCIÃO (5 TRILHAS · NV 1–5)", 12, ThemeFactory.COR_DESTAQUE, 2)
+	ta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab_a.add_child(ta)
+	_lbl_anciao_status = ThemeFactory.rotulo("", 11, ThemeFactory.COR_TEXTO)
+	cab_a.add_child(_lbl_anciao_status)
+	col_a.add_child(HSeparator.new())
+
+	var sc_a := ScrollContainer.new()
+	sc_a.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_a.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col_a.add_child(sc_a)
+	_box_anciao = VBoxContainer.new()
+	_box_anciao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_anciao.add_theme_constant_override("separation", 6)
+	sc_a.add_child(_box_anciao)
+
+
+func _montar_aba_historico() -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	p.visible = false
+	_container_abas.add_child(p)
+	_painel_aba_hist = p
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+
+	_box_historico = VBoxContainer.new()
+	_box_historico.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_historico.add_theme_constant_override("separation", 8)
+	sc.add_child(_box_historico)
+
+
+func _montar_aba_guia() -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	p.visible = false
+	_container_abas.add_child(p)
+	_painel_aba_guia = p
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 8)
+	sc.add_child(col)
+
+	var secoes := [
+		["AS 4 CLASSES ATIVAS",
+			"• Guerreiro (Tanque): Defesa alta, armadura inicial, bloqueio de 70% e proteção do grupo.\n" +
+			"• Ladino (DPS): Alto dano físico, críticos em membros/cabeça e corte de tendão com sangramento.\n" +
+			"• Patrulheiro (Utilidade): Combate à distância, detecção de armadilhas e mapa de giz confiável.\n" +
+			"• Sacerdote (Suporte): Prece que estanca sangramentos e recupera Sanidade de toda a party."],
+		["COMBATE POR PARTES & AMPUTAÇÃO",
+			"• Cada integrante vivo tem limite de 2 ações ofensivas por turno. Aliados podem ser controlados manualmente ou em modo automático (Ofensivo / Defensivo / Suporte).\n" +
+			"• Braços amputados bloqueiam mecanicamente o slot de mão correspondente (Braço Dir. = Mão Principal; Braço Esq. = Mão Secundária e armas de 2 mãos)."],
+		["PROGRESSÃO: ESSÊNCIAS & CAMINHOS DO ANCIÃO",
+			"• Essências: 5 slots fixos por personagem. Concedem atributos, passivas e ativas permanentes.\n" +
+			"• Caminhos do Ancião: 5 trilhas exclusivas por classe base, escolha única irreversível (níveis 1 a 5)."],
+		["SOBREVIVÊNCIA, LUZ NATURAL & CIDADE",
+			"• Fendas de luz natural e fogueiras reduzem o dreno de Sanidade e protegem contra o breu.\n" +
+			"• Na Cidade (modo pacífico), use a Taverna, o Mercador/Baú Persistente, o Cemitério e o Mapa Rápido (M)."],
+	]
+	for sec in secoes:
+		col.add_child(ThemeFactory.titulo(String(sec[0]), 12, ThemeFactory.COR_DESTAQUE, 2))
+		var l := ThemeFactory.rotulo(String(sec[1]), 11, ThemeFactory.COR_TEXTO)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(l)
+		col.add_child(HSeparator.new())
+
+
+# ---------------------------------------------------------------- ciclo de vida / input
 
 func _input(ev: InputEvent) -> void:
-    if not visible:
-        return
-    if ev.is_action_pressed("ui_cancel") or ev.is_action_pressed("inventario"):
-        fechar_tela()
-        get_viewport().set_input_as_handled()
+	if not visible:
+		return
+	if ev.is_action_pressed("ui_cancel") or ev.is_action_pressed("inventario") or ev.is_action_pressed("ficha"):
+		fechar_tela()
+		get_viewport().set_input_as_handled()
 
 
-func alternar(run) -> void:
-    if visible:
-        fechar_tela()
-    else:
-        abrir(run)
+func alternar(run, aba_inicial := "equipamento") -> void:
+	if visible and _aba_atual == aba_inicial:
+		fechar_tela()
+	else:
+		abrir(run, aba_inicial)
 
 
-func abrir(run) -> void:
-    _run = run
-    atualizar()
-    visible = true
+func abrir(run, aba_inicial := "equipamento") -> void:
+	_run = run
+	_aba_atual = aba_inicial
+	visible = true
+	atualizar()
 
 
 func fechar_tela() -> void:
-    visible = false
+	visible = false
+	_ocultar_tooltip()
 
+
+func selecionar_aba(aba_id: String) -> void:
+	_aba_atual = aba_id
+	_ocultar_tooltip()
+	atualizar()
+
+
+# ---------------------------------------------------------------- atualização completa
 
 func atualizar() -> void:
-    if _col_equip == null:
-        return
-    for filho in _col_equip.get_children():
-        _col_equip.remove_child(filho)
-        filho.queue_free()
-    for filho in _col_mochila.get_children():
-        _col_mochila.remove_child(filho)
-        filho.queue_free()
-    if _run == null or _run.player == null:
-        return
-    var p: PlayerCharacter = _run.player
-    p.atualizar_peso()
-    var inv: Inventory = p.inventario
+	if _run == null or _run.player == null:
+		return
+	var p: PlayerCharacter = _run.player
+	p.atualizar_peso()
 
-    for slot in ItemDB.SLOTS:
-        var linha := HBoxContainer.new()
-        linha.add_theme_constant_override("separation", 8)
-        _col_equip.add_child(linha)
-        var nome_slot := ThemeFactory.rotulo(String(ItemDB.NOMES_SLOTS.get(slot, slot)), 11, ThemeFactory.COR_TEXTO_FRACO)
-        nome_slot.custom_minimum_size = Vector2(126, 0)
-        linha.add_child(nome_slot)
-        var entrada := inv.entrada_equipada(slot)
-        if entrada.is_empty():
-            var vazio := ThemeFactory.rotulo("— vazio —", 11, Color(0.420, 0.405, 0.380))
-            vazio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-            linha.add_child(vazio)
-            continue
-        var id := String(entrada.get("id", ""))
-        var identificado := bool(entrada.get("identificado", true))
-        var cor := ThemeFactory.COR_DESTAQUE if ItemDB.nomeado(id) else ThemeFactory.COR_TEXTO
-        var dur_est := Inventory.estado_durabilidade(entrada)
-        var dur_tag := String(dur_est.get("tag", ""))
-        if int(dur_est.get("nivel", 0)) > 0:
-            cor = dur_est.get("cor", cor)
-        if inv.slot_amaldicoado(slot):
-            cor = Color(0.930, 0.330, 0.280)
-        var botao := Button.new()
-        var rot_nome := ItemDB.nome(id) if identificado else "Item Não-Identificado"
-        if identificado and dur_tag != "":
-            rot_nome += " " + dur_tag
-        botao.text = rot_nome
-        botao.alignment = HORIZONTAL_ALIGNMENT_LEFT
-        botao.clip_text = true
-        botao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        botao.add_theme_font_size_override("font_size", 11)
-        botao.add_theme_color_override("font_color", cor)
-        if identificado:
-            var dica := ItemDB.descricao(id)
-            if ItemDB.tem_durabilidade(id):
-                dica += "\nDurabilidade: %s\nReparável no Ferreiro da Cidade (~%d ouro)." % [
-                    Inventory.texto_durabilidade(entrada), Inventory.calcular_custo_reparo(entrada)
-                ]
-            dica += "\nClique para guardar na mochila."
-            botao.tooltip_text = dica
-            botao.pressed.connect(_desequipar.bind(slot))
-        else:
-            botao.tooltip_text = "Equipado sem identificação. Clique para identificar e destravar o slot."
-            botao.pressed.connect(_identificar_slot.bind(slot))
-        linha.add_child(botao)
-        var peso := ThemeFactory.rotulo("%.1f kg" % ItemDB.peso(id, entrada), 10, ThemeFactory.COR_TEXTO_FRACO)
-        linha.add_child(peso)
+	var dados_cls := GameDB.classe(p.classe_id)
+	_lbl_identidade.text = "%s  ·  %s (%s)  ·  Nv %d" % [
+		p.nome.to_upper(), p.classe_base, String(dados_cls.get("papel", "")), p.nivel
+	]
+	_lbl_total_power.text = "TOTAL POWER  %d" % p.total_power()
 
-    var linha_pocao := HBoxContainer.new()
-    linha_pocao.add_theme_constant_override("separation", 8)
-    _col_equip.add_child(linha_pocao)
-    var nome_pocao := ThemeFactory.rotulo("Poções de Cura", 11, ThemeFactory.COR_TEXTO_FRACO)
-    nome_pocao.custom_minimum_size = Vector2(126, 0)
-    linha_pocao.add_child(nome_pocao)
-    var qtd_pocao := ThemeFactory.rotulo("x%d" % p.pocoes, 12, Color(0.640, 0.800, 0.600))
-    qtd_pocao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    linha_pocao.add_child(qtd_pocao)
-    var beber := Button.new()
-    beber.text = "Beber (Q)"
-    beber.add_theme_font_size_override("font_size", 10)
-    beber.disabled = p.pocoes <= 0 or p.em_combate
-    beber.tooltip_text = "Só fora de combate."
-    beber.pressed.connect(func(): pedir_pocao.emit())
-    linha_pocao.add_child(beber)
+	_atualizar_seletor_party()
+	_atualizar_botoes_abas()
 
-    for entrada in inv.mochila:
-        _criar_linha_item(entrada, p)
+	_painel_aba_equip.visible = _aba_atual == "equipamento"
+	_painel_aba_ess.visible = _aba_atual == "essencias"
+	_painel_aba_hist.visible = _aba_atual == "historico"
+	_painel_aba_guia.visible = _aba_atual == "guia"
 
-    var total := inv.peso_mochila() + inv.peso_equipado()
-    _peso.text = "Mochila: %.1f / %d kg  ·  Equipado: %.1f kg  ·  Total: %.1f kg" % [
-        inv.peso_mochila(), roundi(p.capacidade_peso()), inv.peso_equipado(), total
-    ]
-    _tocha.text = "Tocha na mão: sim — luz plena" if p.tocha_na_mao() else "Tocha guardada — penumbra/escuro"
-    _tocha.add_theme_color_override("font_color", Color(0.850, 0.620, 0.320) if p.tocha_na_mao() else Color(0.780, 0.400, 0.300))
-    if _btn_auto_comida != null:
-        var auto_on := bool(_run.comida_automatica)
-        var modo_c := "Arriscada" if bool(_run.comida_auto_arriscada) else "Segura"
-        _btn_auto_comida.text = ("Auto-Comida: ON (≤%d%% · %s)" % [int(_run.limiar_fome_auto), modo_c]) if auto_on else "Auto-Comida: OFF"
-        _btn_auto_comida.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
-            Color(0.115, 0.095, 0.052, 0.94) if auto_on else Color(0.044, 0.046, 0.056, 0.90),
-            ThemeFactory.COR_DESTAQUE if auto_on else ThemeFactory.COR_BORDA
-        ))
-    var avisos: Array[String] = []
-    if p.sobrecarregado():
-        avisos.append("SOBRECARREGADO: -2m de movimento e +50% de cansaço por turno.")
-    if p.aptidao_penalizada():
-        avisos.append("Aptidão reduzida: -15% de dano — algum equipamento exige mais atributo.")
-    if p.dreno_sanidade_amaldicoado() > 0.0:
-        avisos.append("Item amaldiçoado equipado: drena Sanidade por turno.")
-    _estado.text = "  ·  ".join(avisos)
+	match _aba_atual:
+		"equipamento":
+			_atualizar_aba_equipamento(p)
+		"essencias":
+			_atualizar_aba_essencias(p)
+		"historico":
+			_atualizar_aba_historico(p)
 
 
-func _criar_linha_item(entrada: Dictionary, p: PlayerCharacter) -> void:
-    var id := String(entrada.get("id", ""))
-    var linha := HBoxContainer.new()
-    linha.add_theme_constant_override("separation", 6)
-    _col_mochila.add_child(linha)
+func _atualizar_seletor_party() -> void:
+	for filho in _party_box.get_children():
+		_party_box.remove_child(filho)
+		filho.queue_free()
+	var grupo: Array[PlayerCharacter] = _run.party()
+	if grupo.is_empty():
+		grupo = [_run.player]
+	for i in grupo.size():
+		var m: PlayerCharacter = grupo[i]
+		if m == null:
+			continue
+		var ativo: bool = m == _run.player
+		var vivo: bool = m.esta_vivo()
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(126, 36)
+		btn.disabled = not vivo
+		btn.text = ""
+		btn.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativo))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(h)
+		var ic := TextureRect.new()
+		ic.texture = PixelArt.gerar_emblema(m.classe_id)
+		ic.custom_minimum_size = Vector2(22, 22)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(ic)
+		var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
+		var lbl := ThemeFactory.rotulo("%s\n%s" % [m.nome.left(9), "%d%% HP" % hp_pct if vivo else "MORTO"], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(lbl)
+		var idx_sel := i
+		btn.pressed.connect(func() -> void:
+			_run.selecionar_integrante(idx_sel)
+			_ocultar_tooltip()
+			atualizar()
+			alterado.emit()
+		)
+		_party_box.add_child(btn)
 
-    if id == "cogumelo_caverna" and (_run.eh_patrulheiro() or p.atributo_efetivo("PER") >= 7):
-        entrada["cogumelo_revelado"] = true
-    var nome := FoodDB.rotulo_comida(entrada) if FoodDB.eh_comida(id) else ItemDB.nome(id)
-    if id == "mapa_cadaver":
-        nome = String(entrada.get("nome_exibicao", "Mapa Rabiscado"))
-        if _run != null and _run.mapa_ativo == entrada:
-            nome += " [Ativo]"
-        if bool(entrada.get("contradicao_avisada", false)):
-            nome += " [Errado]"
-    elif id == "essencia_guardada" and String(entrada.get("nome", "")) != "":
-        nome = "Frasco: %s [%s]" % [String(entrada.get("nome", "")), String(entrada.get("rank", "?"))]
-    var cor := ThemeFactory.COR_TEXTO
-    if id == "mapa_cadaver":
-        cor = Color(0.930, 0.360, 0.300) if bool(entrada.get("contradicao_avisada", false)) else Color(0.880, 0.780, 0.560)
-    elif ItemDB.nomeado(id):
-        cor = ThemeFactory.COR_DESTAQUE
-    if ItemDB.tem_durabilidade(id):
-        var est_d := Inventory.estado_durabilidade(entrada)
-        var tag_d := String(est_d.get("tag", ""))
-        if tag_d != "":
-            nome += " " + tag_d
-            cor = est_d.get("cor", cor)
-    if bool(entrada.get("amaldicoado", false)) and not bool(entrada.get("identificado", true)):
-        cor = Color(0.930, 0.330, 0.280)
-    var dica := ItemDB.descricao(id)
-    if ItemDB.tem_durabilidade(id):
-        dica += "\nDurabilidade: %s\nReparável no Ferreiro da Cidade (~%d ouro)." % [
-            Inventory.texto_durabilidade(entrada), Inventory.calcular_custo_reparo(entrada)
-        ]
-    elif FoodDB.eh_comida(id):
-        var af := FoodDB.afinidade(entrada, p)
-        if af == "favorita":
-            dica += "\n★ Comida Favorita (+8 Sanidade e +15% Fome se Fresca)."
-        elif af == "nojo":
-            dica += "\n⚠ Causa Nojo (risco de vômito, menos Fome e perda de Sanidade)."
-            cor = Color(0.860, 0.540, 0.440)
-        if id == "cogumelo_caverna" and bool(entrada.get("cogumelo_revelado", false)):
-            var ef := String(entrada.get("efeito_cogumelo", "comestivel"))
-            if ef == "alucinogeno":
-                dica += "\n⚠ Identificado: Alucinógeno (-15 Sanidade ao comer)."
-                cor = Color(0.760, 0.480, 0.900)
-            elif ef == "venenoso":
-                dica += "\n⚠ Identificado: Venenoso (causa Infecção ao comer)."
-                cor = Color(0.900, 0.360, 0.300)
-            else:
-                dica += "\n✓ Identificado: Comestível e seguro."
-    var rotulo := ThemeFactory.rotulo(nome, 11, cor)
-    rotulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rotulo.clip_text = true
-    rotulo.tooltip_text = dica
-    linha.add_child(rotulo)
 
-    var qtd := int(entrada.get("qtd", 1))
-    if qtd > 1:
-        linha.add_child(ThemeFactory.rotulo("x%d" % qtd, 10, ThemeFactory.COR_TEXTO_FRACO))
+func _atualizar_botoes_abas() -> void:
+	for aid in _botoes_abas:
+		var b: Button = _botoes_abas[aid]
+		var ativa := String(aid) == _aba_atual
+		b.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativa))
+		b.add_theme_color_override("font_color", Color(0.98, 0.86, 0.50) if ativa else ThemeFactory.COR_TEXTO_FRACO)
 
-    if not bool(entrada.get("identificado", true)):
-        var ident := Button.new()
-        ident.text = "Identificar"
-        ident.add_theme_font_size_override("font_size", 10)
-        ident.pressed.connect(_identificar.bind(entrada))
-        linha.add_child(ident)
-        if ItemDB.equipavel(String(entrada.get("resultado", ""))):
-            var cego := Button.new()
-            cego.text = "Equipar às Cegas"
-            cego.add_theme_font_size_override("font_size", 10)
-            cego.tooltip_text = "Equipar sem identificar. Se estiver amaldiçoado, o item trava no slot."
-            cego.pressed.connect(_equipar.bind(entrada))
-            linha.add_child(cego)
-        return
 
-    if id == "mapa_cadaver":
-        var ativo_este: bool = _run != null and _run.mapa_ativo == entrada
-        var btn_abrir := Button.new()
-        btn_abrir.text = "Ativo" if ativo_este else "Abrir"
-        btn_abrir.disabled = ativo_este
-        btn_abrir.add_theme_font_size_override("font_size", 10)
-        btn_abrir.tooltip_text = "Exibe este pergaminho no slot do minimapa (tecla M)."
-        btn_abrir.pressed.connect(func(): equipar_mapa.emit(entrada))
-        linha.add_child(btn_abrir)
-        var btn_desc := Button.new()
-        btn_desc.text = "Descartar"
-        btn_desc.add_theme_font_size_override("font_size", 10)
-        btn_desc.tooltip_text = "Joga este pergaminho fora da mochila."
-        btn_desc.pressed.connect(func(): descartar_mapa.emit(entrada))
-        linha.add_child(btn_desc)
-    elif ItemDB.equipavel(id):
-        var equipar := Button.new()
-        equipar.text = "Equipar"
-        equipar.add_theme_font_size_override("font_size", 10)
-        equipar.pressed.connect(_equipar.bind(entrada))
-        linha.add_child(equipar)
-    elif ItemDB.usa(id):
-        var usar := Button.new()
-        usar.text = "Usar"
-        usar.add_theme_font_size_override("font_size", 10)
-        usar.disabled = p.em_combate
-        usar.pressed.connect(_usar.bind(entrada))
-        linha.add_child(usar)
+func _atualizar_aba_equipamento(p: PlayerCharacter) -> void:
+	_paper_doll.atualizar(p)
 
+	# Atributos com botão +
+	for filho in _atrib_box.get_children():
+		_atrib_box.remove_child(filho)
+		filho.queue_free()
+	_lbl_pontos.text = "Pontos livres: %d" % p.pontos_atributo if p.pontos_atributo > 0 else "Mov: %dm · Def: %d%%" % [
+		p.movimento_maximo_turno(), roundi((1.0 - p.multiplicador_reducao_armadura()) * 100.0)
+	]
+	var bonus_eq := p.bonus_equipamento()
+	for chave in ["FOR", "VIT", "AGI", "INT", "PER"]:
+		var caixa := PanelContainer.new()
+		caixa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		caixa.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.036, 0.036, 0.046, 0.94), Color(0.22, 0.20, 0.17)))
+		_atrib_box.add_child(caixa)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		caixa.add_child(v)
+		var l_k := ThemeFactory.rotulo(chave, 9, ThemeFactory.COR_TEXTO_FRACO)
+		l_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l_k)
+		var base_v := int(p.atributos()[chave])
+		var ext := int(bonus_eq.get(chave, 0))
+		var l_v := ThemeFactory.rotulo("%d%s" % [base_v, "+%d" % ext if ext > 0 else ""], 12, ThemeFactory.COR_DESTAQUE if ext > 0 else ThemeFactory.COR_TEXTO)
+		l_v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l_v)
+		if p.pontos_atributo > 0:
+			var b_plus := Button.new()
+			b_plus.text = "+"
+			b_plus.custom_minimum_size = Vector2(0, 18)
+			b_plus.add_theme_font_size_override("font_size", 10)
+			var k_attr := String(chave)
+			b_plus.pressed.connect(func() -> void:
+				if p.gastar_ponto(k_attr):
+					_depois()
+			)
+			v.add_child(b_plus)
+
+	_lbl_pocoes.text = "Poções de Cura: x%d" % p.pocoes
+	_btn_pocao.disabled = p.pocoes <= 0 or p.em_combate
+
+	# Grade visual da mochila
+	for filho in _grid_mochila.get_children():
+		_grid_mochila.remove_child(filho)
+		filho.queue_free()
+	var inv: Inventory = p.inventario
+	var min_slots := maxi(18, inv.mochila.size() + 2)
+	for i in min_slots:
+		var card := ItemSlotCard.new()
+		var ent: Dictionary = inv.mochila[i] if i < inv.mochila.size() else {}
+		if not ent.is_empty():
+			var iid := String(ent.get("id", ""))
+			if iid == "cogumelo_caverna" and (_run.eh_patrulheiro() or p.atributo_efetivo("PER") >= 7):
+				ent["cogumelo_revelado"] = true
+		card.configurar("mochila", str(i), ent, "", false, "", Vector2(96, 80))
+		card.clicado.connect(_ao_clicar_slot_mochila)
+		card.clique_direito.connect(_ao_clique_direito_mochila)
+		card.hover_iniciou.connect(_ao_hover_slot_mochila)
+		card.hover_saiu.connect(_ocultar_tooltip)
+		card.soltou_item.connect(_ao_soltar_na_mochila)
+		_grid_mochila.add_child(card)
+
+	var total_peso := inv.peso_mochila() + inv.peso_equipado()
+	_peso.text = "Mochila: %.1f / %d kg  ·  Equipado: %.1f kg  ·  Total: %.1f kg" % [
+		inv.peso_mochila(), roundi(p.capacidade_peso()), inv.peso_equipado(), total_peso
+	]
+	_tocha.text = "Tocha na mão: luz plena" if p.tocha_na_mao() else "Tocha guardada"
+	_tocha.add_theme_color_override("font_color", Color(0.85, 0.62, 0.32) if p.tocha_na_mao() else Color(0.78, 0.40, 0.30))
+
+	var auto_on := bool(_run.comida_automatica)
+	var modo_c := "Arriscada" if bool(_run.comida_auto_arriscada) else "Segura"
+	_btn_auto_comida.text = ("Auto-Comida: ON (≤%d%% · %s)" % [int(_run.limiar_fome_auto), modo_c]) if auto_on else "Auto-Comida: OFF"
+
+	var avisos: Array[String] = []
+	if p.sobrecarregado():
+		avisos.append("SOBRECARREGADO (-2m mov, +50% cansaço)")
+	if p.aptidao_penalizada():
+		avisos.append("Aptidão reduzida (-15% dano)")
+	if p.dreno_sanidade_amaldicoado() > 0.0:
+		avisos.append("Item amaldiçoado drenando Sanidade")
+	if p.membros_perdidos() > 0:
+		avisos.append("Membros amputados: %s" % p.membros_texto())
+	_estado.text = "  ·  ".join(avisos)
+
+
+func _atualizar_aba_essencias(p: PlayerCharacter) -> void:
+	for filho in _box_essencias.get_children():
+		_box_essencias.remove_child(filho)
+		filho.queue_free()
+	_lbl_ess_contagem.text = "%d/%d slots" % [p.essencias_preenchidas(), p.essencias_slots_max]
+	var custo := 0
+	for i in p.essencias_slots_max:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.036, 0.036, 0.048, 0.94), Color(0.24, 0.22, 0.19)))
+		_box_essencias.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		card.add_child(v)
+		var eid := p.essencia_em(i)
+		if eid == "":
+			v.add_child(ThemeFactory.rotulo("Slot %d  ·  Vazio" % (i + 1), 11, ThemeFactory.COR_TEXTO_FRACO))
+		else:
+			var h := HBoxContainer.new()
+			v.add_child(h)
+			var ln := ThemeFactory.rotulo("Slot %d  ·  %s [%s]" % [i + 1, EssenciaDB.nome(eid), EssenciaDB.rank(eid)], 11, EssenciaDB.cor_rank(eid))
+			ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(ln)
+			h.add_child(ThemeFactory.rotulo(EssenciaDB.extracao_texto(eid, p), 9, Color(0.74, 0.66, 0.46)))
+			var lef := ThemeFactory.rotulo(EssenciaDB.efeitos_texto(eid), 10, ThemeFactory.COR_TEXTO)
+			lef.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(lef)
+			custo = maxi(custo, p.custo_remocao_essencia(eid))
+	_lbl_ess_nota.text = "Seladas — remoção apenas via Xamã na cidade (perda de Sanidade · custo atual: %d ouro)." % custo if p.essencias_preenchidas() > 0 else "5 slots padrão para todas as 4 classes ativas."
+
+	# Caminhos do Ancião
+	for filho in _box_anciao.get_children():
+		_box_anciao.remove_child(filho)
+		filho.queue_free()
+	_lbl_anciao_status.text = p.nome_caminho_anciao()
+	var trilhas := ElderPathDB.trilhas_da_classe(p.classe_id)
+	for t in trilhas:
+		var tid := String(t.get("id", ""))
+		var escolhida := p.elder_path_id == tid
+		var outra_escolhida := p.tem_caminho_anciao() and not escolhida
+		var box := PanelContainer.new()
+		var cor_b := ThemeFactory.COR_DESTAQUE if escolhida else Color(0.22, 0.20, 0.18)
+		box.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.056, 0.048, 0.036, 0.96) if escolhida else Color(0.032, 0.032, 0.042, 0.90), cor_b))
+		_box_anciao.add_child(box)
+		var v2 := VBoxContainer.new()
+		v2.add_theme_constant_override("separation", 3)
+		box.add_child(v2)
+		var topo := HBoxContainer.new()
+		v2.add_child(topo)
+		var tit_t := ThemeFactory.rotulo("%s%s" % [String(t.get("nome", tid)), "  [Nv %d/5]" % p.elder_path_nivel if escolhida else ""], 11, ThemeFactory.COR_DESTAQUE if escolhida else ThemeFactory.COR_TEXTO)
+		tit_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		topo.add_child(tit_t)
+		if not p.tem_caminho_anciao():
+			var b_esc := Button.new()
+			b_esc.text = "Escolher (Nv ≥ 2)" if p.nivel < 2 else "Escolher Trilha"
+			b_esc.disabled = p.nivel < 2
+			b_esc.add_theme_font_size_override("font_size", 9)
+			var alvo_tid := tid
+			b_esc.pressed.connect(func() -> void:
+				var r := p.escolher_caminho_anciao(alvo_tid)
+				evento.emit(String(r.get("texto", "")))
+				_depois()
+			)
+			topo.add_child(b_esc)
+		elif escolhida and p.elder_path_nivel < ElderPathDB.MAX_NIVEL:
+			var pode_ev := p.elder_path_nivel < mini(ElderPathDB.MAX_NIVEL, p.nivel - 1)
+			var b_ev := Button.new()
+			b_ev.text = "Evoluir Nv %d" % (p.elder_path_nivel + 1)
+			b_ev.disabled = not pode_ev
+			b_ev.add_theme_font_size_override("font_size", 9)
+			b_ev.pressed.connect(func() -> void:
+				var r := p.evoluir_caminho_anciao()
+				evento.emit(String(r.get("texto", "")))
+				_depois()
+			)
+			topo.add_child(b_ev)
+
+		var desc_t := ThemeFactory.rotulo(String(t.get("resumo", "")), 9, Color(0.45, 0.43, 0.40) if outra_escolhida else ThemeFactory.COR_TEXTO_FRACO)
+		desc_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v2.add_child(desc_t)
+		var niv_exibir := p.elder_path_nivel if escolhida else 1
+		var niv_atual := p.elder_path_nivel if escolhida else 0
+		var niv_txt := "Nv %d: %s" % [niv_exibir, ElderPathDB.texto_nivel(p.classe_id, tid, niv_exibir, niv_atual)]
+		if escolhida and p.elder_path_nivel < ElderPathDB.MAX_NIVEL:
+			niv_txt += "  |  Próx (Nv %d): %s" % [p.elder_path_nivel + 1, ElderPathDB.texto_nivel(p.classe_id, tid, p.elder_path_nivel + 1, niv_atual)]
+		var ln_t := ThemeFactory.rotulo(niv_txt, 9, Color(0.76, 0.72, 0.56) if escolhida else Color(0.46, 0.44, 0.42))
+		ln_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v2.add_child(ln_t)
+
+
+func _atualizar_aba_historico(p: PlayerCharacter) -> void:
+	for filho in _box_historico.get_children():
+		_box_historico.remove_child(filho)
+		filho.queue_free()
+	var dados_cls := GameDB.classe(p.classe_id)
+	_box_historico.add_child(ThemeFactory.titulo("IDENTIDADE & TÍTULOS", 12, ThemeFactory.COR_DESTAQUE, 2))
+	var resumo := "Nome: %s  ·  Classe: %s (%s)  ·  Nível %d (%d/%d XP)\nCaminho do Ancião: %s  ·  Total Power: %d\nPaladar — Gosta: %s  |  Nojo: %s" % [
+		p.nome, p.classe_base, String(dados_cls.get("papel", "")), p.nivel, p.xp, p.xp_para_proximo(),
+		p.nome_caminho_anciao(), p.total_power(),
+		FoodDB.texto_tags(p.paladar_gostos), FoodDB.texto_tags(p.paladar_nojos)
+	]
+	if p.eh_sacerdote():
+		resumo += "\nOrdem Eclesiástica: %s" % p.cargo_igreja
+	var l_res := ThemeFactory.rotulo(resumo, 11, ThemeFactory.COR_TEXTO)
+	l_res.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box_historico.add_child(l_res)
+
+	_box_historico.add_child(HSeparator.new())
+	_box_historico.add_child(ThemeFactory.titulo("BESTIÁRIO DO ANDAR 1 (5 MUTAÇÕES)", 11, ThemeFactory.COR_DESTAQUE, 2))
+	var best_partes: Array[String] = []
+	for v in GoblinDB.ORDEM_VARIANTES:
+		var q := int(p.bestiario_abatidos.get(v, 0))
+		best_partes.append("%s: %d" % [GoblinDB.nome(v), q])
+	_box_historico.add_child(ThemeFactory.rotulo("  ·  ".join(best_partes), 10, ThemeFactory.COR_TEXTO))
+
+	_box_historico.add_child(HSeparator.new())
+	_box_historico.add_child(ThemeFactory.titulo("CICATRIZES & HISTÓRICO PERMANENTE", 11, ThemeFactory.COR_DESTAQUE, 2))
+	var cic_txt := "Nenhuma cicatriz registrada." if p.cicatrizes.is_empty() else " · ".join(p.cicatrizes)
+	_box_historico.add_child(ThemeFactory.rotulo("Cicatrizes: %s" % cic_txt, 10, ThemeFactory.COR_TEXTO_FRACO))
+	var hist: Array[String] = p.record.historico if p.record != null else []
+	if hist.is_empty():
+		_box_historico.add_child(ThemeFactory.rotulo("Nenhum registro de expedição ainda.", 10, ThemeFactory.COR_TEXTO_FRACO))
+	else:
+		for entrada_h in hist:
+			_box_historico.add_child(ThemeFactory.rotulo("• %s" % entrada_h, 10, ThemeFactory.COR_TEXTO))
+
+
+# ---------------------------------------------------------------- interações Paper Doll / Mochila / Drag&Drop
+
+func _ao_clicar_slot_equip(slot_id: String, entrada: Dictionary) -> void:
+	if _run == null or _run.player == null:
+		return
+	if Inventory.slot_bloqueado_por_amputacao(slot_id, _run.player.membros_intactos):
+		evento.emit("Slot %s bloqueado por amputação." % String(ItemDB.NOMES_SLOTS.get(slot_id, slot_id)))
+		return
+	if entrada.is_empty():
+		return
+	if not bool(entrada.get("identificado", true)):
+		_identificar_slot(slot_id)
+	else:
+		_desequipar(slot_id)
+
+
+func _ao_clicar_slot_mochila(_origem: String, _slot_id: String, entrada: Dictionary) -> void:
+	if entrada.is_empty() or _run == null or _run.player == null:
+		return
+	var id := String(entrada.get("id", ""))
+	if not bool(entrada.get("identificado", true)):
+		_identificar(entrada)
+		return
+	if id == "mapa_cadaver":
+		equipar_mapa.emit(entrada)
+		return
+	if ItemDB.equipavel(id):
+		_equipar(entrada)
+	elif ItemDB.usa(id):
+		_usar(entrada)
+
+
+func _ao_clique_direito_mochila(_origem: String, _slot_id: String, entrada: Dictionary) -> void:
+	if entrada.is_empty() or _run == null:
+		return
+	var id := String(entrada.get("id", ""))
+	if not bool(entrada.get("identificado", true)):
+		_equipar(entrada)
+	elif id == "mapa_cadaver":
+		descartar_mapa.emit(entrada)
+
+
+func _ao_soltar_no_equip(dados: Dictionary, _destino_slot: String) -> void:
+	var ent: Dictionary = dados.get("entrada", {})
+	if not ent.is_empty():
+		_equipar(ent)
+
+
+func _ao_soltar_na_mochila(dados: Dictionary, _dest_origem: String, _dest_slot: String) -> void:
+	if String(dados.get("origem", "")) == "equipamento":
+		var slot_src := String(dados.get("slot", ""))
+		if slot_src != "":
+			_desequipar(slot_src)
+
+
+func _ao_hover_slot_equip(slot_id: String, entrada: Dictionary) -> void:
+	if _run == null or _run.player == null:
+		return
+	if Inventory.slot_bloqueado_por_amputacao(slot_id, _run.player.membros_intactos):
+		_tooltip.mostrar_bloqueio(slot_id)
+		return
+	_tooltip.mostrar_item(entrada, _run.player, "equipamento")
+
+
+func _ao_hover_slot_mochila(_origem: String, _slot_id: String, entrada: Dictionary) -> void:
+	if _run == null or _run.player == null:
+		return
+	_tooltip.mostrar_item(entrada, _run.player, "mochila")
+
+
+func _ocultar_tooltip() -> void:
+	if _tooltip != null:
+		_tooltip.ocultar()
+
+
+# ---------------------------------------------------------------- ações de inventário
 
 func _equipar(entrada: Dictionary) -> void:
-    if _run == null:
-        return
-    var resultado: Dictionary = _run.player.inventario.equipar(entrada)
-    evento.emit(String(resultado.get("texto", "")))
-    if bool(resultado.get("ok", false)) and bool(resultado.get("amaldicoado", false)):
-        var corr: Dictionary = _run.player.adicionar_corrupcao_fe(15)
-        for msg in corr.get("mensagens", []):
-            evento.emit(String(msg))
-    if bool(resultado.get("tocha_guardada", false)):
-        evento.emit("A tocha foi guardada. Sua visão cai para penumbra.")
-    _depois()
+	if _run == null or _run.player == null:
+		return
+	var resultado: Dictionary = _run.player.inventario.equipar(entrada, _run.player.membros_intactos)
+	evento.emit(String(resultado.get("texto", "")))
+	if bool(resultado.get("ok", false)) and bool(resultado.get("amaldicoado", false)):
+		var corr: Dictionary = _run.player.adicionar_corrupcao_fe(15)
+		for msg in corr.get("mensagens", []):
+			evento.emit(String(msg))
+	if bool(resultado.get("tocha_guardada", false)):
+		evento.emit("A tocha foi guardada. Sua visão cai para penumbra.")
+	_depois()
 
 
 func _desequipar(slot: String) -> void:
-    if _run == null:
-        return
-    var resultado: Dictionary = _run.player.inventario.desequipar(slot)
-    evento.emit(String(resultado.get("texto", "")))
-    _depois()
+	if _run == null or _run.player == null:
+		return
+	var resultado: Dictionary = _run.player.inventario.desequipar(slot)
+	evento.emit(String(resultado.get("texto", "")))
+	_depois()
 
 
 func _identificar(entrada: Dictionary) -> void:
-    if _run == null:
-        return
-    var resultado: Dictionary = _run.player.inventario.identificar(entrada)
-    evento.emit(String(resultado.get("texto", "")))
-    _depois()
+	if _run == null or _run.player == null:
+		return
+	var resultado: Dictionary = _run.player.inventario.identificar(entrada)
+	evento.emit(String(resultado.get("texto", "")))
+	_depois()
 
 
 func _identificar_slot(slot: String) -> void:
-    if _run == null:
-        return
-    var resultado: Dictionary = _run.player.inventario.identificar_slot(slot)
-    evento.emit(String(resultado.get("texto", "")))
-    _depois()
+	if _run == null or _run.player == null:
+		return
+	var resultado: Dictionary = _run.player.inventario.identificar_slot(slot)
+	evento.emit(String(resultado.get("texto", "")))
+	_depois()
 
 
 func _usar(entrada: Dictionary) -> void:
-    if _run == null:
-        return
-    var p: PlayerCharacter = _run.player
-    if p.em_combate:
-        evento.emit("Você não pode usar isso em combate.")
-        return
-    var id := String(entrada.get("id", ""))
-    if FoodDB.eh_comida(id):
-        _rng.randomize()
-        p.inventario.remover_entrada(entrada, 1)
-        var res := FoodDB.consumir(entrada, p, _run.survival, _rng)
-        for msg in res.get("logs", []):
-            evento.emit(String(msg))
-        var ruido := float(res.get("ruido", 0.0))
-        if ruido > 0.0:
-            ruido_emitido.emit(ruido)
-    elif id == "oleo_tocha":
-        p.inventario.remover_entrada(entrada, 1)
-        _run.survival.tocha = minf(100.0, _run.survival.tocha + 35.0)
-        evento.emit("Você reabastece a tocha. Combustível +35.")
-    else:
-        evento.emit("Esse item ainda não tem uso.")
-        return
-    _depois()
+	if _run == null or _run.player == null:
+		return
+	var p: PlayerCharacter = _run.player
+	if p.em_combate:
+		evento.emit("Você não pode usar isso em combate.")
+		return
+	var id := String(entrada.get("id", ""))
+	if FoodDB.eh_comida(id):
+		_rng.randomize()
+		p.inventario.remover_entrada(entrada, 1)
+		var res := FoodDB.consumir(entrada, p, _run.survival, _rng)
+		for msg in res.get("logs", []):
+			evento.emit(String(msg))
+		var ruido := float(res.get("ruido", 0.0))
+		if ruido > 0.0:
+			ruido_emitido.emit(ruido)
+	elif id == "oleo_tocha":
+		p.inventario.remover_entrada(entrada, 1)
+		_run.sincronizar_tocha_grupo(minf(100.0, _run.survival.tocha + 35.0))
+		evento.emit("Você reabastece a tocha. Combustível +35.")
+	else:
+		evento.emit("Esse item ainda não tem uso.")
+		return
+	_depois()
 
 
 func _alternar_auto_comida() -> void:
-    if _run == null:
-        return
-    _run.comida_automatica = not bool(_run.comida_automatica)
-    _run.aviso_sem_comida_auto_dado = false
-    _run.salvar_configuracoes()
-    evento.emit("Comida Automática: %s (limiar %d%%)." % ["Ligada" if bool(_run.comida_automatica) else "Desligada", int(_run.limiar_fome_auto)])
-    _depois()
+	if _run == null:
+		return
+	_run.comida_automatica = not bool(_run.comida_automatica)
+	_run.aviso_sem_comida_auto_dado = false
+	_run.salvar_configuracoes()
+	evento.emit("Comida Automática: %s (limiar %d%%)." % ["Ligada" if bool(_run.comida_automatica) else "Desligada", int(_run.limiar_fome_auto)])
+	_depois()
 
 
 func _depois() -> void:
-    if _run != null and _run.player != null:
-        _run.player.atualizar_peso()
-    atualizar()
-    alterado.emit()
+	_ocultar_tooltip()
+	if _run != null and _run.player != null:
+		_run.player.atualizar_peso()
+	atualizar()
+	alterado.emit()

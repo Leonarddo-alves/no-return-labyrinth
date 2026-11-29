@@ -8,6 +8,9 @@ signal movimento_concluido
 @onready var sombra: Sprite2D = $Sombra
 @onready var tocha: PointLight2D = $Tocha
 
+@export var is_in_city := false
+@export var velocidade_cidade := 160.0
+
 var _mapa: Caverna
 var _direcao := Vector2i.DOWN
 var _movendo := false
@@ -16,6 +19,10 @@ var _tempo := 0.0
 var _mov_label: Label
 var _mov_restantes := 0
 var _mov_maximo := 0
+var _tween_mov: Tween
+var _tween_passo: Tween
+var limites_cidade := Rect2(80.0, 80.0, 1120.0, 640.0)
+var bloqueio_movimento_cidade := false
 
 
 func _ready() -> void:
@@ -35,7 +42,39 @@ func _ready() -> void:
 	tocha.shadow_filter_smooth = 3.0
 	_criar_indicador_movimento()
 	_tocar("parado_baixo")
-	aplicar_tocha(1.0, 6.0)
+	if is_in_city:
+		definir_modo_cidade(true, limites_cidade)
+	else:
+		aplicar_tocha(1.0, 6.0)
+
+
+func definir_modo_cidade(ativo: bool, limites := Rect2(80.0, 80.0, 1120.0, 640.0)) -> void:
+	is_in_city = ativo
+	limites_cidade = limites
+	if _mov_label != null:
+		_mov_label.visible = not ativo
+	if tocha != null:
+		if ativo:
+			tocha.shadow_enabled = false
+			tocha.texture_scale = 2.8
+			_energia_base = 0.72
+			tocha.color = Color(1.0, 0.84, 0.62, 1.0)
+		else:
+			tocha.shadow_enabled = true
+
+
+func teletransportar_cidade(destino: Vector2) -> void:
+	if _tween_mov != null and _tween_mov.is_valid():
+		_tween_mov.kill()
+	if _tween_passo != null and _tween_passo.is_valid():
+		_tween_passo.kill()
+	_movendo = false
+	corpo.position = Vector2(0, -2)
+	position = Vector2(
+		clampf(destino.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x),
+		clampf(destino.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
+	)
+	_tocar("parado_" + _nome_direcao(_direcao))
 
 
 func _criar_indicador_movimento() -> void:
@@ -77,8 +116,39 @@ func _process(delta: float) -> void:
 	_tempo += delta
 	var cintilar := 0.94 + 0.05 * sin(_tempo * 7.3) + 0.02 * sin(_tempo * 13.7)
 	tocha.energy = _energia_base * cintilar
+	if is_in_city:
+		_processar_movimento_livre_cidade(delta)
+		return
 	if _mov_label != null and _mov_restantes == 1:
 		_mov_label.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo * 6.0))
+
+
+func _processar_movimento_livre_cidade(delta: float) -> void:
+	if bloqueio_movimento_cidade:
+		_tocar("parado_" + _nome_direcao(_direcao))
+		return
+	var eixo := Vector2.ZERO
+	if Input.is_action_pressed("mover_esquerda"):
+		eixo.x -= 1.0
+	if Input.is_action_pressed("mover_direita"):
+		eixo.x += 1.0
+	if Input.is_action_pressed("mover_cima"):
+		eixo.y -= 1.0
+	if Input.is_action_pressed("mover_baixo"):
+		eixo.y += 1.0
+	if eixo.length_squared() > 0.001:
+		var vel := eixo.normalized() * velocidade_cidade * delta
+		position = Vector2(
+			clampf(position.x + vel.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x),
+			clampf(position.y + vel.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
+		)
+		if absf(eixo.x) >= absf(eixo.y):
+			_direcao = Vector2i.RIGHT if eixo.x > 0.0 else Vector2i.LEFT
+		else:
+			_direcao = Vector2i.DOWN if eixo.y > 0.0 else Vector2i.UP
+		_tocar("andar_" + _nome_direcao(_direcao))
+	else:
+		_tocar("parado_" + _nome_direcao(_direcao))
 
 
 func configurar(mapa_ref: Caverna, celula: Vector2i) -> void:
@@ -87,23 +157,29 @@ func configurar(mapa_ref: Caverna, celula: Vector2i) -> void:
 
 
 func mover_para(celula: Vector2i, dir: Vector2i) -> void:
-	if _movendo:
-		return
+	if _tween_mov != null and _tween_mov.is_valid():
+		_tween_mov.kill()
+	if _tween_passo != null and _tween_passo.is_valid():
+		_tween_passo.kill()
+	corpo.position = Vector2(0, -2)
 	_movendo = true
 	_direcao = dir
 	_tocar("andar_" + _nome_direcao(dir))
 	var alvo := _mapa.celula_para_mundo(celula)
 	var tw := create_tween()
+	_tween_mov = tw
 	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "position", alvo, 0.13)
 	var passo := create_tween()
+	_tween_passo = passo
 	passo.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	passo.tween_property(corpo, "position:y", -4.0, 0.06)
 	passo.tween_property(corpo, "position:y", -2.0, 0.07)
 	await tw.finished
-	_movendo = false
-	_tocar("parado_" + _nome_direcao(dir))
-	movimento_concluido.emit()
+	if _tween_mov == tw:
+		_movendo = false
+		_tocar("parado_" + _nome_direcao(dir))
+		movimento_concluido.emit()
 
 
 func bater(dir: Vector2i) -> void:
@@ -114,11 +190,13 @@ func bater(dir: Vector2i) -> void:
 	_tocar("parado_" + _nome_direcao(dir))
 	var inicio := position
 	var tw := create_tween()
+	_tween_mov = tw
 	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "position", inicio + Vector2(dir) * 3.0, 0.06)
 	tw.tween_property(self, "position", inicio, 0.08)
 	await tw.finished
-	_movendo = false
+	if _tween_mov == tw:
+		_movendo = false
 
 
 func aplicar_tocha(ratio: float, raio_visao: float) -> void:

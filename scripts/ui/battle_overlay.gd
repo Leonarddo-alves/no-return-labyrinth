@@ -67,8 +67,10 @@ var _san_txt: Label
 var _membros_labels := {}
 var _status: Label
 var _retrato: TextureRect
+var _retrato_classe_id := ""
 var _nome_classe: Label
 var _nivel: Label
+var _lista_aliados: VBoxContainer
 var _botoes := {}
 var _flash: ColorRect
 var _barras_ultima: ProgressBar
@@ -269,10 +271,11 @@ func _montar_jogador(pai: PanelContainer) -> void:
 
     col.add_child(HSeparator.new())
 
-    var titulo_aliados := ThemeFactory.rotulo("ALIADOS DA EQUIPE", 9, ThemeFactory.COR_TEXTO_FRACO)
+    var titulo_aliados := ThemeFactory.rotulo("EQUIPE (CLIQUE PARA CONTROLAR)", 9, ThemeFactory.COR_TEXTO_FRACO)
     col.add_child(titulo_aliados)
-    var vazio := ThemeFactory.rotulo("- nenhum -", 10, Color(0.400, 0.385, 0.355))
-    col.add_child(vazio)
+    _lista_aliados = VBoxContainer.new()
+    _lista_aliados.add_theme_constant_override("separation", 3)
+    col.add_child(_lista_aliados)
 
 
 func _adicionar_barra(pai: VBoxContainer, nome: String, cor: Color) -> Label:
@@ -654,7 +657,8 @@ func _botao_defender() -> void:
         return
     _cancelar_modo()
     _atualizar()
-    _executar_turno_inimigos()
+    if _estado.party_vivos().size() <= 1:
+        _executar_turno_inimigos()
 
 
 func _botao_intimidar() -> void:
@@ -677,6 +681,12 @@ func _botao_fugir() -> void:
 
 func _botao_encerrar() -> void:
     if not _pode_agir():
+        return
+    var abatidos_auto := _estado.executar_turno_auto_aliados()
+    for e_morto in abatidos_auto:
+        _emitir_morte(e_morto)
+    _atualizar()
+    if _verificar_fim():
         return
     _estado.encerrar_turno()
     _cancelar_modo()
@@ -961,9 +971,10 @@ func _atualizar() -> void:
         _ataques_label.text = "Ataques: %d/%d" % [rest, mx]
         _ataques_label.add_theme_color_override("font_color", Color(0.930, 0.420, 0.320) if rest <= 0 else ThemeFactory.COR_DESTAQUE)
 
-    if _retrato.texture == null:
-        _retrato.texture = PixelArt.gerar_emblema(_estado.run.classe_id)
-    _nome_classe.text = "%s  -  Nv %d" % [p.classe_base, p.nivel]
+    if _retrato.texture == null or _retrato_classe_id != p.classe_id:
+        _retrato.texture = PixelArt.gerar_emblema(p.classe_id)
+        _retrato_classe_id = p.classe_id
+    _nome_classe.text = "%s (%s) · Nv %d" % [p.nome, p.classe_base, p.nivel]
     _nivel.text = "XP %d/%d  |  Poções %d (fora de combate)" % [p.xp, p.xp_para_proximo(), p.pocoes]
 
     _definir_barra(_hs, _hs_txt, p.hp_atual, p.hp_maximo(), "%d/%d" % [roundi(p.hp_atual), roundi(p.hp_maximo())])
@@ -998,8 +1009,95 @@ func _atualizar() -> void:
 
     for i in _cartoes.size():
         _atualizar_cartao(_cartoes[i])
+    _atualizar_lista_aliados()
     _atualizar_botoes()
     _sincronizar_log()
+
+
+func _atualizar_lista_aliados() -> void:
+    if _lista_aliados == null or _estado == null or _estado.run == null:
+        return
+    for filho in _lista_aliados.get_children():
+        filho.queue_free()
+    var grupo: Array[PlayerCharacter] = _estado.run.party()
+    if grupo.size() <= 1:
+        var vazio := ThemeFactory.rotulo("- solo (sem aliados) -", 10, Color(0.400, 0.385, 0.355))
+        _lista_aliados.add_child(vazio)
+        return
+    for i in grupo.size():
+        var m: PlayerCharacter = grupo[i]
+        var linha := HBoxContainer.new()
+        linha.add_theme_constant_override("separation", 4)
+        _lista_aliados.add_child(linha)
+        var ativo: bool = m == _estado.run.player
+        var vivo: bool = m.esta_vivo()
+        var rest := _estado.ataques_restantes_de(m)
+        var b_sel := Button.new()
+        b_sel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        b_sel.custom_minimum_size = Vector2(0, 22)
+        b_sel.add_theme_font_size_override("font_size", 9)
+        b_sel.clip_text = true
+        b_sel.disabled = not vivo or _ocupado or not _estado.turno_jogador
+        if vivo:
+            b_sel.text = "%s · %d/%d HP · %d/%d" % [m.nome.left(9), roundi(m.hp_atual), roundi(m.hp_maximo()), rest, m.get_max_ataques_turno()]
+        else:
+            b_sel.text = "%s · MORTO" % m.nome.left(10)
+        if not vivo:
+            b_sel.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.08, 0.04, 0.04, 0.85), Color(0.32, 0.14, 0.14)))
+        elif ativo:
+            b_sel.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07, 0.96), ThemeFactory.COR_DESTAQUE))
+        else:
+            b_sel.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.05, 0.06, 0.08, 0.90), ThemeFactory.COR_BORDA))
+        var idx_alvo := i
+        b_sel.pressed.connect(func() -> void:
+            if not _pode_agir():
+                return
+            _estado.selecionar_combatente(idx_alvo)
+            _menu_habilidades.visible = false
+            _atualizar()
+        )
+        linha.add_child(b_sel)
+
+        if not m.eh_protagonista and vivo and _estado.run.expedition != null:
+            var modo: String = _estado.run.expedition.modo_auto(m)
+            var b_modo := Button.new()
+            b_modo.custom_minimum_size = Vector2(48, 22)
+            b_modo.add_theme_font_size_override("font_size", 9)
+            b_modo.text = _sigla_modo_auto(modo)
+            b_modo.tooltip_text = "Modo de comportamento do aliado (clique para alternar: Manual / Ofensivo / Defensivo / Suporte)"
+            b_modo.disabled = _ocupado
+            var alvo_m := m
+            b_modo.pressed.connect(func() -> void:
+                if _estado != null and _estado.run != null and _estado.run.expedition != null:
+                    var novo: String = _estado.run.expedition.alternar_modo_auto(alvo_m)
+                    _logar("%s agora está em modo %s." % [alvo_m.nome, _nome_modo_auto(novo)])
+                    _atualizar()
+            )
+            linha.add_child(b_modo)
+
+
+static func _sigla_modo_auto(modo: String) -> String:
+    match modo:
+        "manual":
+            return "MAN"
+        "auto_defensivo":
+            return "DEF"
+        "auto_suporte":
+            return "SUP"
+        _:
+            return "OFEN"
+
+
+static func _nome_modo_auto(modo: String) -> String:
+    match modo:
+        "manual":
+            return "Manual"
+        "auto_defensivo":
+            return "Auto Defensivo"
+        "auto_suporte":
+            return "Auto Suporte"
+        _:
+            return "Auto Ofensivo"
 
 
 func _definir_barra(barra: ProgressBar, texto: Label, valor: float, maximo: float, txt: String) -> void:

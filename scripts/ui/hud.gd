@@ -1,6 +1,8 @@
 class_name GameHUD
 extends Control
-## HUD de jogo: barras de sobrevivência, relógio, local, movimento e dificuldade.
+## HUD de jogo: barras de sobrevivência, party (até 4), relógio, local, movimento e dificuldade.
+
+signal integrante_selecionado(idx: int)
 
 const CORES_BARRAS := {
     "hp": Color(0.630, 0.200, 0.200),
@@ -44,6 +46,8 @@ var _rodape: VBoxContainer
 var _linha_rodape: HBoxContainer
 var _painel_esq: PanelContainer
 var _painel_dir: PanelContainer
+var _party_box: HBoxContainer
+var _party_botoes: Array[Button] = []
 
 
 func _ready() -> void:
@@ -75,6 +79,22 @@ func _montar() -> void:
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", 4)
     painel_esq.add_child(col)
+
+    _party_box = HBoxContainer.new()
+    _party_box.name = "PartyStrip"
+    _party_box.add_theme_constant_override("separation", 4)
+    _party_box.visible = false
+    col.add_child(_party_box)
+    for idx_m in PartyManager.MAX_PARTY:
+        var bm := Button.new()
+        bm.custom_minimum_size = Vector2(0, 24)
+        bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        bm.add_theme_font_size_override("font_size", 10)
+        bm.clip_text = true
+        bm.visible = false
+        bm.pressed.connect(func() -> void: integrante_selecionado.emit(idx_m))
+        _party_box.add_child(bm)
+        _party_botoes.append(bm)
 
     for linha in LINHAS:
         var chave: String = linha[0]
@@ -346,7 +366,12 @@ func atualizar(run) -> void:
     var txt_san := "%.0f%% %s" % [s.sanidade, nome_san] if nome_san != "" else "%.1f%%" % s.sanidade
     _definir("sanidade", s.sanidade, 100.0, txt_san)
     (_valores["sanidade"] as Label).add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else ThemeFactory.COR_TEXTO)
-    _definir("tocha", s.tocha, 100.0, "%.1f%%" % s.tocha)
+    var em_luz_nat: bool = run.iluminado_naturalmente(run.posicao)
+    var txt_tocha := "%.0f%% · Luz Nat." % s.tocha if em_luz_nat else "%.1f%%" % s.tocha
+    _definir("tocha", s.tocha, 100.0, txt_tocha)
+    (_valores["tocha"] as Label).add_theme_color_override("font_color", Color(0.76, 0.92, 0.80) if em_luz_nat else ThemeFactory.COR_TEXTO)
+
+    _atualizar_party_strip(run)
 
     _relogio.text = run.clock.texto_relogio()
     _local.text = "Andar %d: %s" % [run.andar, run.local_nome]
@@ -393,3 +418,31 @@ func _definir(chave: String, valor: float, maximo: float, texto: String) -> void
     barra.max_value = maxf(1.0, maximo)
     barra.value = clampf(valor, 0.0, maximo)
     _valores[chave].text = texto
+
+
+func _atualizar_party_strip(run) -> void:
+    if _party_box == null:
+        return
+    var grupo: Array[PlayerCharacter] = run.party()
+    _party_box.visible = grupo.size() > 1
+    if not _party_box.visible:
+        return
+    for i in _party_botoes.size():
+        var b: Button = _party_botoes[i]
+        if i >= grupo.size():
+            b.visible = false
+            continue
+        var m: PlayerCharacter = grupo[i]
+        b.visible = true
+        var ativo: bool = m == run.player
+        var vivo: bool = m.esta_vivo()
+        var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
+        b.text = "%d:%s %d%%" % [i + 1, m.nome.left(7), hp_pct] if vivo else "%d:%s †" % [i + 1, m.nome.left(6)]
+        b.disabled = not vivo
+        b.tooltip_text = "%s (%s) · HP %d/%d" % [m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo())]
+        if not vivo:
+            b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.08, 0.05, 0.05, 0.85), Color(0.32, 0.16, 0.16)))
+        elif ativo:
+            b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07, 0.96), ThemeFactory.COR_DESTAQUE))
+        else:
+            b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.06, 0.07, 0.09, 0.88), ThemeFactory.COR_BORDA))

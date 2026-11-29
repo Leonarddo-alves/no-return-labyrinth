@@ -83,7 +83,10 @@ func _ready() -> void:
 	_criar_fogueira_modal(tema)
 
 	_rng.randomize()
-	RunState.iniciar_run()
+	if RunState.party_pronta_da_cidade:
+		RunState.iniciar_expedicao_da_cidade()
+	else:
+		RunState.iniciar_run()
 	_iniciar_caverna()
 	hud.configurar_minimapa(mapa, RunState)
 
@@ -105,6 +108,7 @@ func _ready() -> void:
 	essencia_painel.guardar.connect(_guardar_essencia)
 	essencia_painel.fechado.connect(_essencia_fechada)
 	ficha.atributo_alterado.connect(_atualizar_tudo)
+	hud.integrante_selecionado.connect(_selecionar_integrante_party)
 	fade.visible = false
 
 	_atualizar_tudo()
@@ -123,6 +127,9 @@ func _iniciar_caverna() -> void:
 	RunState.nevoa = nev
 
 	RunState.posicao = mapa.spawn
+	if RunState.expedition != null:
+		RunState.expedition.seed_mapa = semente
+		RunState.expedition.definir_posicao(mapa.spawn)
 	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
 	RunState.combate = CombatState.new()
 	var povoamento := GoblinDB.povoar(mapa, _rng, RunState.dificuldade_id)
@@ -235,12 +242,15 @@ func _unhandled_input(evento: InputEvent) -> void:
 	if evento.is_action_pressed("inventario"):
 		if ficha.visible:
 			ficha.fechar()
-		inventario_tela.abrir(RunState)
+		inventario_tela.abrir(RunState, "equipamento")
 		_atualizar_prompt()
 		get_viewport().set_input_as_handled()
 		return
 	if evento.is_action_pressed("ficha"):
-		ficha.alternar(RunState)
+		if ficha.visible:
+			ficha.fechar()
+		inventario_tela.abrir(RunState, "essencias")
+		_atualizar_prompt()
 		get_viewport().set_input_as_handled()
 		return
 	if evento.is_action_pressed("ui_cancel"):
@@ -276,6 +286,11 @@ func _unhandled_input(evento: InputEvent) -> void:
 	elif evento.is_action_pressed("fogueira"):
 		_iniciar_montar_fogueira()
 		get_viewport().set_input_as_handled()
+	elif evento is InputEventKey and evento.pressed and not evento.echo and evento.keycode >= KEY_1 and evento.keycode <= KEY_4:
+		var idx_p := int(evento.keycode - KEY_1)
+		if idx_p < RunState.party().size():
+			_selecionar_integrante_party(idx_p)
+			get_viewport().set_input_as_handled()
 	elif evento.is_action_pressed("encerrar_turno"):
 		_encerrar_turno(true)
 	elif evento.is_action_pressed("descansar"):
@@ -348,6 +363,9 @@ func _passo(direcao: Vector2i, continuo := false) -> void:
 	RunState.posicao = destino
 	RunState.metros_restantes -= 1
 	RunState.passos_totais += 1
+	if RunState.expedition != null:
+		RunState.expedition.definir_posicao(destino)
+		RunState.expedition.passos_totais = RunState.passos_totais
 	RunState.player.estamina_atual = maxf(0.0, RunState.player.estamina_atual - Consts.ESTAMINA_POR_METRO)
 	if RunState.survival.gastar_fome_passo(RunState.player):
 		_acionar_freio_movimento()
@@ -449,8 +467,19 @@ func _encerrar_turno(manual: bool) -> void:
 	if manual and RunState.metros_restantes > 0:
 		RunState.survival.recuperar_estamina_fim_turno(RunState.player)
 	var em_luz_fog := RunState.iluminado_por_fogueira(RunState.posicao)
+	var em_luz_nat := RunState.iluminado_naturalmente(RunState.posicao)
 	var perto_fog := not RunState.fogueira_acesa_perto(RunState.posicao, 2).is_empty()
-	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0, true, em_luz_fog, perto_fog)
+	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog)
+	RunState.sincronizar_tocha_grupo(RunState.survival.tocha)
+	for aliado in RunState.party_vivos():
+		if aliado == RunState.player:
+			continue
+		var s_ali := RunState.survival_de(aliado)
+		if s_ali != null:
+			s_ali.processar_turno(aliado, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog)
+			s_ali.tocha = RunState.survival.tocha
+			if manual and RunState.metros_restantes > 0:
+				s_ali.recuperar_estamina_fim_turno(aliado)
 	if bool(eventos.get("conforto_fogueira", false)):
 		hud.registrar_evento("O calor da fogueira acalma seus nervos (+3 Sanidade).")
 	RunState.clock.avancar(1)
@@ -570,6 +599,7 @@ func _verificar_fim() -> bool:
 
 func _puxao_portal() -> void:
 	_fim = true
+	RunState.sincronizar_fim_expedicao()
 	fade.visible = true
 	fade.color = Color(1.0, 0.96, 0.88, 0.0)
 	var tw := create_tween()
@@ -618,6 +648,11 @@ func _atualizar_visao() -> void:
 	for fog in RunState.fogueiras:
 		if bool(fog.get("acesa", false)):
 			RunState.nevoa.adicionar_luz_extra(Vector2i(fog.get("celula", Vector2i.ZERO)), mapa, 8.0)
+	for cl in mapa.claraboias:
+		var cel_cl: Vector2i = cl.get("celula", Vector2i.ZERO)
+		var raio_cl := float(cl.get("raio", 4.5))
+		if Vector2(RunState.posicao).distance_to(Vector2(cel_cl)) <= 13.0 and mapa.tem_linha_visao(RunState.posicao, cel_cl):
+			RunState.nevoa.adicionar_luz_extra(cel_cl, mapa, raio_cl)
 	cave_view.atualizar_nevoa(RunState.nevoa)
 	player_actor.aplicar_tocha(RunState.survival.tocha_ratio(), raio)
 	_verificar_inimigos_na_luz_fogueira()
@@ -1950,8 +1985,9 @@ func _assar_item_fogueira(fogueira: Dictionary, entrada: Dictionary, usar_temper
 func _avancar_turno_de_fogueira() -> void:
 	_ocupado = true
 	var em_luz_fog := RunState.iluminado_por_fogueira(RunState.posicao)
+	var em_luz_nat := RunState.iluminado_naturalmente(RunState.posicao)
 	var perto_fog := not RunState.fogueira_acesa_perto(RunState.posicao, 2).is_empty()
-	var eventos := RunState.survival.processar_turno(RunState.player, false, 0.0, true, em_luz_fog, perto_fog)
+	var eventos := RunState.survival.processar_turno(RunState.player, false, 0.0, true, em_luz_fog or em_luz_nat, perto_fog)
 	RunState.clock.avancar(1)
 	_avancar_tempo_orbes(1)
 	RunState.player.inventario.envelhecer_comidas(1)
@@ -2293,11 +2329,23 @@ func _criar_fogueira_modal(tema: Theme) -> void:
 
 
 func _reiniciar() -> void:
-	get_tree().reload_current_scene()
+	if RunState.protagonista() != null and RunState.protagonista().esta_vivo() and RunState.party_pronta_da_cidade:
+		get_tree().change_scene_to_file("res://scenes/city/city_hub.tscn")
+	else:
+		RunState.party_pronta_da_cidade = false
+		get_tree().reload_current_scene()
 
 
 func _voltar_menu() -> void:
 	get_tree().change_scene_to_file(CENA_MENU)
+
+
+func _selecionar_integrante_party(idx: int) -> void:
+	if _bloqueado():
+		return
+	var escolhido := RunState.selecionar_integrante(idx)
+	if escolhido != null:
+		_atualizar_tudo()
 
 
 func debug_batalha(variantes := "comum,arqueiro,cacador") -> void:

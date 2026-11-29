@@ -45,6 +45,9 @@ var mortos: Array[Inimigo] = []
 var pausar_auto_durabilidade := false
 var motivo_durabilidade := ""
 var pausar_auto_panico := false
+var ataques_usados_por_id: Dictionary = {}
+var defesa_ativa_por_id: Dictionary = {}
+var agiu_no_turno: Dictionary = {}
 
 
 func iniciar(run_ref, lista: Array, jogador_iniciativa: bool, rng_ref: RandomNumberGenerator) -> void:
@@ -78,12 +81,16 @@ func iniciar(run_ref, lista: Array, jogador_iniciativa: bool, rng_ref: RandomNum
     pausar_auto_durabilidade = false
     motivo_durabilidade = ""
     pausar_auto_panico = false
+    ataques_usados_por_id.clear()
+    defesa_ativa_por_id.clear()
+    agiu_no_turno.clear()
     registrar(iniciativa_texto)
-    run.player.em_combate = true
+    for m in party_vivos():
+        m.em_combate = true
     if jogador_iniciativa:
         iniciar_turno_jogador(true)
     else:
-        registrar("Os goblins se lançam sobre você na escuridão.")
+        registrar("Os goblins se lançam sobre o grupo na escuridão.")
 
 
 func _montar_partes(e: Inimigo) -> void:
@@ -132,7 +139,54 @@ func acabou() -> bool:
 
 
 func jogador_morto() -> bool:
-    return run == null or run.player == null or run.player.hp_atual <= 0.0
+    if run == null or run.player == null:
+        return true
+    var prot: PlayerCharacter = run.protagonista()
+    if prot != null and not prot.esta_vivo():
+        return true
+    return party_vivos().is_empty()
+
+
+func party_vivos() -> Array[PlayerCharacter]:
+    var lista: Array[PlayerCharacter] = []
+    if run == null:
+        return lista
+    if run.expedition != null:
+        return run.party_vivos()
+    if run.player != null and run.player.esta_vivo():
+        lista.append(run.player)
+    return lista
+
+
+func selecionar_combatente(idx: int) -> PlayerCharacter:
+    if run == null:
+        return null
+    var p: PlayerCharacter = run.selecionar_integrante(idx)
+    _sincronizar_estado_combatente(p)
+    return p
+
+
+func _sincronizar_estado_combatente(p: PlayerCharacter) -> void:
+    if p == null:
+        ataques_usados = 0
+        defesa_ativa = false
+        return
+    ataques_usados = int(ataques_usados_por_id.get(p.id, 0))
+    defesa_ativa = bool(defesa_ativa_por_id.get(p.id, false))
+
+
+func _marcar_ataque_combatente(p: PlayerCharacter) -> void:
+    if p == null:
+        return
+    ataques_usados += 1
+    ataques_usados_por_id[p.id] = ataques_usados
+    agiu_no_turno[p.id] = true
+
+
+func ataques_restantes_de(p: PlayerCharacter) -> int:
+    if p == null:
+        return 0
+    return maxi(0, p.get_max_ataques_turno() - int(ataques_usados_por_id.get(p.id, 0)))
 
 
 func vivo(indice: int) -> Inimigo:
@@ -143,11 +197,11 @@ func vivo(indice: int) -> Inimigo:
 
 
 func multiplicador_cerco() -> float:
-    var n := vivos().size()
-    if n >= 3:
-        return 1.5
-    if n == 2:
+    var excesso := vivos().size() - maxi(1, party_vivos().size())
+    if excesso >= 2:
         return 1.25
+    if excesso == 1:
+        return 1.12
     return 1.0
 
 
@@ -258,7 +312,7 @@ func dano_base_jogador() -> float:
         "guerreiro":
             base = 6.0 + float(p.atributo_efetivo("FOR")) * 0.95
         "ladino":
-            base = 5.0 + float(p.atributo_efetivo("AGI")) * 0.80
+            base = 6.0 + float(p.atributo_efetivo("AGI")) * 0.95
         "patrulheiro":
             base = 5.0 + float(p.atributo_efetivo("PER")) * 0.65 + float(p.atributo_efetivo("AGI")) * 0.20
         "sacerdote":
@@ -340,10 +394,10 @@ func atacar(indice: int, parte_id: String) -> Dictionary:
     if p.estamina_atual < CUSTO_ATAQUE:
         return {"ok": false, "texto": "Sem fôlego para atacar (%.0f de Estamina)." % CUSTO_ATAQUE}
     p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_ATAQUE)
-    ataques_usados += 1
+    _marcar_ataque_combatente(p)
     if run.survival.gastar_fome_acao_combate(p):
         registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
-    registrar("Você ataca %s." % String(e.parte(parte_id).get("nome", "o corpo")))
+    registrar("%s ataca %s." % [p.nome, String(e.parte(parte_id).get("nome", "o corpo"))])
     if p.bracos_intactos() == 0:
         return _resolver_golpe(e, parte_id, dano_chute(), "basico", 1.0, "Você chuta")
     var res_atk := _resolver_golpe(e, parte_id, dano_base_jogador(), "basico", 1.0, "Você golpeia")
@@ -365,12 +419,18 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
                 return {"ok": false, "texto": "Vida insuficiente para sacrificar na Prece Profana (12 Vida)."}
             p.estamina_atual = maxf(0.0, p.estamina_atual - custo_est)
             p.hp_atual = maxf(1.0, p.hp_atual - custo_hp)
+            agiu_no_turno[p.id] = true
             if run.survival.gastar_fome_acao_combate(p):
                 registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
-            run.survival.sanidade = minf(100.0, run.survival.sanidade + 24.0)
-            if p.ferimentos.has("sangramento"):
-                p.ferimentos.erase("sangramento")
-                p.estabilizar_trauma()
+            for m in party_vivos():
+                var sm: SurvivalState = run.survival_de(m)
+                if sm != null:
+                    sm.sanidade = minf(100.0, sm.sanidade + 24.0)
+                if m.ferimentos.has("sangramento"):
+                    m.ferimentos.erase("sangramento")
+                    m.estabilizar_trauma()
+                    if run.expedition != null:
+                        run.expedition.estancar_sangramento(m)
             var dano_sombrio := roundf(10.0 + float(p.atributo_efetivo("INT")) * 1.1)
             var matou_algum := false
             var ultimo_morto: Inimigo = null
@@ -384,19 +444,25 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
                         _matar(alvo_e, "prece profana")
                         matou_algum = true
                         ultimo_morto = alvo_e
-            registrar("Prece Profana (-12 Vida): +24 Sanidade e onda sombria (-%d nos inimigos)!" % roundi(dano_sombrio))
+            registrar("Prece Profana (-12 Vida): +24 Sanidade ao grupo e onda sombria (-%d nos inimigos)!" % roundi(dano_sombrio))
             return {"ok": true, "texto": "O sangue responde à prece profana.", "matou": matou_algum, "alvo": ultimo_morto}
         if p.estamina_atual < custo:
             return {"ok": false, "texto": "Sem fôlego para a prece (%.0f de Estamina)." % custo}
         p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
+        agiu_no_turno[p.id] = true
         if run.survival.gastar_fome_acao_combate(p):
             registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
-        run.survival.sanidade = minf(100.0, run.survival.sanidade + 22.0)
-        if p.ferimentos.has("sangramento"):
-            p.ferimentos.erase("sangramento")
-            p.estabilizar_trauma()
-        registrar("Prece de Clareza: +22 Sanidade e sangramento estancado.")
-        return {"ok": true, "texto": "A prece acalma sua mente.", "matou": false}
+        for m in party_vivos():
+            var sm: SurvivalState = run.survival_de(m)
+            if sm != null:
+                sm.sanidade = minf(100.0, sm.sanidade + 22.0)
+            if m.ferimentos.has("sangramento"):
+                m.ferimentos.erase("sangramento")
+                m.estabilizar_trauma()
+                if run.expedition != null:
+                    run.expedition.estancar_sangramento(m)
+        registrar("%s entoa Prece de Clareza: +22 Sanidade e sangramentos do grupo estancados." % p.nome)
+        return {"ok": true, "texto": "A prece acalma o grupo.", "matou": false}
     if e == null:
         return {"ok": false, "texto": "Escolha um alvo para a habilidade."}
     if not e.parte_viva(parte_id):
@@ -408,7 +474,7 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
     if p.estamina_atual < custo:
         return {"ok": false, "texto": "Sem fôlego para a habilidade (%.0f de Estamina)." % custo}
     p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
-    ataques_usados += 1
+    _marcar_ataque_combatente(p)
     if run.survival.gastar_fome_acao_combate(p):
         registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
     var res_hab: Dictionary
@@ -416,6 +482,9 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
         "guerreiro":
             registrar("Estocada Precisa!")
             res_hab = _resolver_golpe(e, parte_id, dano_base_jogador() * 1.15, "guerreiro", 1.0, "Você estoca")
+            if bool(res_hab.get("acertou", false)) and e.vivo:
+                e.precisao_reduzida = maxi(e.precisao_reduzida, 1)
+                registrar("%s perde o equilíbrio sob a pressão do Guerreiro (-precisão 1t)." % e.nome)
             _desgastar_equipamento("mao_principal", 1, 2)
         "ladino":
             res_hab = _habilidade_ladino(e)
@@ -468,8 +537,12 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
     if p.tem_passiva("Impacto Pesado") and (tipo == "braco" or tipo == "pernas" or tipo == "mao"):
         mult_alvo *= 1.0 + 0.30 * EssenciaDB.extracao("hobgoblin", p)
     var critico := false
-    if p.critico_sangramento():
-        var chance_crit := clampf(0.15 + float(p.atributo_efetivo("AGI")) * 0.008, 0.15, 0.40)
+    var crit_sang := p.critico_sangramento()
+    if crit_sang or (p.classe_id == "ladino" and tipo != "tronco"):
+        var base_crit := 0.15 + float(p.atributo_efetivo("AGI")) * 0.008
+        if crit_sang and p.classe_id == "ladino" and tipo != "tronco":
+            base_crit += 0.10
+        var chance_crit := clampf(base_crit, 0.15, 0.45)
         if rng.randf() < chance_crit:
             critico = true
             mult_alvo *= 1.35
@@ -477,7 +550,7 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
     parte["hp"] = maxf(0.0, float(parte.get("hp", 0.0)) - real)
     e.partes[parte_id] = parte
     registrar("%s %s (-%d%s)." % [verbo, String(parte.get("nome", "o corpo")), roundi(real), " CRÍTICO" if critico else ""])
-    if critico and e.vivo:
+    if critico and crit_sang and e.vivo:
         if rng.randf() < 0.5:
             e.sangramento_turnos = maxi(e.sangramento_turnos, 3)
             registrar("Presa Tríplice abre um corte profundo (Sangramento 3t)!")
@@ -532,9 +605,14 @@ func defender() -> Dictionary:
         return {"ok": false, "texto": "Sem fôlego para defender (%.0f de Estamina)." % CUSTO_DEFENDER}
     p.estamina_atual = maxf(0.0, p.estamina_atual - CUSTO_DEFENDER)
     defesa_ativa = true
+    defesa_ativa_por_id[p.id] = true
+    agiu_no_turno[p.id] = true
     _desgastar_equipamento("mao_secundaria", 1, 2)
     _desgastar_equipamento("armadura", 1, 2)
-    registrar("Você se protege: -60% de dano e bloqueia amputações neste turno.")
+    if p.classe_id == "guerreiro" and party_vivos().size() > 1:
+        registrar("%s ergue o escudo e protege o grupo (-60%% dano e atrai ataques)." % p.nome)
+    else:
+        registrar("%s se protege: -60%% de dano e bloqueia amputações neste turno." % p.nome)
     return {"ok": true, "texto": "Postura defensiva."}
 
 
@@ -601,6 +679,83 @@ func fugir() -> bool:
     return false
 
 
+func executar_turno_auto_aliados() -> Array[Inimigo]:
+    var abatidos: Array[Inimigo] = []
+    if run == null or run.expedition == null or vivos().is_empty():
+        return abatidos
+    var anterior: PlayerCharacter = run.player
+    var grupo: Array[PlayerCharacter] = run.party()
+    for idx in grupo.size():
+        if vivos().is_empty():
+            break
+        var m: PlayerCharacter = grupo[idx]
+        if m == null or not m.esta_vivo() or m.eh_protagonista:
+            continue
+        if bool(agiu_no_turno.get(m.id, false)):
+            continue
+        var modo: String = run.expedition.modo_auto(m)
+        if modo == "manual":
+            continue
+        selecionar_combatente(idx)
+        match modo:
+            "auto_defensivo":
+                if m.estamina_atual >= CUSTO_ATAQUE + CUSTO_DEFENDER and pode_atacar_no_turno():
+                    var esc := escolher_melhor_parte_auto()
+                    if not esc.is_empty():
+                        var ra := atacar(int(esc["indice"]), String(esc["parte"]))
+                        if bool(ra.get("matou", false)) and ra.get("alvo") != null:
+                            abatidos.append(ra.get("alvo"))
+                if not vivos().is_empty() and m.estamina_atual >= CUSTO_DEFENDER:
+                    defender()
+            "auto_suporte":
+                var precisa_suporte := false
+                for ali in party_vivos():
+                    var sa: SurvivalState = run.survival_de(ali)
+                    if ali.ferimentos.has("sangramento") or (sa != null and sa.sanidade < 75.0):
+                        precisa_suporte = true
+                        break
+                if m.classe_id == "sacerdote" and precisa_suporte and m.estamina_atual >= custo_habilidade():
+                    var rh := habilidade(0, "")
+                    if bool(rh.get("matou", false)) and rh.get("alvo") != null:
+                        abatidos.append(rh.get("alvo"))
+                elif pode_atacar_no_turno() and m.estamina_atual >= CUSTO_ATAQUE:
+                    var esc_s := escolher_melhor_parte_auto()
+                    if not esc_s.is_empty():
+                        var rs := atacar(int(esc_s["indice"]), String(esc_s["parte"]))
+                        if bool(rs.get("matou", false)) and rs.get("alvo") != null:
+                            abatidos.append(rs.get("alvo"))
+                elif m.estamina_atual >= CUSTO_DEFENDER:
+                    defender()
+            _:
+                # auto_ofensivo
+                var usou_hab := false
+                while pode_atacar_no_turno() and not vivos().is_empty():
+                    var esc_o := escolher_melhor_parte_auto()
+                    if esc_o.is_empty():
+                        break
+                    var ind_o := int(esc_o["indice"])
+                    var parte_o := String(esc_o["parte"])
+                    var ro: Dictionary
+                    if not usou_hab and m.classe_id != "sacerdote" and m.estamina_atual >= custo_habilidade():
+                        usou_hab = true
+                        ro = habilidade(ind_o, parte_o)
+                    elif m.estamina_atual >= CUSTO_ATAQUE:
+                        ro = atacar(ind_o, parte_o)
+                    else:
+                        break
+                    if bool(ro.get("matou", false)) and ro.get("alvo") != null:
+                        abatidos.append(ro.get("alvo"))
+                    if not bool(ro.get("ok", false)):
+                        break
+    if anterior != null and anterior.esta_vivo():
+        var idx_ant := grupo.find(anterior)
+        if idx_ant >= 0:
+            selecionar_combatente(idx_ant)
+    elif not party_vivos().is_empty():
+        selecionar_combatente(0)
+    return abatidos
+
+
 func encerrar_turno() -> void:
     turno_jogador = false
     if rede_turnos > 0:
@@ -609,53 +764,101 @@ func encerrar_turno() -> void:
 
 
 func iniciar_turno_jogador(primeiro := false) -> void:
-    var p: PlayerCharacter = run.player
     turno_jogador = true
     defesa_ativa = false
     ataques_usados = 0
+    ataques_usados_por_id.clear()
+    defesa_ativa_por_id.clear()
+    agiu_no_turno.clear()
     pausar_auto_panico = false
     if not primeiro:
         turno += 1
-    if run.survival.gastar_fome_rodada_combate(p):
-        registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
-    var ganho := 16.0 + float(p.atributo_efetivo("VIT"))
-    if run.survival.fome < 20.0:
-        ganho *= 0.5
-    p.estamina_atual = minf(p.estamina_maxima(), p.estamina_atual + ganho)
-    var faixa_san: int = run.survival.faixa_sanidade()
-    if not primeiro:
-        if faixa_san >= 3:
-            var res_colapso := p.adicionar_corrupcao_fe(5)
-            for msg in res_colapso.get("mensagens", []):
-                registrar(String(msg))
-        elif run.survival.sanidade < 15.0:
-            var res_corr := p.adicionar_corrupcao_fe(2)
-            for msg in res_corr.get("mensagens", []):
-                registrar(String(msg))
-    if faixa_san >= 2 and not p.imune_panico() and rng.randf() < 0.15:
-        ataques_usados += 1
-        pausar_auto_panico = true
-        registrar("Pânico! Suas mãos tremem e você hesita (-1 ataque neste turno).")
-    if p.trauma_mutilacao and not p.imune_panico():
-        var dreno_choque := 0.12 * float(run.survival.multiplicador) * 2.5
-        run.survival.sanidade = maxf(0.0, run.survival.sanidade - dreno_choque)
-        registrar("O choque da mutilação corrói sua mente (-%.1f Sanidade)." % dreno_choque)
-    if p.ferimentos.has("sangramento"):
-        var dano := 5.0 if p.sangramento_grave else 3.0
-        p.hp_atual = maxf(0.0, p.hp_atual - dano)
-        var restantes := int(p.ferimentos.get("sangramento", 0)) - 1
-        if restantes <= 0:
-            p.ferimentos.erase("sangramento")
-            p.estabilizar_trauma()
-            registrar("O sangramento para. Você respira.")
-        else:
-            p.ferimentos["sangramento"] = restantes
-            registrar("Sangramento: -%d Vida." % roundi(dano))
-    if p.hp_atual <= 0.0:
+
+    var ganho_prot := 0.0
+    var membros := party_vivos()
+    for m in membros:
+        var surv_m: SurvivalState = run.survival_de(m) if run.expedition != null else run.survival
+        if surv_m != null and surv_m.gastar_fome_rodada_combate(m):
+            registrar("%s: fome crítica (<20%%) reduziu recuperação de Estamina pela metade!" % m.nome)
+        var ganho := 16.0 + float(m.atributo_efetivo("VIT"))
+        if surv_m != null and surv_m.fome < 20.0:
+            ganho *= 0.5
+        m.estamina_atual = minf(m.estamina_maxima(), m.estamina_atual + ganho)
+        if m.eh_protagonista or ganho_prot <= 0.0:
+            ganho_prot = ganho
+        var faixa_san: int = surv_m.faixa_sanidade() if surv_m != null else 0
+        if not primeiro:
+            if faixa_san >= 3:
+                var res_colapso := m.adicionar_corrupcao_fe(5)
+                for msg in res_colapso.get("mensagens", []):
+                    registrar(String(msg))
+            elif surv_m != null and surv_m.sanidade < 15.0:
+                var res_corr := m.adicionar_corrupcao_fe(2)
+                for msg in res_corr.get("mensagens", []):
+                    registrar(String(msg))
+        if faixa_san >= 2 and not m.imune_panico() and rng.randf() < 0.15:
+            ataques_usados_por_id[m.id] = int(ataques_usados_por_id.get(m.id, 0)) + 1
+            if m.eh_protagonista:
+                pausar_auto_panico = true
+            registrar("Pânico! %s hesita (-1 ataque neste turno)." % m.nome)
+        if m.trauma_mutilacao and not m.imune_panico() and surv_m != null:
+            var dreno_choque := 0.12 * float(surv_m.multiplicador) * 2.5
+            surv_m.sanidade = maxf(0.0, surv_m.sanidade - dreno_choque)
+            registrar("O choque da mutilação corrói %s (-%.1f Sanidade)." % [m.nome, dreno_choque])
+        if m.ferimentos.has("sangramento"):
+            var dano := 5.0 if m.sangramento_grave else 3.0
+            m.hp_atual = maxf(0.0, m.hp_atual - dano)
+            var restantes := int(m.ferimentos.get("sangramento", 0)) - 1
+            if restantes <= 0:
+                m.ferimentos.erase("sangramento")
+                m.estabilizar_trauma()
+                if run.expedition != null:
+                    run.expedition.estancar_sangramento(m)
+                registrar("O sangramento de %s estancou." % m.nome)
+            else:
+                m.ferimentos["sangramento"] = restantes
+                if run.expedition != null:
+                    run.expedition.sangramento_por_id[m.id] = restantes
+                registrar("Sangramento (%s): -%d Vida." % [m.nome, roundi(dano)])
+        if m.hp_atual <= 0.0:
+            _registrar_morte_combatente(m, "sangramento em combate")
+
+    if jogador_morto():
         resultado = "morte"
         registrar("A escuridão o envolve...")
         return
-    registrar("Seu turno. +%d Estamina." % roundi(ganho))
+    selecionar_combatente(0)
+    registrar("Seu turno. +%d Estamina." % roundi(ganho_prot))
+
+
+func _registrar_morte_combatente(m: PlayerCharacter, causa: String) -> void:
+    if m == null:
+        return
+    m.hp_atual = 0.0
+    m.em_combate = false
+    if run != null and run.expedition != null:
+        run.registrar_morte_integrante(m, causa)
+    registrar("%s TOMBOU EM COMBATE!" % m.nome.to_upper())
+
+
+func _escolher_alvo_aliado() -> PlayerCharacter:
+    var candidatos := party_vivos()
+    if candidatos.is_empty():
+        return run.player
+    if candidatos.size() == 1:
+        return candidatos[0]
+    var tanques_guarda: Array[PlayerCharacter] = []
+    var tanques: Array[PlayerCharacter] = []
+    for m in candidatos:
+        if m.classe_id == "guerreiro":
+            tanques.append(m)
+            if bool(defesa_ativa_por_id.get(m.id, false)):
+                tanques_guarda.append(m)
+    if not tanques_guarda.is_empty() and rng.randf() < 0.80:
+        return tanques_guarda[rng.randi_range(0, tanques_guarda.size() - 1)]
+    if not tanques.is_empty() and rng.randf() < 0.48:
+        return tanques[rng.randi_range(0, tanques.size() - 1)]
+    return candidatos[rng.randi_range(0, candidatos.size() - 1)]
 
 
 func _escolher_membro_intacto() -> String:
@@ -824,8 +1027,12 @@ func _aliado_para_buff(xama: Inimigo) -> Inimigo:
 func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
     var tipo := String(acao.get("tipo", ""))
     var e: Inimigo = acao.get("e")
-    var p: PlayerCharacter = run.player
-    var info := {"matou": false, "dano": 0.0, "sanidade": 0.0, "amputou": "", "texto": String(acao.get("texto", ""))}
+    var p: PlayerCharacter = _escolher_alvo_aliado()
+    var surv_p: SurvivalState = run.survival_de(p) if (run != null and run.expedition != null) else run.survival
+    var def_p: bool = bool(defesa_ativa_por_id.get(p.id, defesa_ativa)) if p != null else defesa_ativa
+    var mult_tanque: float = 0.80 if (p != null and p.classe_id == "guerreiro") else 1.0
+    var mult_def: float = (0.30 if (p != null and p.classe_id == "guerreiro") else 0.40) if def_p else 1.0
+    var info := {"matou": false, "dano": 0.0, "sanidade": 0.0, "amputou": "", "alvo_aliado": p.nome if p != null else "", "texto": String(acao.get("texto", ""))}
     match tipo:
         "dot_sangramento":
             if e != null and e.vivo:
@@ -854,48 +1061,51 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             rede_turnos = maxi(rede_turnos, int(acao.get("turnos", 2)))
         "ritual":
             var san := float(acao.get("sanidade", 18.0))
-            run.survival.sanidade = maxf(0.0, run.survival.sanidade - san)
+            if surv_p != null:
+                surv_p.sanidade = maxf(0.0, surv_p.sanidade - san)
             info["sanidade"] = san
         "maldicao":
-            var dano_m := float(acao.get("dano", 0.0))
-            if defesa_ativa:
-                dano_m *= 0.4
+            var dano_m := float(acao.get("dano", 0.0)) * mult_tanque * mult_def
             p.hp_atual = maxf(0.0, p.hp_atual - roundf(dano_m))
             var san_m := float(acao.get("sanidade", 0.0))
-            run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_m)
+            if surv_p != null:
+                surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_m)
             info["dano"] = roundf(dano_m)
             info["sanidade"] = san_m
         "mutilacao":
-            var dano := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura()
+            var dano := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
             p.hp_atual = maxf(0.0, p.hp_atual - roundf(dano))
             info["dano"] = roundf(dano)
             _desgastar_equipamento("armadura", 1, 3)
             _desgastar_equipamento("mao_secundaria", 1, 2)
-            if bool(acao.get("defendido", false)):
-                registrar("Você bloqueia a mutilação com a guarda erguida!")
+            if bool(acao.get("defendido", false)) or def_p:
+                registrar("%s bloqueia a mutilação com a guarda erguida!" % p.nome)
             else:
                 var membro := String(acao.get("amputar", ""))
                 if membro != "" and p.membro_intacto(membro):
                     if p.amputar_membro(membro):
-                        run.survival.sanidade = maxf(0.0, run.survival.sanidade - 25.0)
+                        if run.expedition != null:
+                            run.expedition.registrar_amputacao(p, membro)
+                            run.expedition.registrar_sangramento(p, 12, true)
+                        if surv_p != null:
+                            surv_p.sanidade = maxf(0.0, surv_p.sanidade - 25.0)
                         info["amputou"] = membro
                         info["sanidade"] = 25.0
-                        registrar("SEU %s FOI AMPUTADO! -25 Sanidade. O choque toma conta." % String(PlayerCharacter.NOMES_MEMBROS.get(membro, "membro")).to_upper())
+                        registrar("%s PERDEU O %s! -25 Sanidade. O choque toma conta." % [p.nome.to_upper(), String(PlayerCharacter.NOMES_MEMBROS.get(membro, "membro")).to_upper()])
         "aura_pavor":
             if p.imune_panico():
-                info["texto"] = "Aura de Pavor: sua Essência do Cérbero repele o pânico!"
+                info["texto"] = "Aura de Pavor: a Essência do Cérbero repele o pânico!"
             else:
                 var san_aura := float(acao.get("sanidade", 6.0))
-                run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_aura)
+                if surv_p != null:
+                    surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_aura)
                 p.panico_party_aura = true
                 info["sanidade"] = san_aura
         "veneno":
             if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra a investida (precisão reduzida)!" % e.nome)
             else:
-                var dano_v := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura()
-                if defesa_ativa:
-                    dano_v *= 0.4
+                var dano_v := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
                 var real_v := roundf(dano_v)
                 p.hp_atual = maxf(0.0, p.hp_atual - real_v)
                 p.estamina_atual = maxf(0.0, p.estamina_atual - 6.0)
@@ -904,28 +1114,32 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 info["dano"] = real_v
         "olhar_abissal":
             var san_o := float(acao.get("sanidade", 15.0))
-            run.survival.sanidade = maxf(0.0, run.survival.sanidade - san_o)
-            run.survival.tocha = maxf(0.0, run.survival.tocha - float(acao.get("tocha", 12.0)))
+            if surv_p != null:
+                surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_o)
+                run.sincronizar_tocha_grupo(maxf(0.0, surv_p.tocha - float(acao.get("tocha", 12.0))))
             info["sanidade"] = san_o
         "ataque":
             if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra o golpe (precisão reduzida)!" % e.nome)
             else:
-                var dano_a := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura()
-                if defesa_ativa:
-                    dano_a *= 0.4
+                var dano_a := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
                 var real := roundf(dano_a * rng.randf_range(0.92, 1.08))
                 p.hp_atual = maxf(0.0, p.hp_atual - real)
                 _desgastar_equipamento("armadura", 1, 3)
                 _desgastar_equipamento("mao_secundaria", 1, 2)
                 info["dano"] = real
                 var ferimento := String(acao.get("ferimento", ""))
-                if ferimento != "" and not defesa_ativa and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
+                if ferimento != "" and not def_p and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
                     p.aplicar_ferimento(ferimento, 4)
+                    if ferimento == "sangramento" and run.expedition != null:
+                        run.expedition.registrar_sangramento(p, 4, false)
                     info["ferimento"] = ferimento
-    if p.hp_atual <= 0.0:
-        resultado = "morte"
-        info["morte"] = true
+    if p != null and p.hp_atual <= 0.0:
+        var causa_m := "abatido por %s" % (e.nome if e != null else "inimigo")
+        _registrar_morte_combatente(p, causa_m)
+        if jogador_morto():
+            resultado = "morte"
+            info["morte"] = true
     return info
 
 
@@ -1074,7 +1288,7 @@ func usar_essencia(ess_id: String, indice: int, parte_id: String) -> Dictionary:
     var e := vivo(indice)
     var hab_id := String(dados.get("id", ""))
     p.estamina_atual = maxf(0.0, p.estamina_atual - custo)
-    ataques_usados += 1
+    _marcar_ataque_combatente(p)
     if run.survival.gastar_fome_acao_combate(p):
         registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
     match hab_id:

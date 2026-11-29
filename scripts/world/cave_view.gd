@@ -14,6 +14,7 @@ var _camada_nevoa: CanvasLayer
 var _sprite_nevoa: Sprite2D
 var _imagem_nevoa: Image
 var _textura_nevoa: ImageTexture
+var _estado_nevoa_cache := PackedByteArray()
 var _marcas: Node2D
 var _fenda: Node2D
 var _portal_azul: Node2D
@@ -76,6 +77,7 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
     paredes.z_index = 2
     add_child(paredes)
 
+    _construir_luzes_naturais()
     _criar_camada_nevoa(centro)
 
 
@@ -89,6 +91,8 @@ func _criar_camada_nevoa(centro: Vector2) -> void:
     _imagem_nevoa = Image.create_empty(mapa.largura, mapa.altura, false, Image.FORMAT_RGBA8)
     _imagem_nevoa.fill(Color(0, 0, 0, 1))
     _textura_nevoa = ImageTexture.create_from_image(_imagem_nevoa)
+    _estado_nevoa_cache.resize(mapa.largura * mapa.altura)
+    _estado_nevoa_cache.fill(0)
 
     _sprite_nevoa = Sprite2D.new()
     _sprite_nevoa.name = "Nevoa"
@@ -111,13 +115,26 @@ func atualizar_nevoa(nevoa_ref: FogOfWar) -> void:
     if _imagem_nevoa == null:
         return
     nevoa = nevoa_ref
-    for y in mapa.altura:
-        for x in mapa.largura:
-            var idx := y * mapa.largura + x
-            var cor: Color
+    var alterou := false
+    var w := mapa.largura
+    var h := mapa.altura
+    for y in h:
+        var row := y * w
+        for x in w:
+            var idx := row + x
+            var codigo := 0
             if nevoa.visivel[idx] == 1:
-                cor = Color(0, 0, 0, 0)
+                codigo = 2
             elif nevoa.explorado[idx] == 1:
+                codigo = 1
+            if _estado_nevoa_cache[idx] == codigo:
+                continue
+            _estado_nevoa_cache[idx] = codigo
+            alterou = true
+            var cor: Color
+            if codigo == 2:
+                cor = Color(0, 0, 0, 0)
+            elif codigo == 1:
                 var tipo := mapa.celulas[idx]
                 if tipo == Caverna.Celula.ROCHA:
                     cor = COR_NEVOA_ROCHA
@@ -128,7 +145,8 @@ func atualizar_nevoa(nevoa_ref: FogOfWar) -> void:
             else:
                 cor = Color(0, 0, 0, 1)
             _imagem_nevoa.set_pixel(x, y, cor)
-    _textura_nevoa.update(_imagem_nevoa)
+    if alterou:
+        _textura_nevoa.update(_imagem_nevoa)
 
 
 func adicionar_marca(celula: Vector2i, tipo: int) -> void:
@@ -262,3 +280,52 @@ func _criar_fenda(posicao: Vector2) -> Node2D:
     particulas.z_index = 2
     no.add_child(particulas)
     return no
+
+
+func _construir_luzes_naturais() -> void:
+    if mapa == null or mapa.claraboias.is_empty():
+        return
+    # Pré-renderiza toda a iluminação natural (clarabóias e musgo luminescente) em 1 única
+    # textura aditiva sem PointLight2D extra — evita sobrecarga de luzes na GPU D3D12
+    # e respeita perfeitamente as sombras das paredes calculadas em mapa.luz_natural.
+    var img := Image.create_empty(mapa.largura, mapa.altura, false, Image.FORMAT_RGBA8)
+    img.fill(Color(0, 0, 0, 0))
+    for cl in mapa.claraboias:
+        var origem: Vector2i = cl.get("celula", Vector2i.ZERO)
+        var raio := float(cl.get("raio", 4.5))
+        var eh_claraboia := String(cl.get("tipo", "claraboia")) == "claraboia"
+        var cor_base := Color(0.72, 0.78, 0.68, 1.0) if eh_claraboia else Color(0.28, 0.64, 0.54, 1.0)
+        var ri := int(ceilf(raio))
+        for dy in range(-ri, ri + 1):
+            for dx in range(-ri, ri + 1):
+                var cx := origem.x + dx
+                var cy := origem.y + dy
+                if cx < 0 or cy < 0 or cx >= mapa.largura or cy >= mapa.altura:
+                    continue
+                var c := Vector2i(cx, cy)
+                var dist := Vector2(dx, dy).length()
+                if dist > raio:
+                    continue
+                var intens := mapa.luz_natural_em(c)
+                if intens <= 0.01:
+                    continue
+                var fator := clampf(1.0 - (dist / raio), 0.0, 1.0)
+                var alpha := clampf(fator * intens * (0.42 if eh_claraboia else 0.34), 0.0, 0.55)
+                var atual := img.get_pixel(cx, cy)
+                if alpha > atual.a:
+                    img.set_pixel(cx, cy, Color(cor_base.r, cor_base.g, cor_base.b, alpha))
+    var tex := ImageTexture.create_from_image(img)
+    var mat := CanvasItemMaterial.new()
+    mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+    mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+    var overlay := Sprite2D.new()
+    overlay.name = "LuzNaturalOverlay"
+    overlay.texture = tex
+    overlay.centered = true
+    overlay.position = Vector2(float(mapa.largura), float(mapa.altura)) * Consts.TILE * 0.5
+    overlay.scale = Vector2.ONE * float(Consts.TILE)
+    overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+    overlay.material = mat
+    overlay.light_mask = 0
+    overlay.z_index = 1
+    add_child(overlay)

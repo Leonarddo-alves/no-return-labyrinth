@@ -16,7 +16,7 @@ const DEFS := {
     "comum": {
         "nome": "Essência de Goblin Comum",
         "rank": "Base",
-        "drop": 0.02,
+        "drop": 0.06,
         "atributo": "AGI",
         "ideal": 6,
         "bonus": {"AGI": 1},
@@ -27,7 +27,7 @@ const DEFS := {
     "arqueiro": {
         "nome": "Essência de Goblin Arqueiro",
         "rank": "Comum",
-        "drop": 0.03,
+        "drop": 0.10,
         "atributo": "PER",
         "ideal": 7,
         "bonus": {"PER": 1},
@@ -38,7 +38,7 @@ const DEFS := {
     "cacador": {
         "nome": "Essência de Goblin Caçador",
         "rank": "Raro",
-        "drop": 0.05,
+        "drop": 0.16,
         "atributo": "PER/AGI",
         "ideal": 8,
         "bonus": {"PER": 2},
@@ -49,7 +49,7 @@ const DEFS := {
     "xama": {
         "nome": "Essência de Goblin Xamã",
         "rank": "Épico",
-        "drop": 0.07,
+        "drop": 0.22,
         "atributo": "INT",
         "ideal": 10,
         "bonus": {"INT": 2},
@@ -60,7 +60,7 @@ const DEFS := {
     "hobgoblin": {
         "nome": "Essência de Hobgoblin",
         "rank": "Lendário",
-        "drop": 0.12,
+        "drop": 0.45,
         "atributo": "FOR",
         "ideal": 10,
         "bonus": {"FOR": 2, "VIT": 2},

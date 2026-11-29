@@ -69,6 +69,12 @@ var cerbero_invocado := false
 var cerbero_morto := false
 var aviso_cerbero := ""
 
+# Estado persistente do Hub da Cidade (sem duplicar gerenciadores)
+var em_cidade := false
+var party_pronta_da_cidade := false
+var ouro: int = 120
+var bau_cidade: Array[Dictionary] = []
+
 
 func _ready() -> void:
 	carregar_configuracoes()
@@ -140,6 +146,187 @@ func iniciar_run() -> void:
 	cerbero_morto = false
 	aviso_cerbero = ""
 	aviso_sem_comida_auto_dado = false
+	em_cidade = false
+	party_pronta_da_cidade = false
+
+
+func preparar_cidade() -> void:
+	em_cidade = true
+	if not GameDB.classe_ativa(classe_id):
+		classe_id = GameDB.classe_padrao()
+	var dificuldade := GameDB.dificuldade(dificuldade_id)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+
+	if party_manager == null:
+		party_manager = PartyManager.new()
+
+	var precisa_criar := (not party_pronta_da_cidade) or party_records.is_empty() or expedition == null or protagonista() == null or not protagonista().esta_vivo()
+	if precisa_criar:
+		party_records = party_manager.configurar_grupo(classe_id, aliados_classes, rng)
+		expedition = party_manager.iniciar_expedicao(dificuldade, rng, 0, "Cidade — Refúgio")
+		ouro = maxi(ouro, 120)
+	else:
+		# Retorno à cidade: preserva inventários, essências, ouro e baú; recupera sinais vitais pacíficos.
+		for m in party_vivos():
+			m.em_combate = false
+			m.hp_atual = m.hp_maximo()
+			m.estamina_atual = m.estamina_maxima()
+			m.ferimentos.clear()
+			m.estabilizar_trauma()
+			var sm := survival_de(m)
+			if sm != null:
+				sm.fome = 100.0
+				sm.cansaco = 0.0
+				sm.sanidade = 100.0
+				sm.tocha = 100.0
+	_sincronizar_fachada_ativo()
+	local_nome = "Cidade — Refúgio"
+	party_pronta_da_cidade = true
+
+
+func iniciar_expedicao_da_cidade() -> void:
+	em_cidade = false
+	if not party_pronta_da_cidade or expedition == null or party().is_empty() or protagonista() == null or not protagonista().esta_vivo():
+		iniciar_run()
+		return
+	var dificuldade := GameDB.dificuldade(dificuldade_id)
+	for m in party_vivos():
+		m.em_combate = false
+		m.hp_atual = m.hp_maximo()
+		m.estamina_atual = m.estamina_maxima()
+		var sm := survival_de(m)
+		if sm != null:
+			sm.configurar(dificuldade)
+			sm.fome = 100.0
+			sm.cansaco = 0.0
+			sm.sanidade = 100.0
+			sm.tocha = 100.0
+	expedition.andar = 1
+	expedition.local_nome = "Cavernas dos Goblins"
+	expedition.passos_totais = 0
+	expedition.desmaios = 0
+	expedition.descansos = 0
+	expedition.selecionar(0)
+	_sincronizar_fachada_ativo()
+
+	clock = TurnClock.new()
+	andar = 1
+	local_nome = "Cavernas dos Goblins"
+	posicao = Vector2i.ZERO
+	metros_restantes = player.movimento_maximo_turno()
+	passos_totais = 0
+	desmaios = 0
+	descansos = 0
+	motivo_fim = ""
+	caverna = null
+	nevoa = null
+	combate = null
+	semente_caverna = 0
+	giz_usos = GIZ_INICIAL
+	giz_estilo = 0
+	marcas = {}
+	fenda_ativa = false
+	fenda_turno_agendado = -1
+	fenda_turno_abertura = -1
+	fenda_aviso_dado = false
+	multiplicador_drop_essencia = 1.0
+	orbes = []
+	saques = []
+	pois = []
+	fogueiras = []
+	cheiros = []
+	vultos_falsos = []
+	mapa_ativo = {}
+	usar_pergaminho_patrulheiro = false
+	mochila_largada = {}
+	cerbero_invocado = false
+	cerbero_morto = false
+	aviso_cerbero = ""
+	aviso_sem_comida_auto_dado = false
+
+
+func comprar_item_cidade(item_id: String, preco: int) -> Dictionary:
+	if player == null or player.inventario == null:
+		return {"ok": false, "texto": "Personagem indisponível."}
+	if ouro < preco:
+		return {"ok": false, "texto": "Ouro insuficiente (%d necessários)." % preco}
+	ouro -= preco
+	if item_id == "pocao":
+		player.pocoes += 1
+		return {"ok": true, "texto": "Comprou Poção de Cura (-%d ouro)." % preco}
+	player.inventario.adicionar(item_id, 1)
+	player.atualizar_peso()
+	var nome_i: String = String(FoodDB.dados(item_id).get("nome", ItemDB.nome(item_id)))
+	return {"ok": true, "texto": "Comprou %s (-%d ouro)." % [nome_i, preco]}
+
+
+func vender_item_cidade(entrada: Dictionary) -> Dictionary:
+	if player == null or player.inventario == null or entrada.is_empty():
+		return {"ok": false, "texto": "Item inválido."}
+	var id := String(entrada.get("id", ""))
+	var base_val := ItemDB.valor_ouro(id)
+	if base_val <= 0 and FoodDB.eh_comida(id):
+		base_val = 16
+	var ganho := maxi(3, roundi(float(base_val) * 0.55))
+	if not player.inventario.remover_entrada(entrada, 1):
+		return {"ok": false, "texto": "Não foi possível vender o item."}
+	ouro += ganho
+	player.atualizar_peso()
+	var nome_i := FoodDB.rotulo_comida(entrada) if FoodDB.eh_comida(id) else ItemDB.nome(id)
+	return {"ok": true, "texto": "Vendeu %s (+%d ouro)." % [nome_i, ganho]}
+
+
+func reparar_item_cidade(entrada: Dictionary) -> Dictionary:
+	if entrada.is_empty():
+		return {"ok": false, "texto": "Equipamento inválido."}
+	var custo := Inventory.calcular_custo_reparo(entrada)
+	if custo <= 0:
+		return {"ok": false, "texto": "Equipamento já está em 100%."}
+	if ouro < custo:
+		return {"ok": false, "texto": "Ouro insuficiente para reparo (%d ouro)." % custo}
+	ouro -= custo
+	Inventory.reparar_completo(entrada)
+	return {"ok": true, "texto": "Reparou %s (-%d ouro)." % [ItemDB.nome(String(entrada.get("id", ""))), custo]}
+
+
+func guardar_no_bau(entrada: Dictionary) -> Dictionary:
+	if player == null or player.inventario == null or entrada.is_empty():
+		return {"ok": false, "texto": "Item inválido."}
+	var id := String(entrada.get("id", ""))
+	var copia := entrada.duplicate(true)
+	copia["qtd"] = 1
+	if not player.inventario.remover_entrada(entrada, 1):
+		return {"ok": false, "texto": "Item não encontrado na mochila."}
+	player.atualizar_peso()
+	if ItemDB.empilhavel(id) and bool(copia.get("identificado", true)) and not bool(copia.get("amaldicoado", false)):
+		for b in bau_cidade:
+			if String(b.get("id", "")) == id and bool(b.get("identificado", true)) and not bool(b.get("amaldicoado", false)):
+				b["qtd"] = int(b.get("qtd", 1)) + 1
+				return {"ok": true, "texto": "Guardou %s no Baú." % ItemDB.nome(id)}
+	bau_cidade.append(copia)
+	var nome_i := FoodDB.rotulo_comida(copia) if FoodDB.eh_comida(id) else ItemDB.nome(id)
+	return {"ok": true, "texto": "Guardou %s no Baú." % nome_i}
+
+
+func retirar_do_bau(idx: int) -> Dictionary:
+	if player == null or player.inventario == null:
+		return {"ok": false, "texto": "Personagem indisponível."}
+	if idx < 0 or idx >= bau_cidade.size():
+		return {"ok": false, "texto": "Slot do Baú vazio."}
+	var entrada: Dictionary = bau_cidade[idx]
+	var id := String(entrada.get("id", ""))
+	var copia := entrada.duplicate(true)
+	copia["qtd"] = 1
+	var atual := int(entrada.get("qtd", 1))
+	if atual <= 1:
+		bau_cidade.remove_at(idx)
+	else:
+		entrada["qtd"] = atual - 1
+	player.inventario.adicionar_entrada(copia)
+	player.atualizar_peso()
+	var nome_i := FoodDB.rotulo_comida(copia) if FoodDB.eh_comida(id) else ItemDB.nome(id)
+	return {"ok": true, "texto": "Retirou %s do Baú." % nome_i}
 
 
 func _sincronizar_fachada_ativo() -> void:
@@ -233,7 +420,8 @@ func raio_visao() -> float:
 		melhor_per = maxf(melhor_per, float(p.atributo_efetivo("PER")))
 		bonus_visao = maxf(bonus_visao, p.bonus_anciao("visao"))
 	var luz := survival.tocha_ratio() * (4.8 + melhor_per * 0.35) * player.multiplicador_luz_tocha()
-	return 2.4 + melhor_per * 0.15 + luz + bonus_visao
+	var bonus_nat := 1.8 if iluminado_naturalmente(posicao) else 0.0
+	return 2.4 + melhor_per * 0.15 + luz + bonus_visao + bonus_nat
 
 
 func tem_classe_na_party(cid: String) -> bool:
@@ -430,6 +618,12 @@ func iluminado_por_fogueira(origem: Vector2i) -> bool:
 		if Vector2(c).distance_to(Vector2(origem)) <= 8.0 and caverna.tem_linha_visao(c, origem):
 			return true
 	return false
+
+
+func iluminado_naturalmente(origem: Vector2i) -> bool:
+	if caverna == null:
+		return false
+	return caverna.iluminado_naturalmente(origem)
 
 
 func tem_cheiro_ativo(origem: Vector2i, raio := 20) -> bool:

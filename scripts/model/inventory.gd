@@ -289,7 +289,17 @@ func envelhecer_comidas(turnos: int) -> void:
 
 # ---------------------------------------------------------------- equipar / desequipar
 
-func equipar(entrada: Dictionary) -> Dictionary:
+static func slot_bloqueado_por_amputacao(slot: String, membros_intactos: Dictionary) -> bool:
+    if membros_intactos == null or membros_intactos.is_empty():
+        return false
+    if slot == "mao_principal":
+        return not bool(membros_intactos.get("braco_dir", true))
+    if slot == "mao_secundaria":
+        return not bool(membros_intactos.get("braco_esq", true))
+    return false
+
+
+func equipar(entrada: Dictionary, membros_intactos := {}) -> Dictionary:
     if entrada == null or entrada.is_empty():
         return {"ok": false, "texto": "Item inválido."}
     var id := String(entrada.get("id", ""))
@@ -301,6 +311,12 @@ func equipar(entrada: Dictionary) -> Dictionary:
     if not ItemDB.equipavel(id):
         return {"ok": false, "texto": "%s não pode ser equipado." % ItemDB.nome(id)}
     var slot := ItemDB.slot(id)
+    if slot_bloqueado_por_amputacao(slot, membros_intactos):
+        var braco_txt := "Braço Direito" if slot == "mao_principal" else "Braço Esquerdo"
+        return {"ok": false, "texto": "%s amputado: o slot %s está bloqueado." % [braco_txt, String(ItemDB.NOMES_SLOTS.get(slot, slot))]}
+    if slot == "mao_principal" and ItemDB.maos(id) == 2 and not membros_intactos.is_empty():
+        if not bool(membros_intactos.get("braco_dir", true)) or not bool(membros_intactos.get("braco_esq", true)):
+            return {"ok": false, "texto": "Armas de duas mãos exigem os dois braços intactos."}
     if slot_amaldicoado(slot):
         return {"ok": false, "texto": "O slot %s está travado por um item amaldiçoado." % String(ItemDB.NOMES_SLOTS.get(slot, slot))}
     if slot == "mao_principal" and ItemDB.maos(id) == 2 and slot_amaldicoado("mao_secundaria"):

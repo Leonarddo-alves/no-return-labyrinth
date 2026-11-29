@@ -19,7 +19,9 @@ var celulas := PackedByteArray()
 var estalagmites: Array[Vector2i] = []
 var salas: Array[Dictionary] = []
 var acampamentos: Array[Vector2i] = []
+var claraboias: Array[Dictionary] = []
 var campo_borda := PackedFloat32Array()
+var luz_natural := PackedFloat32Array()
 
 var spawn := Vector2i.ZERO
 var sala_spawn := 0
@@ -47,12 +49,14 @@ func _gerar_garantida(semente_run: int) -> void:
         _cavar_becos()
         _escolher_spawn_e_portais()
         _espalhar_estalagmites()
+        _gerar_luz_natural()
         _calcular_campo_borda()
         if _validar():
             _escolher_fenda()
             return
         # Segunda chance: sem estalagmites (o layout base já é conectado).
         _remover_estalagmites()
+        _gerar_luz_natural()
         if _validar():
             _escolher_fenda()
             return
@@ -60,6 +64,7 @@ func _gerar_garantida(semente_run: int) -> void:
     _remover_estalagmites()
     for i in range(1, salas.size()):
         _cavar_corredor(salas[i - 1]["centro"], salas[i]["centro"])
+    _gerar_luz_natural()
     _calcular_campo_borda()
     _escolher_fenda()
 
@@ -69,21 +74,26 @@ func _preparar(s: int) -> void:
     _rng.seed = s
     celulas.resize(largura * altura)
     celulas.fill(Celula.ROCHA)
+    luz_natural.resize(largura * altura)
+    luz_natural.fill(0.0)
     salas.clear()
     estalagmites.clear()
     acampamentos.clear()
+    claraboias.clear()
 
 
 # ---------------------------------------------------------------- geração
 
 func _gerar_salas() -> void:
+    # Primeiro: 4 a 6 grandes salões/clareiras subterrâneas bem abertas.
+    var grandes_alvo := _rng.randi_range(4, 6)
     var tentativas := 0
-    while salas.size() < 26 and tentativas < 900:
+    while salas.size() < grandes_alvo and tentativas < 420:
         tentativas += 1
-        var w := _rng.randi_range(5, 12)
-        var h := _rng.randi_range(4, 9)
-        var x := _rng.randi_range(MARGEM + 1, largura - w - MARGEM - 1)
-        var y := _rng.randi_range(MARGEM + 1, altura - h - MARGEM - 1)
+        var w := _rng.randi_range(11, 17)
+        var h := _rng.randi_range(9, 14)
+        var x := _rng.randi_range(MARGEM + 2, largura - w - MARGEM - 2)
+        var y := _rng.randi_range(MARGEM + 2, altura - h - MARGEM - 2)
         var r := Rect2i(x, y, w, h)
         var livre := true
         for outra in salas:
@@ -93,21 +103,50 @@ func _gerar_salas() -> void:
                 break
         if not livre:
             continue
-        salas.append({"ret": r, "centro": Vector2i(x + int(w * 0.5), y + int(h * 0.5))})
-        _cavar_sala(r)
+        salas.append({
+            "ret": r,
+            "centro": Vector2i(x + int(w * 0.5), y + int(h * 0.5)),
+            "aberta": true,
+        })
+        _cavar_sala(r, true)
+
+    # Em seguida: salas médias e galerias amplas que podem se fundir organicamente.
+    tentativas = 0
+    while salas.size() < 28 and tentativas < 950:
+        tentativas += 1
+        var w := _rng.randi_range(6, 13)
+        var h := _rng.randi_range(5, 10)
+        var x := _rng.randi_range(MARGEM + 1, largura - w - MARGEM - 1)
+        var y := _rng.randi_range(MARGEM + 1, altura - h - MARGEM - 1)
+        var r := Rect2i(x, y, w, h)
+        var livre := true
+        for outra in salas:
+            var rr: Rect2i = outra["ret"]
+            if rr.grow(1).intersects(r):
+                livre = false
+                break
+        if not livre:
+            continue
+        salas.append({
+            "ret": r,
+            "centro": Vector2i(x + int(w * 0.5), y + int(h * 0.5)),
+            "aberta": w >= 10 or h >= 8,
+        })
+        _cavar_sala(r, false)
 
 
-func _cavar_sala(r: Rect2i) -> void:
+func _cavar_sala(r: Rect2i, grande := false) -> void:
     var cx := float(r.position.x) + float(r.size.x) * 0.5
     var cy := float(r.position.y) + float(r.size.y) * 0.5
     var rx := maxf(float(r.size.x) * 0.5, 0.5)
     var ry := maxf(float(r.size.y) * 0.5, 0.5)
+    var limiar := 0.96 if grande else 0.92
     for y in range(r.position.y - 1, r.position.y + r.size.y + 1):
         for x in range(r.position.x - 1, r.position.x + r.size.x + 1):
             var p := Vector2(float(x) + 0.5, float(y) + 0.5)
             var d := Vector2((p.x - cx) / rx, (p.y - cy) / ry).length()
-            var n := NoiseUtil.fbm(p.x * 0.26 + float(semente % 131), p.y * 0.26, 7) - 0.5
-            if d <= 0.90 + n * 0.34:
+            var n := NoiseUtil.fbm(p.x * 0.24 + float(semente % 131), p.y * 0.24, 7) - 0.5
+            if d <= limiar + n * 0.32:
                 _cavar(x, y)
     # Núcleo garantido: mantém a sala sempre ampla e conectada.
     for y in range(r.position.y + 1, r.position.y + r.size.y - 1):
@@ -138,8 +177,8 @@ func _conectar_salas() -> void:
         _cavar_corredor(salas[melhor_a]["centro"], salas[melhor_b]["centro"])
         conectado.append(melhor_b)
         restantes.erase(melhor_b)
-    # Alguns laços extras deixam a exploração ramificada e cheia de atalhos.
-    for i in 4:
+    # Laços extras deixam a caverna mais aberta, ramificada e cheia de rotas táticas.
+    for i in 7:
         var a := _rng.randi_range(0, n - 1)
         var b := _rng.randi_range(0, n - 1)
         if a != b:
@@ -149,6 +188,7 @@ func _conectar_salas() -> void:
 func _cavar_corredor(a: Vector2i, b: Vector2i) -> void:
     var atual := a
     var horizontal := _rng.randf() < 0.5
+    var largo := _rng.randf() < 0.68
     var passos := 0
     while atual != b and passos < 900:
         passos += 1
@@ -171,11 +211,11 @@ func _cavar_corredor(a: Vector2i, b: Vector2i) -> void:
             break
         atual += dir
         _cavar(atual.x, atual.y)
-        if _rng.randf() < 0.12:
-            var lado := Vector2i(dir.y, dir.x)
-            if _rng.randf() < 0.5:
-                lado = -lado
+        var lado := Vector2i(dir.y, dir.x)
+        if largo or _rng.randf() < 0.32:
             _cavar(atual.x + lado.x, atual.y + lado.y)
+        if largo and _rng.randf() < 0.25:
+            _cavar(atual.x - lado.x, atual.y - lado.y)
 
 
 func _cavar_becos() -> void:
@@ -572,3 +612,93 @@ func total_chao() -> int:
         if v != Celula.ROCHA:
             total += 1
     return total
+
+
+func _gerar_luz_natural() -> void:
+    claraboias.clear()
+    luz_natural.resize(largura * altura)
+    luz_natural.fill(0.0)
+    var usadas := {}
+    # Garante uma fenda de luz suave na sala inicial ou adjacente para apresentar a ambientação.
+    if sala_spawn >= 0 and sala_spawn < salas.size():
+        var centro_sp := _celula_chao_proxima(Vector2i(salas[sala_spawn]["centro"]) + Vector2i(1, -1))
+        if eh_andavel(centro_sp):
+            claraboias.append({
+                "celula": centro_sp,
+                "raio": 4.8,
+                "tipo": "claraboia",
+            })
+            usadas[sala_spawn] = true
+    for i in salas.size():
+        if usadas.has(i):
+            continue
+        var sala: Dictionary = salas[i]
+        var eh_aberta := bool(sala.get("aberta", false))
+        if eh_aberta:
+            var r: Rect2i = sala["ret"]
+            var c1 := _celula_chao_proxima(Vector2i(sala["centro"]))
+            if eh_andavel(c1):
+                claraboias.append({
+                    "celula": c1,
+                    "raio": _rng.randf_range(5.0, 6.8),
+                    "tipo": "claraboia",
+                })
+            if r.size.x >= 13 or r.size.y >= 11:
+                var desloc := Vector2i(_rng.randi_range(-3, 3), _rng.randi_range(-2, 2))
+                var c2 := _celula_chao_proxima(Vector2i(sala["centro"]) + desloc)
+                if eh_andavel(c2) and c2.distance_to(c1) >= 3.0:
+                    claraboias.append({
+                        "celula": c2,
+                        "raio": _rng.randf_range(3.6, 5.0),
+                        "tipo": "musgo_luminescente" if _rng.randf() < 0.45 else "claraboia",
+                    })
+        elif _rng.randf() < 0.28:
+            var cm := _celula_chao_proxima(Vector2i(sala["centro"]))
+            if eh_andavel(cm):
+                claraboias.append({
+                    "celula": cm,
+                    "raio": _rng.randf_range(3.2, 4.4),
+                    "tipo": "musgo_luminescente",
+                })
+
+    for cl in claraboias:
+        var origem: Vector2i = cl["celula"]
+        var raio := float(cl["raio"])
+        var ri := int(ceilf(raio))
+        for dy in range(-ri, ri + 1):
+            for dx in range(-ri, ri + 1):
+                var c := origem + Vector2i(dx, dy)
+                if c.x < 0 or c.y < 0 or c.x >= largura or c.y >= altura:
+                    continue
+                var dist := Vector2(dx, dy).length()
+                if dist > raio:
+                    continue
+                if not tem_linha_visao(origem, c):
+                    continue
+                var intensidade := clampf(1.0 - (dist / raio), 0.0, 1.0)
+                var idx := c.y * largura + c.x
+                if intensidade > luz_natural[idx]:
+                    luz_natural[idx] = intensidade
+
+
+func luz_natural_em(c: Vector2i) -> float:
+    if c.x < 0 or c.y < 0 or c.x >= largura or c.y >= altura:
+        return 0.0
+    if luz_natural.size() != largura * altura:
+        return 0.0
+    return luz_natural[c.y * largura + c.x]
+
+
+func iluminado_naturalmente(c: Vector2i) -> bool:
+    return luz_natural_em(c) >= 0.22
+
+
+func eh_area_aberta(c: Vector2i) -> bool:
+    if not eh_andavel(c):
+        return false
+    var livres := 0
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            if eh_andavel(c + Vector2i(dx, dy)):
+                livres += 1
+    return livres >= 7
