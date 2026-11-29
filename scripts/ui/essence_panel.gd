@@ -136,9 +136,8 @@ func abrir(run, orbe: Dictionary) -> void:
         _aviso.text = "Absorver não tem rejeição: os efeitos ficam ocultos até a absorção. O slot fica selado para sempre.\nVocê tem %d de %d slots livres." % [
             p.slots_livres(), p.essencias_slots_max,
         ]
-    var eh_mago: bool = _run.eh_mago() or p.classe_base == "Mago"
-    _botao_guardar.disabled = not (eh_mago and p.inventario != null and p.inventario.contar("frasco_essencia") > 0)
-    _botao_guardar.tooltip_text = "Apenas o Mago, com um Frasco de Essência na mochila, pode guardar."
+    _botao_guardar.disabled = true
+    _botao_guardar.tooltip_text = "Essências só podem ser absorvidas diretamente nos 5 slots."
     visible = true
     modulate.a = 0.0
     var tw := create_tween()

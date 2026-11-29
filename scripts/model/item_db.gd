@@ -157,7 +157,7 @@ const DEFS := {
     },
     "frasco_essencia": {
         "nome": "Frasco de Essência", "tipo": "frasco", "peso": 0.5, "valor_ouro": 300,
-        "descricao": "Só um Mago sabe guardar uma Essência sem absorvê-la.",
+        "descricao": "Recipiente alquímico selado de alto valor comercial.",
     },
     "essencia_guardada": {
         "nome": "Essência Engarrafada", "tipo": "essencia_guardada", "peso": 0.1, "valor_ouro": 500,
@@ -363,8 +363,6 @@ static func kit_inicial(classe_id: String) -> Dictionary:
     }
     var extra: Array = []
     match classe_id:
-        "barbaro":
-            equipados["mao_principal"] = "machado"
         "guerreiro":
             equipados["mao_principal"] = "espada_longa"
             extra.append("escudo")
@@ -374,12 +372,11 @@ static func kit_inicial(classe_id: String) -> Dictionary:
         "patrulheiro":
             equipados["mao_principal"] = "faca"
             extra.append("arco_curto")
-        "mago":
-            equipados["mao_principal"] = "cajado_curto"
-            extra.append("frasco_essencia")
-            extra.append("manto_simples")
         "sacerdote":
             equipados["mao_principal"] = "maca"
+        _:
+            equipados["mao_principal"] = "espada_longa"
+            extra.append("escudo")
     var mochila: Array = []
     for id in extra:
         mochila.append(criar_equipamento_com_durabilidade(String(id), 1.0))

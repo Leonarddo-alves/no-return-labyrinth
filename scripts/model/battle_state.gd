@@ -8,20 +8,16 @@ const CUSTO_DEFENDER := 12.0
 const CUSTO_INTIMIDAR := 12.0
 const CUSTO_FUGIR := 18.0
 const CUSTOS_HABILIDADE := {
-    "barbaro": 34.0,
     "guerreiro": 28.0,
     "ladino": 30.0,
     "patrulheiro": 30.0,
-    "mago": 35.0,
     "sacerdote": 28.0,
 }
 
 const HABILIDADES := {
-    "barbaro": {"nome": "Corte Devastador", "dica": "Ataca o Tronco e um membro adjacente."},
     "guerreiro": {"nome": "Estocada Precisa", "dica": "+35% de precisão contra Braços ou Cabeça."},
     "ladino": {"nome": "Corte de Tendão", "dica": "Dano alto nas Pernas e aplica Sangramento."},
     "patrulheiro": {"nome": "Tiro Certeiro", "dica": "Ignora penalidades de precisão e acerta qualquer parte."},
-    "mago": {"nome": "Chama Arcana", "dica": "Dano mágico que queima o alvo por 2 turnos."},
     "sacerdote": {"nome": "Prece de Clareza", "dica": "Restaura Sanidade e estanca Sangramento."},
 }
 
@@ -251,7 +247,7 @@ func habilidade_info() -> Dictionary:
             "custo": 16.0,
             "custo_hp": 12.0,
         }
-    var base: Dictionary = HABILIDADES.get(run.classe_id, HABILIDADES["barbaro"])
+    var base: Dictionary = HABILIDADES.get(run.classe_id, HABILIDADES["guerreiro"])
     return {"nome": String(base["nome"]), "dica": String(base["dica"]), "custo": custo_habilidade()}
 
 
@@ -259,16 +255,12 @@ func dano_base_jogador() -> float:
     var p: PlayerCharacter = run.player
     var base := 6.0
     match run.classe_id:
-        "barbaro":
-            base = 6.0 + float(p.atributo_efetivo("FOR")) * 1.05
         "guerreiro":
             base = 6.0 + float(p.atributo_efetivo("FOR")) * 0.95
         "ladino":
             base = 5.0 + float(p.atributo_efetivo("AGI")) * 0.80
         "patrulheiro":
             base = 5.0 + float(p.atributo_efetivo("PER")) * 0.65 + float(p.atributo_efetivo("AGI")) * 0.20
-        "mago":
-            base = 5.0 + float(p.atributo_efetivo("INT")) * 0.75
         "sacerdote":
             base = 5.0 + float(p.atributo_efetivo("FOR")) * 0.55 + float(p.atributo_efetivo("INT")) * 0.50
     return base * p.multiplicador_dano_arma() * p.multiplicador_aptidao() * p.multiplicador_durabilidade_arma()
@@ -421,9 +413,6 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
         registrar("Fome crítica (<20%): recuperação de Estamina caiu pela metade!")
     var res_hab: Dictionary
     match run.classe_id:
-        "barbaro":
-            res_hab = _habilidade_barbaro(e, parte_id)
-            _desgastar_equipamento("mao_principal", 1, 2)
         "guerreiro":
             registrar("Estocada Precisa!")
             res_hab = _resolver_golpe(e, parte_id, dano_base_jogador() * 1.15, "guerreiro", 1.0, "Você estoca")
@@ -435,32 +424,10 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
             registrar("Tiro Certeiro!")
             res_hab = _resolver_golpe(e, parte_id, dano_base_jogador() * 1.20, "patrulheiro", 1.0, "Sua flecha crava")
             _desgastar_equipamento("mao_principal", 1, 2)
-        "mago":
-            res_hab = _habilidade_mago(e, parte_id)
         _:
             res_hab = _resolver_golpe(e, parte_id, dano_base_jogador(), "basico", 1.0, "Você golpeia")
             _desgastar_equipamento("mao_principal", 1, 2)
     return res_hab
-
-
-func _habilidade_barbaro(e: Inimigo, parte_id: String) -> Dictionary:
-    var alvo := parte_id
-    if String(e.parte(parte_id).get("tipo", "")) != "tronco":
-        alvo = e.id_tronco()
-    var resultado_principal := _resolver_golpe(e, alvo, dano_base_jogador() * 1.05, "basico", 1.0, "Corte Devastador")
-    var extra := ""
-    for id in e.partes:
-        var parte: Dictionary = e.partes[id]
-        var tipo := String(parte.get("tipo", ""))
-        if id == alvo or (tipo != "braco" and tipo != "pernas"):
-            continue
-        if e.parte_viva(id):
-            extra = id
-            break
-    if extra != "" and e.vivo:
-        var segundo := _resolver_golpe(e, extra, dano_base_jogador() * 0.8, "basico", 1.0, "O corte alcança")
-        resultado_principal["matou"] = bool(resultado_principal.get("matou", false)) or bool(segundo.get("matou", false))
-    return resultado_principal
 
 
 func _habilidade_ladino(e: Inimigo) -> Dictionary:
@@ -469,15 +436,6 @@ func _habilidade_ladino(e: Inimigo) -> Dictionary:
     if bool(resultado_ataque.get("acertou", false)) and e.vivo:
         e.sangramento_turnos = maxi(e.sangramento_turnos, 4)
         registrar("O tendão cede: %s sangra por 4 turnos." % e.nome)
-    return resultado_ataque
-
-
-func _habilidade_mago(e: Inimigo, parte_id: String) -> Dictionary:
-    registrar("Chama Arcana!")
-    var resultado_ataque := _resolver_golpe(e, parte_id, dano_base_jogador() * 1.35, "magia", 1.0, "A chama arcana queima")
-    if bool(resultado_ataque.get("acertou", false)) and e.vivo:
-        e.queimando_turnos = maxi(e.queimando_turnos, 2)
-        registrar("O fogo arcano arde por 2 turnos.")
     return resultado_ataque
 
 
@@ -1141,9 +1099,11 @@ func usar_essencia(ess_id: String, indice: int, parte_id: String) -> Dictionary:
                 return {"ok": false, "texto": "Escolha um alvo para a mordida."}
             var parte_alvo := parte_id if e.parte_viva(parte_id) else e.id_tronco()
             var res2 := _resolver_golpe(e, parte_alvo, dano_base_jogador() * (1.2 + 0.9 * extracao), "basico", 1.0, "A Mordida Dilacerante rasga")
-            if e.vivo and bool(res2.get("acertou", false)) and rng.randf() < 0.55 * extracao:
+            if e.vivo and bool(res2.get("acertou", false)):
                 var parte: Dictionary = e.parte(parte_alvo)
-                if not parte.is_empty() and e.parte_viva(parte_alvo):
+                var tipo_parte := String(parte.get("tipo", ""))
+                var eh_membro := tipo_parte == "braco" or tipo_parte == "mao" or tipo_parte == "pernas"
+                if eh_membro and not parte.is_empty() and e.parte_viva(parte_alvo) and rng.randf() < 0.55 * extracao:
                     parte["hp"] = 0.0
                     parte["viva"] = false
                     parte["telegrafo"] = false
@@ -1152,16 +1112,8 @@ func usar_essencia(ess_id: String, indice: int, parte_id: String) -> Dictionary:
                     registrar("%s ARRANCADO pela mordida!" % String(parte.get("nome", "Membro")).to_upper())
                     if e.telegrafo.get("parte", "") == parte_alvo:
                         e.telegrafo.clear()
-                    var tipo_parte := String(parte.get("tipo", ""))
-                    if e.variante == "cerbero":
-                        if tipo_parte == "tronco":
-                            _matar(e, String(parte.get("nome", "corpo")))
-                            res2["matou"] = true
-                        elif tipo_parte == "cabeca":
-                            e.regeneracao[parte_alvo] = 2
-                            registrar("%s CORTADA — Regenera em 2t" % String(parte.get("nome", "Cabeça")))
-                    elif tipo_parte == "cabeca" or tipo_parte == "tronco":
-                        _matar(e, String(parte.get("nome", "corpo")))
-                        res2["matou"] = true
+                elif not eh_membro and rng.randf() < 0.55 * extracao:
+                    e.sangramento_turnos = maxi(e.sangramento_turnos, 3)
+                    registrar("A mordida rasga fundo: %s sangra por 3 turnos!" % e.nome)
             return res2
     return {"ok": false, "texto": "Habilidade desconhecida."}

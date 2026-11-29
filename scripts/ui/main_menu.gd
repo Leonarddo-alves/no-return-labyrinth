@@ -6,7 +6,7 @@ const CENA_JOGO := "res://game.tscn"
 static var _textura_fundo: ImageTexture
 
 var _dificuldade_id := "facil"
-var _classe_id := "barbaro"
+var _classe_id := "guerreiro"
 var _resumo: Label
 var _entrando := false
 
@@ -196,9 +196,9 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 		)
 		grade.add_child(cartao)
 		cartoes[id] = cartao
-	if cartoes.has("barbaro"):
-		cartoes["barbaro"].button_pressed = true
-		_selecionar_classe("barbaro")
+	if cartoes.has("guerreiro"):
+		cartoes["guerreiro"].button_pressed = true
+		_selecionar_classe("guerreiro")
 
 
 func _montar_rodape(raiz: VBoxContainer) -> void:

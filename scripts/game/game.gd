@@ -276,9 +276,6 @@ func _unhandled_input(evento: InputEvent) -> void:
 	elif evento.is_action_pressed("fogueira"):
 		_iniciar_montar_fogueira()
 		get_viewport().set_input_as_handled()
-	elif evento is InputEventKey and evento.pressed and evento.keycode == KEY_F9:
-		_debug_despertar_quimera()
-		get_viewport().set_input_as_handled()
 	elif evento.is_action_pressed("encerrar_turno"):
 		_encerrar_turno(true)
 	elif evento.is_action_pressed("descansar"):
@@ -793,36 +790,14 @@ func _absorver_essencia(orbe: Dictionary) -> void:
 	_flutuar("[%s] absorvida" % EssenciaDB.rank(id), EssenciaDB.cor_rank(id))
 	if int(resultado.get("alcance", 0)) > 0:
 		hud.registrar_evento("O teto de movimento se rompe: +1 m de alcance permanente.")
-	if bool(resultado.get("quimera", false)):
-		hud.registrar_evento("CLASSE SECRETA DESBLOQUEADA: Quimera! Seus slots passam de 5 para 9.")
-		_mostrar_banner("QUIMERA DESPERTA", "Quatro lendas idênticas e o sangue de um chefe. Nove slots se abrem em você.", 5.0)
-		_tremer(7.0)
-	elif String(resultado.get("quimera_aviso", "")) != "":
-		hud.registrar_evento(String(resultado.get("quimera_aviso", "")))
 	for msg_corr in resultado.get("corrupcao_mensagens", []):
 		hud.registrar_evento(String(msg_corr))
 	_atualizar_tudo()
 
 
-func _guardar_essencia(orbe: Dictionary) -> void:
-	var p: PlayerCharacter = RunState.player
-	var id := String(orbe.get("id", ""))
+func _guardar_essencia(_orbe: Dictionary) -> void:
 	_ocupado = false
-	if not RunState.eh_mago() or p.inventario.contar("frasco_essencia") <= 0:
-		hud.registrar_evento("Só um Mago com um Frasco de Essência pode guardar uma Essência.")
-		_atualizar_tudo()
-		return
-	p.inventario.remover("frasco_essencia", 1)
-	p.inventario.adicionar("essencia_guardada", 1, true, false, {
-		"essencia_id": id,
-		"nome": EssenciaDB.nome(id),
-		"rank": EssenciaDB.rank(id),
-	})
-	RunState.remover_orbe(orbe)
-	p.atualizar_peso()
-	hud.registrar_evento("Você guarda a %s no frasco. Ela pesa pouco e vale muito." % EssenciaDB.nome(id))
-	if itens != null:
-		itens.sincronizar(RunState)
+	hud.registrar_evento("Essências só podem ser absorvidas diretamente nos seus 5 slots.")
 	_atualizar_tudo()
 
 
@@ -2325,45 +2300,6 @@ func _voltar_menu() -> void:
 	get_tree().change_scene_to_file(CENA_MENU)
 
 
-func _debug_despertar_quimera() -> void:
-	## Atalho temporário de teste (F9): concede 4x Hobgoblin + 1x Cérbero e desperta Quimera (9 slots).
-	if _bloqueado() or RunState.player == null:
-		return
-	var p: PlayerCharacter = RunState.player
-	if p.tem_classe_secreta(PlayerCharacter.CLASSE_SECRETA_QUIMERA):
-		hud.registrar_evento("[Teste F9] Você já é Quimera (%d/%d slots preenchidos). Abra a Ficha (C) para conferir." % [p.essencias_preenchidas(), p.essencias_slots_max])
-		return
-	if p.slots_livres() < 5:
-		for i in p.essencias.size():
-			var antiga = p.essencias[i]
-			if antiga != null:
-				var aid := String(antiga)
-				var b := EssenciaDB.bonus(aid)
-				p.forca -= int(b.get("FOR", 0))
-				p.vitalidade -= int(b.get("VIT", 0))
-				p.agilidade -= int(b.get("AGI", 0))
-				p.inteligencia -= int(b.get("INT", 0))
-				p.percepcao -= int(b.get("PER", 0))
-				p.bonus_alcance_essencia = maxi(0, p.bonus_alcance_essencia - EssenciaDB.bonus_alcance(aid))
-				p.essencias[i] = null
-	var receita: Array[String] = ["hobgoblin", "hobgoblin", "hobgoblin", "hobgoblin", "cerbero"]
-	var despertou := false
-	for eid in receita:
-		var res: Dictionary = p.absorver_essencia(eid)
-		if bool(res.get("quimera", false)):
-			despertou = true
-		for msg_corr in res.get("corrupcao_mensagens", []):
-			hud.registrar_evento(String(msg_corr))
-	p.hp_atual = p.hp_maximo()
-	p.estamina_atual = p.estamina_maxima()
-	RunState.metros_restantes = p.movimento_maximo_turno()
-	if despertou:
-		hud.registrar_evento("[Teste F9] CLASSE SECRETA DESBLOQUEADA: Quimera! (4x Hobgoblin + 1x Cérbero · 5/9 slots).")
-		_mostrar_banner("QUIMERA DESPERTA", "4x Hobgoblin + 1x Cérbero absorvidas. Nove slots se abrem em você (abra C).", 4.5)
-		_tremer(7.0)
-	_atualizar_tudo()
-
-
 func debug_batalha(variantes := "comum,arqueiro,cacador") -> void:
 	## Ferramenta temporaria de teste: monta uma batalha com as variantes pedidas.
 	if RunState.player == null or batalha.visible or _fim:
@@ -2404,8 +2340,6 @@ func debug_essencia(id := "hobgoblin", qtd := "1") -> void:
 		hud.registrar_evento(String(r.get("texto", "")))
 		if not bool(r.get("ok", false)):
 			break
-		if bool(r.get("quimera", false)):
-			_mostrar_banner("QUIMERA", "Quatro lendas e um boss: sua carne se reescreve.", 3.0)
 	RunState.player.atualizar_peso()
 	_atualizar_tudo()
 
@@ -2452,7 +2386,7 @@ func debug_estado() -> Dictionary:
 		return {}
 	return {
 		"classe": p.classe_base,
-		"secretas": p.classes_secretas.duplicate(),
+		"caminho_anciao": p.nome_caminho_anciao(),
 		"slots": p.essencias_slots_max,
 		"essencias": p.essencias.duplicate(),
 		"nivel": p.nivel,

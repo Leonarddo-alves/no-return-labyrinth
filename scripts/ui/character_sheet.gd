@@ -63,7 +63,7 @@ func _montar() -> void:
     corpo.add_child(esquerda)
 
     _adicionar_linha(esquerda, "classe_base", "Classe Base", "—")
-    _adicionar_linha(esquerda, "classe_secreta", "Classes Secretas", "—")
+    _adicionar_linha(esquerda, "caminho_anciao", "Caminho do Ancião", "—")
     _adicionar_linha(esquerda, "nivel", "Nível / XP", "—")
     _adicionar_linha(esquerda, "pocoes", "Poções", "—")
     _adicionar_linha(esquerda, "ferimentos", "Ferimentos", "—")
@@ -171,7 +171,7 @@ func atualizar(run) -> void:
     _run = run
     var p: PlayerCharacter = run.player
     _valores["classe_base"].text = p.classe_base
-    _valores["classe_secreta"].text = p.classes_secretas_texto()
+    _valores["caminho_anciao"].text = p.nome_caminho_anciao()
     _valores["nivel"].text = "Nível %d  ·  %d/%d XP" % [p.nivel, p.xp, p.xp_para_proximo()]
     _valores["pocoes"].text = "%d  (Q fora de combate)" % p.pocoes
     _valores["ferimentos"].text = p.ferimentos_texto()
@@ -243,9 +243,7 @@ func _atualizar_essencias(p: PlayerCharacter) -> void:
         efeitos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         linha.add_child(efeitos)
         custo = maxi(custo, p.custo_remocao_essencia(id))
-    if p.tem_classe_secreta(PlayerCharacter.CLASSE_SECRETA_QUIMERA):
-        _ess_nota.text = "Quimera desperta: 9 slots. Seladas — só um Xamã na cidade as remove, com perda de Sanidade. Custo atual: %d de ouro (dobra por cópia)." % custo
-    elif p.essencias_preenchidas() > 0:
+    if p.essencias_preenchidas() > 0:
         _ess_nota.text = "Selada — só pode ser removida pagando um Xamã na cidade, com perda de Sanidade. Custo atual: %d de ouro (dobra por cópia)." % custo
     else:
         _ess_nota.text = "Selada — só pode ser removida pagando um Xamã na cidade, com perda de Sanidade."

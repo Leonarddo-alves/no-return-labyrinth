@@ -329,7 +329,7 @@ func _montar_rodape(pai: PanelContainer) -> void:
     col.add_child(linha_botoes)
     var acoes := [
         ["atacar", "1 ATACAR", "%.0f" % BattleState.CUSTO_ATAQUE],
-        ["habilidade", "2 HABILIDADE", "%.0f" % float(BattleState.CUSTOS_HABILIDADE.get("barbaro", 34.0))],
+        ["habilidade", "2 HABILIDADE", "%.0f" % float(BattleState.CUSTOS_HABILIDADE.get("guerreiro", 28.0))],
         ["defender", "3 DEFENDER", "%.0f" % BattleState.CUSTO_DEFENDER],
         ["intimidar", "4 INTIMIDAR", "%.0f" % BattleState.CUSTO_INTIMIDAR],
         ["fugir", "5 FUGIR", "%.0f" % BattleState.CUSTO_FUGIR],

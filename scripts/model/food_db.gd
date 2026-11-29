@@ -42,13 +42,6 @@ const TAMANHOS := {
 }
 
 const PALADAR_CLASSE := {
-	"barbaro": {
-		"gostos": ["carne", "assada"],
-		"nojos": ["doce", "nobre"],
-		"tolerancia_monstro": 0.60,
-		"comida_inicial": "carne_seca",
-		"iniciais": [{"tamanho": "Media", "qtd": 2}, {"tamanho": "Pequena", "qtd": 1}],
-	},
 	"guerreiro": {
 		"gostos": ["pao", "assada"],
 		"nojos": ["crua", "viscosa"],
@@ -68,13 +61,6 @@ const PALADAR_CLASSE := {
 		"nojos": ["doce", "nobre"],
 		"tolerancia_monstro": 0.25,
 		"comida_inicial": "tiras_caca",
-		"iniciais": [{"tamanho": "Media", "qtd": 2}, {"tamanho": "Pequena", "qtd": 1}],
-	},
-	"mago": {
-		"gostos": ["doce", "ervas", "frutas"],
-		"nojos": ["crua", "carne", "viscosa"],
-		"tolerancia_monstro": 1.50,
-		"comida_inicial": "pao_mel_ervas",
 		"iniciais": [{"tamanho": "Media", "qtd": 2}, {"tamanho": "Pequena", "qtd": 1}],
 	},
 	"sacerdote": {
