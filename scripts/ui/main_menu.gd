@@ -1,12 +1,14 @@
 extends Control
-## Tela inicial: dificuldade, classe base e entrada no Andar 1.
+## Tela de Criação de Expedição: dificuldade, raça, classe base, aliados e entrada na Cidade.
 
+const CENA_TITULO := "res://main.tscn"
 const CENA_JOGO := "res://game.tscn"
 const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
 
 static var _textura_fundo: ImageTexture
 
 var _dificuldade_id := "facil"
+var _raca_id := "humano"
 var _classe_id := "guerreiro"
 var _aliados_classes: Array[String] = []
 var _box_aliados: HBoxContainer
@@ -16,6 +18,9 @@ var _resumo: Label
 var _preview_sprite: TextureRect
 var _preview_nome: Label
 var _preview_papel: Label
+var _preview_raca: Label
+var _preview_atributos: Label
+var _preview_passiva: Label
 var _preview_desc: Label
 var _preview_stats: Label
 var _entrando := false
@@ -69,24 +74,25 @@ func _montar_fundo() -> void:
 func _montar_conteudo() -> void:
 	var margem := MarginContainer.new()
 	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margem.add_theme_constant_override("margin_left", 64)
-	margem.add_theme_constant_override("margin_right", 64)
-	margem.add_theme_constant_override("margin_top", 34)
-	margem.add_theme_constant_override("margin_bottom", 28)
+	margem.add_theme_constant_override("margin_left", 28)
+	margem.add_theme_constant_override("margin_right", 28)
+	margem.add_theme_constant_override("margin_top", 22)
+	margem.add_theme_constant_override("margin_bottom", 20)
 	add_child(margem)
 
 	var raiz := VBoxContainer.new()
-	raiz.add_theme_constant_override("separation", 12)
+	raiz.add_theme_constant_override("separation", 10)
 	margem.add_child(raiz)
 
 	_montar_titulo(raiz)
 
 	var conteudo := HBoxContainer.new()
-	conteudo.add_theme_constant_override("separation", 22)
+	conteudo.add_theme_constant_override("separation", 14)
 	conteudo.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	raiz.add_child(conteudo)
 
 	_montar_dificuldades(conteudo)
+	_montar_racas(conteudo)
 	_montar_classes(conteudo)
 	_montar_rodape(raiz)
 
@@ -97,25 +103,25 @@ func _montar_titulo(raiz: VBoxContainer) -> void:
 	raiz.add_child(bloco)
 
 	var linha := HBoxContainer.new()
-	linha.add_theme_constant_override("separation", 16)
+	linha.add_theme_constant_override("separation", 14)
 	bloco.add_child(linha)
 
-	var titulo := ThemeFactory.titulo("NO RETURN", 44, Color(0.905, 0.870, 0.775), 9)
+	var titulo := ThemeFactory.titulo("CRIAÇÃO DE EXPEDIÇÃO", 28, Color(0.905, 0.870, 0.775), 6)
 	linha.add_child(titulo)
-	var marca := ThemeFactory.rotulo("·", 30, ThemeFactory.COR_TEXTO_FRACO)
+	var marca := ThemeFactory.rotulo("·", 24, ThemeFactory.COR_TEXTO_FRACO)
 	marca.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	linha.add_child(marca)
-	var sub := ThemeFactory.titulo("LABYRINTH", 19, ThemeFactory.COR_DESTAQUE, 13)
+	var sub := ThemeFactory.titulo("NO RETURN · LABYRINTH", 14, ThemeFactory.COR_DESTAQUE, 8)
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	linha.add_child(sub)
 
-	var tag := ThemeFactory.rotulo("RPG tático por turnos  ·  fantasia sombria  ·  Sanidade, fome e chama", 12, ThemeFactory.COR_TEXTO_FRACO)
+	var tag := ThemeFactory.rotulo("Escolha dificuldade, raça, classe base e companheiros · Bônus raciais somados automaticamente à classe", 11, ThemeFactory.COR_TEXTO_FRACO)
 	bloco.add_child(tag)
 
 
 func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 	var painel := PanelContainer.new()
-	painel.custom_minimum_size = Vector2(336, 0)
+	painel.custom_minimum_size = Vector2(246, 0)
 	conteudo.add_child(painel)
 
 	var col := VBoxContainer.new()
@@ -124,10 +130,10 @@ func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 
 	var cabecalho := HBoxContainer.new()
 	col.add_child(cabecalho)
-	var titulo := ThemeFactory.titulo("DIFICULDADE", 14, ThemeFactory.COR_TEXTO, 3)
+	var titulo := ThemeFactory.titulo("DIFICULDADE", 13, ThemeFactory.COR_TEXTO, 3)
 	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cabecalho.add_child(titulo)
-	var modo := ThemeFactory.rotulo("Single Player", 11, ThemeFactory.COR_TEXTO_FRACO)
+	var modo := ThemeFactory.rotulo("Solo / Party", 10, ThemeFactory.COR_TEXTO_FRACO)
 	modo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cabecalho.add_child(modo)
 
@@ -138,8 +144,9 @@ func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 	var primeiro: Button = null
 	for dif in GameDB.DIFICULDADES:
 		var id := String(dif["id"])
-		var selo := "Recomendada" if bool(dif.get("recomendada", false)) else ""
+		var selo := "Rec." if bool(dif.get("recomendada", false)) else ""
 		var botao := _criar_botao_opcao(String(dif["nome"]), String(dif["descricao"]), selo)
+		botao.name = "BtnDif_" + id
 		botao.button_group = grupo
 		botao.toggled.connect(func(ligado: bool) -> void:
 			if ligado:
@@ -158,12 +165,96 @@ func _montar_dificuldades(conteudo: HBoxContainer) -> void:
 
 	col.add_child(HSeparator.new())
 
-	var nota := ThemeFactory.rotulo("Cada turno vale 30 minutos · 7 dias · 336 turnos.", 11, ThemeFactory.COR_TEXTO_FRACO)
+	var nota := ThemeFactory.rotulo("Cada turno = 30 min · 7 dias · 336 turnos.", 10, ThemeFactory.COR_TEXTO_FRACO)
 	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(nota)
-	var nota2 := ThemeFactory.rotulo("O multiplicador acima escala fome, cansaço, tocha e sanidade.", 11, ThemeFactory.COR_TEXTO_FRACO)
+	var nota2 := ThemeFactory.rotulo("O multiplicador escala fome, cansaço, tocha e sanidade.", 10, ThemeFactory.COR_TEXTO_FRACO)
 	nota2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(nota2)
+
+
+func _montar_racas(conteudo: HBoxContainer) -> void:
+	var painel := PanelContainer.new()
+	painel.name = "PainelRacas"
+	painel.custom_minimum_size = Vector2(252, 0)
+	conteudo.add_child(painel)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	painel.add_child(col)
+
+	var cabecalho := HBoxContainer.new()
+	col.add_child(cabecalho)
+	var titulo := ThemeFactory.titulo("RAÇA", 13, ThemeFactory.COR_TEXTO, 3)
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cabecalho.add_child(titulo)
+	var sub := ThemeFactory.rotulo("Atributos + Passiva", 10, ThemeFactory.COR_DESTAQUE)
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cabecalho.add_child(sub)
+
+	col.add_child(HSeparator.new())
+
+	var grupo := ButtonGroup.new()
+	grupo.allow_unpress = false
+	var primeira: Button = null
+	for raca in GameDB.RACAS:
+		var rid := String(raca["id"])
+		var botao := _criar_botao_raca(raca)
+		botao.name = "BtnRaca_" + rid
+		botao.button_group = grupo
+		botao.toggled.connect(func(ligado: bool) -> void:
+			if ligado:
+				_selecionar_raca(rid)
+		)
+		col.add_child(botao)
+		if primeira == null and rid == "humano":
+			primeira = botao
+	if primeira != null:
+		primeira.button_pressed = true
+		_selecionar_raca("humano")
+
+	var espaco := Control.new()
+	espaco.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(espaco)
+
+	col.add_child(HSeparator.new())
+	var nota := ThemeFactory.rotulo("A raça modifica os atributos iniciais e ativa uma passiva permanente na expedição.", 10, ThemeFactory.COR_TEXTO_FRACO)
+	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(nota)
+
+
+func _criar_botao_raca(raca: Dictionary) -> Button:
+	var botao := Button.new()
+	botao.toggle_mode = true
+	botao.custom_minimum_size = Vector2(0, 88)
+	botao.text = ""
+
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margem.add_theme_constant_override("margin_left", 10)
+	margem.add_theme_constant_override("margin_right", 10)
+	margem.add_theme_constant_override("margin_top", 6)
+	margem.add_theme_constant_override("margin_bottom", 6)
+	botao.add_child(margem)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	margem.add_child(col)
+
+	var nome := ThemeFactory.rotulo(String(raca["nome"]), 14, ThemeFactory.COR_TEXTO)
+	col.add_child(nome)
+
+	var bonus := ThemeFactory.rotulo(String(raca.get("resumo_bonus", "")), 10, ThemeFactory.COR_DESTAQUE)
+	bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(bonus)
+
+	var passiva := ThemeFactory.rotulo(String(raca.get("passiva", "")), 9, ThemeFactory.COR_TEXTO_FRACO)
+	passiva.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(passiva)
+
+	_ignorar_mouse(botao)
+	return botao
 
 
 func _montar_classes(conteudo: HBoxContainer) -> void:
@@ -207,6 +298,7 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 	for classe in GameDB.CLASSES:
 		var id := String(classe["id"])
 		var cartao := _criar_cartao_classe(classe)
+		cartao.name = "BtnClasse_" + id
 		cartao.button_group = grupo
 		cartao.toggled.connect(func(ligado: bool) -> void:
 			if ligado:
@@ -230,13 +322,13 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 func _montar_preview_classe(pai: HBoxContainer) -> void:
 	var moldura := PanelContainer.new()
 	moldura.name = "PreviewClasse"
-	moldura.custom_minimum_size = Vector2(216, 0)
+	moldura.custom_minimum_size = Vector2(214, 0)
 	moldura.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	moldura.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
 	pai.add_child(moldura)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 4)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	moldura.add_child(vb)
 
@@ -245,20 +337,20 @@ func _montar_preview_classe(pai: HBoxContainer) -> void:
 	vb.add_child(cab)
 
 	var palco := PanelContainer.new()
-	palco.custom_minimum_size = Vector2(156, 156)
+	palco.custom_minimum_size = Vector2(114, 114)
 	palco.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	palco.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.030, 0.032, 0.044, 0.96), ThemeFactory.COR_SELECAO))
 	vb.add_child(palco)
 
 	_preview_sprite = TextureRect.new()
 	_preview_sprite.name = "PreviewSprite"
-	_preview_sprite.custom_minimum_size = Vector2(132, 132)
+	_preview_sprite.custom_minimum_size = Vector2(96, 96)
 	_preview_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	palco.add_child(_preview_sprite)
 
-	_preview_nome = ThemeFactory.titulo("GUERREIRO", 16, ThemeFactory.COR_DESTAQUE, 2)
+	_preview_nome = ThemeFactory.titulo("GUERREIRO", 15, ThemeFactory.COR_DESTAQUE, 2)
 	_preview_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_preview_nome)
 
@@ -266,7 +358,25 @@ func _montar_preview_classe(pai: HBoxContainer) -> void:
 	_preview_papel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_preview_papel)
 
-	_preview_desc = ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO_FRACO)
+	_preview_raca = ThemeFactory.rotulo("", 10, Color(0.86, 0.78, 0.56))
+	_preview_raca.name = "PreviewRaca"
+	_preview_raca.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_raca.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_preview_raca)
+
+	_preview_atributos = ThemeFactory.rotulo("", 10, Color(0.92, 0.94, 0.98))
+	_preview_atributos.name = "PreviewAtributos"
+	_preview_atributos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_atributos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_preview_atributos)
+
+	_preview_passiva = ThemeFactory.rotulo("", 9, Color(0.68, 0.84, 0.72))
+	_preview_passiva.name = "PreviewPassiva"
+	_preview_passiva.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_passiva.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_preview_passiva)
+
+	_preview_desc = ThemeFactory.rotulo("", 9, ThemeFactory.COR_TEXTO_FRACO)
 	_preview_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_preview_desc)
@@ -274,6 +384,7 @@ func _montar_preview_classe(pai: HBoxContainer) -> void:
 	vb.add_child(HSeparator.new())
 
 	_preview_stats = ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO)
+	_preview_stats.name = "PreviewStats"
 	_preview_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_preview_stats)
@@ -359,18 +470,30 @@ func _atualizar_chips_aliados() -> void:
 
 func _montar_rodape(raiz: VBoxContainer) -> void:
 	var rodape := HBoxContainer.new()
-	rodape.add_theme_constant_override("separation", 18)
+	rodape.add_theme_constant_override("separation", 14)
 	raiz.add_child(rodape)
 
-	_resumo = ThemeFactory.rotulo("", 12, ThemeFactory.COR_TEXTO_FRACO)
+	var btn_voltar := Button.new()
+	btn_voltar.name = "BtnVoltarTitulo"
+	btn_voltar.text = "← TÍTULO"
+	btn_voltar.custom_minimum_size = Vector2(126, 48)
+	btn_voltar.add_theme_font_size_override("font_size", 13)
+	btn_voltar.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file(CENA_TITULO)
+	)
+	rodape.add_child(btn_voltar)
+
+	_resumo = ThemeFactory.rotulo("", 11, ThemeFactory.COR_TEXTO_FRACO)
 	_resumo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_resumo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_resumo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rodape.add_child(_resumo)
 
 	var botao := Button.new()
+	botao.name = "BtnEntrarCidade"
 	botao.text = "ENTRAR NA CIDADE"
-	botao.custom_minimum_size = Vector2(330, 52)
-	botao.add_theme_font_size_override("font_size", 16)
+	botao.custom_minimum_size = Vector2(280, 48)
+	botao.add_theme_font_size_override("font_size", 15)
 	botao.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.125, 0.102, 0.062), ThemeFactory.COR_SELECAO))
 	botao.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.180, 0.148, 0.088), ThemeFactory.COR_DESTAQUE))
 	botao.add_theme_stylebox_override("pressed", ThemeFactory.estilo_botao(Color(0.215, 0.170, 0.095), Color(1.0, 0.85, 0.55)))
@@ -382,19 +505,19 @@ func _montar_rodape(raiz: VBoxContainer) -> void:
 func _criar_botao_opcao(titulo: String, subtitulo: String, selo: String) -> Button:
 	var botao := Button.new()
 	botao.toggle_mode = true
-	botao.custom_minimum_size = Vector2(0, 50)
+	botao.custom_minimum_size = Vector2(0, 52)
 	botao.text = ""
 
 	var margem := MarginContainer.new()
 	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margem.add_theme_constant_override("margin_left", 12)
-	margem.add_theme_constant_override("margin_right", 12)
-	margem.add_theme_constant_override("margin_top", 7)
-	margem.add_theme_constant_override("margin_bottom", 7)
+	margem.add_theme_constant_override("margin_left", 10)
+	margem.add_theme_constant_override("margin_right", 10)
+	margem.add_theme_constant_override("margin_top", 5)
+	margem.add_theme_constant_override("margin_bottom", 5)
 	botao.add_child(margem)
 
 	var linha := HBoxContainer.new()
-	linha.add_theme_constant_override("separation", 10)
+	linha.add_theme_constant_override("separation", 6)
 	margem.add_child(linha)
 
 	var col := VBoxContainer.new()
@@ -403,9 +526,10 @@ func _criar_botao_opcao(titulo: String, subtitulo: String, selo: String) -> Butt
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	linha.add_child(col)
 
-	var nome := ThemeFactory.rotulo(titulo, 15, ThemeFactory.COR_TEXTO)
+	var nome := ThemeFactory.rotulo(titulo, 13, ThemeFactory.COR_TEXTO)
 	col.add_child(nome)
-	var desc := ThemeFactory.rotulo(subtitulo, 10, ThemeFactory.COR_TEXTO_FRACO)
+	var desc := ThemeFactory.rotulo(subtitulo, 9, ThemeFactory.COR_TEXTO_FRACO)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(desc)
 
 	if selo != "":
@@ -413,7 +537,7 @@ func _criar_botao_opcao(titulo: String, subtitulo: String, selo: String) -> Butt
 		caixa_selo.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.165, 0.125, 0.060, 0.95), ThemeFactory.COR_SELECAO))
 		caixa_selo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		linha.add_child(caixa_selo)
-		var texto_selo := ThemeFactory.rotulo(selo, 10, ThemeFactory.COR_DESTAQUE)
+		var texto_selo := ThemeFactory.rotulo(selo, 9, ThemeFactory.COR_DESTAQUE)
 		caixa_selo.add_child(texto_selo)
 
 	_ignorar_mouse(botao)
@@ -505,6 +629,12 @@ func _selecionar_dificuldade(id: String) -> void:
 	_atualizar_resumo()
 
 
+func _selecionar_raca(id: String) -> void:
+	_raca_id = id
+	_atualizar_preview_classe()
+	_atualizar_resumo()
+
+
 func _selecionar_classe(id: String) -> void:
 	_classe_id = id
 	_atualizar_preview_classe()
@@ -515,15 +645,25 @@ func _atualizar_preview_classe() -> void:
 	if _preview_sprite == null:
 		return
 	var classe := GameDB.classe(_classe_id)
-	var p := PlayerCharacter.criar(_classe_id)
+	var raca := GameDB.raca(_raca_id)
+	var p := PlayerCharacter.criar(_classe_id, null, _raca_id)
 	_preview_sprite.texture = CharacterArt.textura_classe(_classe_id)
 	_preview_nome.text = String(classe["nome"]).to_upper()
-	_preview_papel.text = "PAPEL: %s" % String(classe.get("papel", "")).to_upper()
+	_preview_papel.text = "%s · %s" % [String(raca["nome"]).to_upper(), String(classe.get("papel", "")).to_upper()]
+	if _preview_raca != null:
+		_preview_raca.text = String(raca.get("resumo_bonus", ""))
+	if _preview_atributos != null:
+		_preview_atributos.text = "FOR %d · VIT %d · AGI %d · INT %d · PER %d" % [
+			p.atributo_efetivo("FOR"), p.atributo_efetivo("VIT"), p.atributo_efetivo("AGI"), p.atributo_efetivo("INT"), p.atributo_efetivo("PER")
+		]
+	if _preview_passiva != null:
+		_preview_passiva.text = "Passiva: %s" % String(raca.get("passiva", ""))
 	_preview_desc.text = String(classe.get("descricao", ""))
-	_preview_stats.text = "Nv. %d · Cansaço 0%% (Descansado)\nVida %d · Estamina %d · Mov %dm" % [
+	_preview_stats.text = "Nv. %d · Cansaço 0%%\nVida %d · Est. %d · Peso %dkg · Mov %dm" % [
 		p.nivel,
 		int(p.hp_maximo()),
 		int(p.estamina_maxima()),
+		int(p.capacidade_peso()),
 		p.movimento_maximo_turno(),
 	]
 
@@ -532,11 +672,13 @@ func _atualizar_resumo() -> void:
 	if _resumo == null:
 		return
 	var dificuldade := GameDB.dificuldade(_dificuldade_id)
+	var raca := GameDB.raca(_raca_id)
 	var classe := GameDB.classe(_classe_id)
-	var p := PlayerCharacter.criar(_classe_id)
-	_resumo.text = "%s  ·  %s  ·  Grupo %d/4     Vida %d    Estamina %d    Peso %d kg    Mov %dm/turno" % [
+	var p := PlayerCharacter.criar(_classe_id, null, _raca_id)
+	_resumo.text = "%s · %s %s · Grupo %d/4   |   Vida %d  Est. %d  Peso %dkg  Mov %dm" % [
 		String(dificuldade["nome"]),
 		String(classe["nome"]),
+		String(raca["nome"]),
 		1 + _aliados_classes.size(),
 		int(p.hp_maximo()),
 		int(p.estamina_maxima()),
@@ -550,7 +692,16 @@ func _entrar() -> void:
 		return
 	_entrando = true
 	RunState.dificuldade_id = _dificuldade_id
+	RunState.raca_id = _raca_id
 	RunState.classe_id = _classe_id
 	RunState.aliados_classes = _aliados_classes.duplicate()
 	RunState.party_pronta_da_cidade = false
+	RunState.carregando_save = false
+	RunState.tutorial_concluido = not RunState.tutorial_ativo
+	RunState.tutorial_fase_kaelen = 0
+	RunState.tutorial_treino_vencido = false
+	RunState.tutorial_essencia_coletada = false
+	RunState.tutorial_xama_concluido = false
+	RunState.tutorial_levelup_dado = false
+	RunState.tutorial_caverna_etapas_vistas.clear()
 	get_tree().change_scene_to_file(CENA_CIDADE)

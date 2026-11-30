@@ -92,6 +92,7 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
         dreno_sanidade *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
     if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_sanidade *= 2.5
+    dreno_sanidade *= jogador.multiplicador_perda_sanidade()
     sanidade = maxf(0.0, sanidade - dreno_sanidade * multiplicador)
     if perto_fogueira and sanidade < 60.0:
         sanidade = minf(60.0, sanidade + 3.0)
@@ -146,9 +147,11 @@ func descansar(jogador: PlayerCharacter, perto_fogueira := false) -> Dictionary:
         dreno_san *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
     if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_san *= 2.0
+    dreno_san *= jogador.multiplicador_perda_sanidade()
     sanidade = maxf(0.0, sanidade - dreno_san * multiplicador)
     if perto_fogueira:
-        sanidade = minf(100.0, sanidade + 20.0)
+        var bonus_san_fog := 26.0 if jogador.raca_id == "anao" else 20.0
+        sanidade = minf(100.0, sanidade + bonus_san_fog)
         eventos["sono_fogueira"] = true
 
     if fome < LIMIAR_FOME_CRITICA:
@@ -156,7 +159,7 @@ func descansar(jogador: PlayerCharacter, perto_fogueira := false) -> Dictionary:
         eventos["fome_critica"] = true
 
     if perto_fogueira and jogador.hp_atual > 0.0:
-        var cura_hp := maxf(10.0, roundf(jogador.hp_maximo() * 0.15))
+        var cura_hp := maxf(10.0, roundf(jogador.hp_maximo() * 0.15)) + (8.0 if jogador.raca_id == "anao" else 0.0)
         jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + cura_hp)
 
     if jogador.regenera_fora_combate() and jogador.hp_atual > 0.0:

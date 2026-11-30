@@ -136,17 +136,18 @@ func _montar() -> void:
         vb_b.add_child(barra)
         _barras[chave] = barra
 
-    # Fome, Cansaço, Sanidade e Tocha como ícones compactos com porcentagem lado a lado
+    # Fome, Cansaço, Sanidade e Tocha como ícones pixel-art 16x16 com porcentagem lado a lado
+    var icones_16 := gerar_icones_status()
     var linha_stats := HBoxContainer.new()
     linha_stats.name = "IconesSobrevivencia"
     linha_stats.add_theme_constant_override("separation", 4)
     col_barras.add_child(linha_stats)
 
     for st in [
-        ["fome", Color(0.86, 0.58, 0.26), "Fome"],
-        ["cansaco", Color(0.62, 0.52, 0.86), "Cansaço"],
-        ["sanidade", Color(0.42, 0.78, 0.78), "Sanidade"],
-        ["tocha", Color(0.96, 0.66, 0.28), "Tocha"],
+        ["fome", Color("#d97724"), "Fome"],
+        ["cansaco", Color("#8b6fd6"), "Cansaço"],
+        ["sanidade", Color("#38b2ac"), "Sanidade"],
+        ["tocha", Color("#f59e0b"), "Tocha"],
     ]:
         var sid: String = st[0]
         var cor_st: Color = st[1]
@@ -175,8 +176,8 @@ func _montar() -> void:
         pill.add_child(vb_st)
 
         var ic_st := TextureRect.new()
-        ic_st.texture = _gerar_icone_status(sid, cor_st)
-        ic_st.custom_minimum_size = Vector2(14, 14)
+        ic_st.texture = icones_16.get(sid)
+        ic_st.custom_minimum_size = Vector2(16, 16)
         ic_st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         ic_st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         ic_st.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -449,28 +450,43 @@ func atualizar(run) -> void:
     _definir("hp", p.hp_atual, p.hp_maximo(), "%d/%d" % [roundi(p.hp_atual), roundi(p.hp_maximo())])
     _definir("estamina", p.estamina_atual, p.estamina_maxima(), "%d/%d" % [roundi(p.estamina_atual), roundi(p.estamina_maxima())])
 
-    # Ícones compactos: Fome, Cansaço, Sanidade e Tocha
+    # Ícones 16x16: Fome, Cansaço, Sanidade e Tocha com tooltips detalhados de efeito atual
     var lbl_fome: Label = _stat_labels["fome"]
-    lbl_fome.text = "%d%%" % roundi(s.fome)
-    lbl_fome.add_theme_color_override("font_color", Color(0.95, 0.36, 0.30) if s.fome <= 20.0 else Color(0.88, 0.62, 0.30))
-    (_stat_caixas["fome"] as Control).tooltip_text = "Fome: %.1f%%" % s.fome
+    var pct_fome := roundi(s.fome)
+    lbl_fome.text = "%d%%" % pct_fome
+    lbl_fome.add_theme_color_override("font_color", Color(0.95, 0.36, 0.30) if s.fome < 20.0 else Color("#f5a65b"))
+    var ef_fome := "Fome crítica: -50% Estamina e perda de Vida" if s.fome < 20.0 else ("Fome moderada: alimente-se em breve" if s.fome < 50.0 else "Alimentado")
+    (_stat_caixas["fome"] as Control).tooltip_text = "Fome: %d%% · %s" % [pct_fome, ef_fome]
 
     var lbl_can: Label = _stat_labels["cansaco"]
-    lbl_can.text = "%d%%" % roundi(s.cansaco)
-    lbl_can.add_theme_color_override("font_color", Color(0.95, 0.38, 0.32) if s.cansaco >= 75.0 else Color(0.66, 0.56, 0.88))
-    (_stat_caixas["cansaco"] as Control).tooltip_text = "Cansaço: %.1f%%" % s.cansaco
+    var pct_can := roundi(s.cansaco)
+    lbl_can.text = "%d%%" % pct_can
+    lbl_can.add_theme_color_override("font_color", Color(0.95, 0.38, 0.32) if s.cansaco >= 75.0 else Color("#c4b2f7"))
+    var ef_can := "Exaustão Severa: risco de desmaio" if s.em_exaustao_severa() else ("Fadiga crescente: considere acampar [F]" if s.cansaco >= 50.0 else "Fôlego estável")
+    (_stat_caixas["cansaco"] as Control).tooltip_text = "Cansaço: %d%% · %s" % [pct_can, ef_can]
 
     var nome_san := s.nome_faixa_sanidade()
     var lbl_san: Label = _stat_labels["sanidade"]
-    lbl_san.text = "%d%%" % roundi(s.sanidade)
-    lbl_san.add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else Color(0.46, 0.80, 0.80))
-    (_stat_caixas["sanidade"] as Control).tooltip_text = "Sanidade: %.1f%%%s" % [s.sanidade, " (%s)" % nome_san if nome_san != "" else ""]
+    var pct_san := roundi(s.sanidade)
+    lbl_san.text = "%d%%" % pct_san
+    lbl_san.add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else Color("#a7f3d0"))
+    var ef_san := "Mente estável"
+    match s.faixa_sanidade():
+        1:
+            ef_san = "Abalado (-10% precisão em partes pequenas)"
+        2:
+            ef_san = "Delírio (-20% precisão · risco de hesitar)"
+        3:
+            ef_san = "Colapso (-30% precisão · custo de fuga 2x)"
+    (_stat_caixas["sanidade"] as Control).tooltip_text = "Sanidade: %d%% · %s" % [pct_san, ef_san]
 
     var em_luz_nat: bool = run.iluminado_naturalmente(run.posicao)
     var lbl_toc: Label = _stat_labels["tocha"]
-    lbl_toc.text = "%d%%" % roundi(s.tocha)
-    lbl_toc.add_theme_color_override("font_color", Color(0.72, 0.94, 0.78) if em_luz_nat else Color(0.96, 0.66, 0.28))
-    (_stat_caixas["tocha"] as Control).tooltip_text = "Tocha: %.1f%%%s" % [s.tocha, " · Luz Natural" if em_luz_nat else ""]
+    var pct_toc := roundi(s.tocha)
+    lbl_toc.text = "%d%%" % pct_toc
+    lbl_toc.add_theme_color_override("font_color", Color(0.72, 0.94, 0.78) if em_luz_nat else Color("#fef08a"))
+    var ef_toc := "Luz Nat." if em_luz_nat else ("Apagada (breu · dreno dobrado de Sanidade)" if s.tocha <= 0.0 else ("Chama fraca" if s.tocha < 30.0 else "Chama ativa"))
+    (_stat_caixas["tocha"] as Control).tooltip_text = "Tocha: %d%% · %s" % [pct_toc, ef_toc]
 
     _atualizar_party_strip(run)
 
@@ -592,54 +608,106 @@ func _atualizar_party_strip(run) -> void:
             b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.06, 0.07, 0.09, 0.88), ThemeFactory.COR_BORDA))
 
 
-# ---------------------------------------------------------------- ícones pixel-art 12x12 / 16x16
+# ---------------------------------------------------------------- ícones pixel-art 16x16 com contorno #0d0d0d
 
-static func _gerar_icone_status(id: String, cor: Color) -> ImageTexture:
-    var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
-    img.fill(Color(0, 0, 0, 0))
-    var claro := cor.lightened(0.32)
-    var escuro := cor.darkened(0.35)
-    match id:
-        "fome":
-            # Coxa de carne / pão compacto
-            for y in range(3, 9):
-                for x in range(3, 9):
-                    img.set_pixel(x, y, cor)
-            img.set_pixel(4, 4, claro)
-            img.set_pixel(5, 4, claro)
-            img.set_pixel(9, 8, Color(0.92, 0.90, 0.84))
-            img.set_pixel(10, 9, Color(0.92, 0.90, 0.84))
-        "cansaco":
-            # Lua crescente / fadiga
-            for y in range(2, 10):
-                for x in range(3, 9):
-                    var d := Vector2(float(x) - 5.5, float(y) - 5.5).length()
-                    var d2 := Vector2(float(x) - 7.3, float(y) - 5.0).length()
-                    if d <= 3.6 and d2 >= 2.8:
-                        img.set_pixel(x, y, claro if y < 5 else cor)
-        "sanidade":
-            # Olho / mente
-            for x in range(2, 10):
-                img.set_pixel(x, 5, cor)
-                img.set_pixel(x, 6, cor)
-            for x in range(3, 9):
-                img.set_pixel(x, 4, escuro)
-                img.set_pixel(x, 7, escuro)
-            img.set_pixel(5, 5, claro)
-            img.set_pixel(6, 5, claro)
-            img.set_pixel(5, 6, claro)
-            img.set_pixel(6, 6, claro)
-        "tocha":
-            # Chama + cabo
-            for y in range(6, 11):
-                img.set_pixel(5, y, Color(0.50, 0.34, 0.18))
-                img.set_pixel(6, y, Color(0.42, 0.28, 0.14))
-            for y in range(2, 7):
-                for x in range(4, 8):
-                    img.set_pixel(x, y, cor)
-            img.set_pixel(5, 3, claro)
-            img.set_pixel(6, 4, claro)
-    return ImageTexture.create_from_image(img)
+static func gerar_icones_status() -> Dictionary:
+    # Legenda: '.' transparente, 'K' contorno escuro (#0d0d0d), '1' cor principal, '2' brilho/detalhe, '3' osso/cabo
+    var mapas := {
+        "fome": [
+            "................",
+            "......KKKK......",
+            ".....K1111K.....",
+            "....K121111K....",
+            "....K111111K....",
+            "....K11111K.....",
+            ".....K111K......",
+            "......K3K.......",
+            ".......K3K......",
+            "........K33K....",
+            "........K3K.....",
+            ".........K......",
+            "................",
+            "................",
+            "................",
+            "................"
+        ],
+        "cansaco": [
+            "................",
+            "......KKKK......",
+            "....KK111K......",
+            "...K1211K.......",
+            "..K1211K...KKK..",
+            "..K111K.....K2K.",
+            "..K111K....K2K..",
+            "..K1111K..KKK...",
+            "...K1111KK......",
+            "....KK1111K.....",
+            "......KKKK......",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................"
+        ],
+        "sanidade": [
+            "................",
+            "................",
+            "....KKKKKKKK....",
+            "..KK11111111KK..",
+            ".K112222222211K.",
+            "K1222KKKK22221K.",
+            "K122K1111K2221K.",
+            "K122K1221K2221K.",
+            "K122K1111K2221K.",
+            ".K122KKKK22211K.",
+            "..KK11111111KK..",
+            "....KKKKKKKK....",
+            "................",
+            "................",
+            "................",
+            "................"
+        ],
+        "tocha": [
+            ".......KK.......",
+            "......K22K......",
+            ".....K2112K.....",
+            ".....K1221K.....",
+            "......K11K......",
+            "......KKKK......",
+            "......K33K......",
+            "......K33K......",
+            "......K33K......",
+            "......K33K......",
+            "......K33K......",
+            ".......KK.......",
+            "................",
+            "................",
+            "................",
+            "................"
+        ]
+    }
+    var paletas := {
+        "fome": { "1": Color("#d97724"), "2": Color("#f5a65b"), "3": Color("#e8dec8") },
+        "cansaco": { "1": Color("#8b6fd6"), "2": Color("#c4b2f7"), "3": Color("#ffffff") },
+        "sanidade": { "1": Color("#38b2ac"), "2": Color("#a7f3d0"), "3": Color("#ffffff") },
+        "tocha": { "1": Color("#f59e0b"), "2": Color("#fef08a"), "3": Color("#7c4a27") }
+    }
+    var resultado := {}
+    for chave in mapas.keys():
+        var img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+        img.fill(Color(0, 0, 0, 0))
+        var linhas: Array = mapas[chave]
+        var pal: Dictionary = paletas[chave]
+        for y in range(16):
+            var linha_str: String = String(linhas[y])
+            for x in range(16):
+                var c: String = linha_str.substr(x, 1)
+                if c == "K":
+                    img.set_pixel(x, y, Color("#0d0d0d"))
+                elif pal.has(c):
+                    img.set_pixel(x, y, pal[c])
+        resultado[chave] = ImageTexture.create_from_image(img)
+    return resultado
 
 
 static func _gerar_icone_hotbar(id: String, cor: Color) -> ImageTexture:

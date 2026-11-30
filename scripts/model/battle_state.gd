@@ -545,11 +545,14 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
         mult_alvo *= 1.0 + 0.30 * EssenciaDB.extracao("hobgoblin", p)
     var critico := false
     var crit_sang := p.critico_sangramento()
-    if crit_sang or (p.classe_id == "ladino" and tipo != "tronco"):
-        var base_crit := 0.15 + float(p.atributo_efetivo("AGI")) * 0.008
+    var bonus_crit_raca := p.bonus_critico_racial()
+    if crit_sang or bonus_crit_raca > 0.0 or (p.classe_id == "ladino" and tipo != "tronco"):
+        var base_crit := bonus_crit_raca
+        if crit_sang or (p.classe_id == "ladino" and tipo != "tronco"):
+            base_crit += 0.15 + float(p.atributo_efetivo("AGI")) * 0.008
         if crit_sang and p.classe_id == "ladino" and tipo != "tronco":
             base_crit += 0.10
-        var chance_crit := clampf(base_crit, 0.15, 0.45)
+        var chance_crit := clampf(base_crit, 0.05, 0.55)
         if rng.randf() < chance_crit:
             critico = true
             mult_alvo *= 1.35
@@ -1105,6 +1108,9 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             info["dano"] = real_m
             info["sanidade"] = san_m
         "mutilacao":
+            if p != null and p.chance_esquiva_racial() > 0.0 and rng.randf() < p.chance_esquiva_racial():
+                registrar("%s (Elfo das Cinzas) esquiva agilmente do golpe mutilador!" % p.nome)
+                return info
             var dano := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
             var real_mut := roundf(dano)
             p.hp_atual = maxf(0.0, p.hp_atual - real_mut)
@@ -1114,6 +1120,9 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             if bool(acao.get("defendido", false)) or def_p:
                 p.registrar_dano_membro("braco_esq", real_mut / maxf(1.0, p.hp_maximo()) * 1.15)
                 registrar("%s bloqueia a mutilação com a guarda erguida!" % p.nome)
+            elif p.resistencia_mutilacao_racial() > 0.0 and rng.randf() < p.resistencia_mutilacao_racial():
+                p.registrar_dano_membro("tronco", real_mut / maxf(1.0, p.hp_maximo()) * 0.9)
+                registrar("%s (Anão) resiste à mutilação com constituição pétrea!" % p.nome)
             else:
                 var membro := String(acao.get("amputar", ""))
                 if membro != "" and p.membro_intacto(membro):
@@ -1154,7 +1163,9 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 run.sincronizar_tocha_grupo(maxf(0.0, surv_p.tocha - float(acao.get("tocha", 12.0))))
             info["sanidade"] = san_o
         "ataque":
-            if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
+            if p != null and p.chance_esquiva_racial() > 0.0 and rng.randf() < p.chance_esquiva_racial():
+                registrar("%s (Elfo das Cinzas) esquiva do ataque!" % p.nome)
+            elif e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra o golpe (precisão reduzida)!" % e.nome)
             else:
                 var dano_a := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
@@ -1167,10 +1178,13 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 var ferimento := String(acao.get("ferimento", ""))
                 var aplicou_fer := ""
                 if ferimento != "" and not def_p and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
-                    aplicou_fer = ferimento
-                    if ferimento == "sangramento" and run.expedition != null:
-                        run.expedition.registrar_sangramento(p, 4, false)
-                    info["ferimento"] = ferimento
+                    if ferimento == "sangramento" and p.resistencia_mutilacao_racial() > 0.0 and rng.randf() < p.resistencia_mutilacao_racial():
+                        registrar("%s (Anão) resistiu ao sangramento!" % p.nome)
+                    else:
+                        aplicou_fer = ferimento
+                        if ferimento == "sangramento" and run.expedition != null:
+                            run.expedition.registrar_sangramento(p, 4, false)
+                        info["ferimento"] = ferimento
                 p.registrar_dano_membro(parte_hit, real / maxf(1.0, p.hp_maximo()) * 1.45, aplicou_fer, 4)
     if p != null and p.hp_atual <= 0.0:
         var causa_m := "abatido por %s" % (e.nome if e != null else "inimigo")

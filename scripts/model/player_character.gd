@@ -12,6 +12,8 @@ var nome: String = "Guerreiro"
 var eh_protagonista: bool = true
 var classe_id: String = "guerreiro"
 var classe_base: String = "Guerreiro"
+var raca_id: String = "humano"
+var raca_nome: String = "Humano"
 
 # Corrupção Oculta do Sacerdote (nunca exibida como barra/número na UI)
 var corrupcao_fe: int = 0
@@ -114,8 +116,8 @@ const NOMES_ANATOMIA := {
 }
 
 
-static func criar(classe_ref: String, rng_ref: RandomNumberGenerator = null) -> PlayerCharacter:
-	var rec := CharacterRecord.criar(classe_ref, "", true, rng_ref)
+static func criar(classe_ref: String, rng_ref: RandomNumberGenerator = null, raca_ref: String = "humano") -> PlayerCharacter:
+	var rec := CharacterRecord.criar(classe_ref, "", true, rng_ref, raca_ref)
 	return criar_de_record(rec, rng_ref)
 
 
@@ -127,6 +129,8 @@ static func criar_de_record(rec: CharacterRecord, _rng_ref: RandomNumberGenerato
 	p.eh_protagonista = rec.eh_protagonista
 	p.classe_id = rec.classe_id
 	p.classe_base = rec.classe_base
+	p.raca_id = rec.raca_id
+	p.raca_nome = rec.raca_nome
 	p.forca = rec.forca
 	p.vitalidade = rec.vitalidade
 	p.agilidade = rec.agilidade
@@ -176,6 +180,8 @@ func sincronizar_para_record(dia_atual := 1, local := "Cavernas dos Goblins") ->
 		return
 	record.nome = nome
 	record.classe_base = classe_base
+	record.raca_id = raca_id
+	record.raca_nome = raca_nome
 	record.forca = forca
 	record.vitalidade = vitalidade
 	record.agilidade = agilidade
@@ -342,7 +348,24 @@ func estamina_maxima() -> float:
 
 
 func capacidade_peso() -> float:
-	return 50.0 + float(atributo_efetivo("FOR")) * 10.0
+	var bonus_raca := 25.0 if raca_id == "barbaro" else 0.0
+	return 50.0 + float(atributo_efetivo("FOR")) * 10.0 + bonus_raca
+
+
+func multiplicador_perda_sanidade() -> float:
+	return 0.85 if raca_id == "humano" else 1.0
+
+
+func bonus_critico_racial() -> float:
+	return 0.10 if raca_id == "elfo_cinzas" else 0.0
+
+
+func chance_esquiva_racial() -> float:
+	return 0.10 if raca_id == "elfo_cinzas" else 0.0
+
+
+func resistencia_mutilacao_racial() -> float:
+	return 0.20 if raca_id == "anao" else 0.0
 
 
 func alcance_base_turno() -> int:
@@ -350,8 +373,10 @@ func alcance_base_turno() -> int:
 
 
 func movimento_maximo_turno() -> int:
-	var penalidade_pernas := (2 - pernas_intactas()) * 2
-	var base := alcance_base_turno() + bonus_alcance_essencia - reducao_movimento - penalidade_pernas
+	var fator_perna := 1 if raca_id == "barbaro" else 2
+	var penalidade_pernas := (2 - pernas_intactas()) * fator_perna
+	var red_fratura := 0 if (raca_id == "barbaro" and reducao_movimento <= 1) else reducao_movimento
+	var base := alcance_base_turno() + bonus_alcance_essencia - red_fratura - penalidade_pernas
 	if sobrecarregado():
 		base -= 2
 	return maxi(1, base)
@@ -615,7 +640,7 @@ func multiplicador_fuga() -> float:
 	if pernas <= 0:
 		return 0.0
 	if pernas == 1:
-		return 0.5
+		return 0.75 if raca_id == "barbaro" else 0.5
 	return 1.0
 
 
@@ -1009,6 +1034,8 @@ func ganhar_xp(variante: String, valor_cheio: int) -> Dictionary:
 	bestiario_abatidos[variante] = conhecida + 1
 	var novo := conhecida == 0
 	var ganho := valor_cheio if novo else 1
+	if raca_id == "humano":
+		ganho = maxi(ganho, roundi(float(ganho) * 1.15))
 	xp += ganho
 	var niveis := 0
 	while xp >= xp_para_proximo():

@@ -1274,15 +1274,17 @@ func _verificar_armadilha(celula: Vector2i) -> Inimigo:
 
 
 func _revelar_armadilhas() -> void:
-	var percebe := RunState.player.atributo_efetivo("PER") >= 6 or RunState.eh_ladino() or RunState.eh_patrulheiro()
+	var eh_anao := RunState.tem_raca_na_party("anao")
+	var percebe := RunState.player.atributo_efetivo("PER") >= 6 or RunState.eh_ladino() or RunState.eh_patrulheiro() or eh_anao
 	var raio_item := RunState.player.revela_armadilhas()
+	var alcance_max := 3 if eh_anao else 2
 	if not percebe and raio_item <= 0.0:
 		return
 	for armadilha in RunState.combate.armadilhas:
 		if not armadilha.ativa or armadilha.revelada:
 			continue
 		var d := maxi(absi(armadilha.celula.x - RunState.posicao.x), absi(armadilha.celula.y - RunState.posicao.y))
-		if d > 2:
+		if d > alcance_max:
 			continue
 		var por_item := raio_item > 0.0 and float(d) <= raio_item
 		if not por_item and not percebe:
@@ -2487,6 +2489,10 @@ func _reiniciar() -> void:
 
 
 func _voltar_menu() -> void:
+	if RunState.motivo_fim == "":
+		RunState.salvar_run()
+	else:
+		RunState.apagar_save_run()
 	get_tree().change_scene_to_file(CENA_MENU)
 
 

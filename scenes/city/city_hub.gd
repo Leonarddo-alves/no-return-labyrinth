@@ -908,6 +908,7 @@ func _unhandled_input(evento: InputEvent) -> void:
 		elif inventario_tela.visible:
 			inventario_tela.visible = false
 		else:
+			RunState.salvar_run()
 			get_tree().change_scene_to_file(CENA_MENU)
 		get_viewport().set_input_as_handled()
 		return

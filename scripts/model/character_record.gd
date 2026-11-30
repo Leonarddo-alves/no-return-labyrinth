@@ -8,6 +8,8 @@ var nome: String = ""
 var eh_protagonista: bool = false
 var classe_id: String = "guerreiro"
 var classe_base: String = "Guerreiro"
+var raca_id: String = "humano"
+var raca_nome: String = "Humano"
 
 # Atributos base permanentes
 var forca: int = 6
@@ -73,15 +75,18 @@ const NOMES_NPC := {
 }
 
 
-static func criar(p_classe_id: String, p_nome := "", p_protagonista := false, rng_ref: RandomNumberGenerator = null) -> CharacterRecord:
+static func criar(p_classe_id: String, p_nome := "", p_protagonista := false, rng_ref: RandomNumberGenerator = null, p_raca_id := "humano") -> CharacterRecord:
 	var rec := CharacterRecord.new()
 	var rng := rng_ref
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 	var dados := GameDB.classe(p_classe_id)
+	var dados_raca := GameDB.raca(p_raca_id if GameDB.raca_ativa(p_raca_id) else GameDB.raca_padrao())
 	rec.classe_id = String(dados.get("id", "guerreiro"))
 	rec.classe_base = String(dados.get("nome", "Guerreiro"))
+	rec.raca_id = String(dados_raca.get("id", "humano"))
+	rec.raca_nome = String(dados_raca.get("nome", "Humano"))
 	rec.eh_protagonista = p_protagonista
 	if p_nome != "":
 		rec.nome = p_nome
@@ -91,11 +96,12 @@ static func criar(p_classe_id: String, p_nome := "", p_protagonista := false, rn
 		var pool: Array = NOMES_NPC.get(rec.classe_id, ["Aventureiro"])
 		rec.nome = String(pool[rng.randi_range(0, pool.size() - 1)])
 	rec.id = "%s_%d" % [rec.classe_id, rng.randi_range(10000, 99999)]
-	rec.forca = int(dados.get("for", 5))
-	rec.vitalidade = int(dados.get("vit", 5))
-	rec.agilidade = int(dados.get("agi", 5))
-	rec.inteligencia = int(dados.get("int", 5))
-	rec.percepcao = int(dados.get("per", 5))
+	var br: Dictionary = dados_raca.get("bonus", {})
+	rec.forca = maxi(1, int(dados.get("for", 5)) + int(br.get("FOR", 0)))
+	rec.vitalidade = maxi(1, int(dados.get("vit", 5)) + int(br.get("VIT", 0)))
+	rec.agilidade = maxi(1, int(dados.get("agi", 5)) + int(br.get("AGI", 0)))
+	rec.inteligencia = maxi(1, int(dados.get("int", 5)) + int(br.get("INT", 0)))
+	rec.percepcao = maxi(1, int(dados.get("per", 5)) + int(br.get("PER", 0)))
 	rec.essencias = []
 	for _i in Consts.ESSENCIAS_SLOTS:
 		rec.essencias.append(null)
@@ -105,6 +111,9 @@ static func criar(p_classe_id: String, p_nome := "", p_protagonista := false, rn
 	rec.paladar_gosto_pessoal = String(pal.get("gosto_pessoal", ""))
 	rec.paladar_nojo_pessoal = String(pal.get("nojo_pessoal", ""))
 	rec.tolerancia_carne_monstro = float(pal.get("tolerancia_monstro", 1.0))
+	if rec.raca_id == "barbaro":
+		rec.tolerancia_carne_monstro *= 0.65
+		rec.paladar_nojos.erase("crua")
 	rec.ouro_pessoal = 0 if p_protagonista else rng.randi_range(75, 130)
 	return rec
 
@@ -116,6 +125,8 @@ func to_dict() -> Dictionary:
 		"eh_protagonista": eh_protagonista,
 		"classe_id": classe_id,
 		"classe_base": classe_base,
+		"raca_id": raca_id,
+		"raca_nome": raca_nome,
 		"forca": forca,
 		"vitalidade": vitalidade,
 		"agilidade": agilidade,
@@ -163,6 +174,8 @@ static func from_dict(d: Dictionary) -> CharacterRecord:
 	rec.eh_protagonista = bool(d.get("eh_protagonista", false))
 	rec.classe_id = String(d.get("classe_id", "guerreiro"))
 	rec.classe_base = String(d.get("classe_base", GameDB.classe(rec.classe_id).get("nome", "Guerreiro")))
+	rec.raca_id = String(d.get("raca_id", "humano"))
+	rec.raca_nome = String(d.get("raca_nome", GameDB.raca(rec.raca_id).get("nome", "Humano")))
 	rec.forca = int(d.get("forca", 5))
 	rec.vitalidade = int(d.get("vitalidade", 5))
 	rec.agilidade = int(d.get("agilidade", 5))

@@ -17,15 +17,17 @@ func configurar_grupo(
 	protagonista_classe: String,
 	classes_aliados: Array[String] = [],
 	rng_ref: RandomNumberGenerator = null,
-	nome_protagonista := ""
+	nome_protagonista := "",
+	protagonista_raca := "humano"
 ) -> Array[CharacterRecord]:
 	var rng := rng_ref
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 	var cid_prot := protagonista_classe if GameDB.classe_ativa(protagonista_classe) else GameDB.classe_padrao()
+	var rid_prot := protagonista_raca if GameDB.raca_ativa(protagonista_raca) else GameDB.raca_padrao()
 	records.clear()
-	records.append(CharacterRecord.criar(cid_prot, nome_protagonista, true, rng))
+	records.append(CharacterRecord.criar(cid_prot, nome_protagonista, true, rng, rid_prot))
 	for cid in classes_aliados:
 		if records.size() >= MAX_PARTY:
 			break

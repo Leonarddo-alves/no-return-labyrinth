@@ -4,6 +4,7 @@ extends Node
 
 var dificuldade_id := "facil"
 var classe_id := "guerreiro"
+var raca_id := "humano"
 var aliados_classes: Array[String] = []
 
 var party_manager: PartyManager = PartyManager.new()
@@ -36,12 +37,21 @@ const ORBE_TURNOS := 2
 const ORBE_MINUTOS_POR_TURNO := Consts.MINUTOS_POR_TURNO
 
 const CONFIG_CAMINHO := "user://config.cfg"
+const SAVE_RUN_CAMINHO := "user://save_run.json"
 
 var ataque_automatico := false
 var comida_automatica := false
 var limiar_fome_auto: int = 35
 var comida_auto_arriscada := false
 var aviso_sem_comida_auto_dado := false
+
+# Configurações de Áudio e Vídeo
+var vol_geral: float = 1.0
+var vol_musica: float = 0.8
+var vol_sfx: float = 0.9
+var tela_cheia: bool = false
+var vsync_ativo: bool = true
+var brilho: float = 1.0
 
 var semente_caverna := 0
 var giz_usos := GIZ_INICIAL
@@ -72,6 +82,7 @@ var aviso_cerbero := ""
 # Estado persistente do Hub da Cidade (sem duplicar gerenciadores)
 var em_cidade := false
 var party_pronta_da_cidade := false
+var carregando_save := false
 var ouro: int = 120
 var bau_cidade: Array[Dictionary] = []
 var estoque_mercador: Array[Dictionary] = []
@@ -133,6 +144,13 @@ func carregar_configuracoes() -> void:
 	comida_auto_arriscada = bool(cfg.get_value("gameplay", "comida_auto_arriscada", false))
 	tutorial_ativo = bool(cfg.get_value("gameplay", "tutorial_ativo", true))
 	tutorial_superficie_realizado = bool(cfg.get_value("gameplay", "tutorial_superficie_realizado", false))
+	vol_geral = clampf(float(cfg.get_value("audio", "vol_geral", 1.0)), 0.0, 1.0)
+	vol_musica = clampf(float(cfg.get_value("audio", "vol_musica", 0.8)), 0.0, 1.0)
+	vol_sfx = clampf(float(cfg.get_value("audio", "vol_sfx", 0.9)), 0.0, 1.0)
+	tela_cheia = bool(cfg.get_value("video", "tela_cheia", false))
+	vsync_ativo = bool(cfg.get_value("video", "vsync_ativo", true))
+	brilho = clampf(float(cfg.get_value("video", "brilho", 1.0)), 0.6, 1.4)
+	aplicar_configuracoes_sistema()
 
 
 func salvar_configuracoes() -> void:
@@ -143,7 +161,145 @@ func salvar_configuracoes() -> void:
 	cfg.set_value("gameplay", "comida_auto_arriscada", comida_auto_arriscada)
 	cfg.set_value("gameplay", "tutorial_ativo", tutorial_ativo)
 	cfg.set_value("gameplay", "tutorial_superficie_realizado", tutorial_superficie_realizado)
+	cfg.set_value("audio", "vol_geral", vol_geral)
+	cfg.set_value("audio", "vol_musica", vol_musica)
+	cfg.set_value("audio", "vol_sfx", vol_sfx)
+	cfg.set_value("video", "tela_cheia", tela_cheia)
+	cfg.set_value("video", "vsync_ativo", vsync_ativo)
+	cfg.set_value("video", "brilho", brilho)
 	cfg.save(CONFIG_CAMINHO)
+	aplicar_configuracoes_sistema()
+
+
+func aplicar_configuracoes_sistema() -> void:
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx >= 0:
+		AudioServer.set_bus_mute(master_idx, vol_geral <= 0.01)
+		AudioServer.set_bus_volume_db(master_idx, linear_to_db(maxf(0.001, vol_geral)))
+	if DisplayServer.get_name() != "headless":
+		var modo_alvo := DisplayServer.WINDOW_MODE_FULLSCREEN if tela_cheia else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != modo_alvo:
+			DisplayServer.window_set_mode(modo_alvo)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_ativo else DisplayServer.VSYNC_DISABLED)
+
+
+func salvar_run() -> bool:
+	if party_manager == null or party_records.is_empty():
+		return false
+	if expedition != null:
+		expedition.sincronizar_para_records(clock.dia() if clock != null else 1, local_nome)
+	var nivel_max := 1
+	for rec in party_manager.records:
+		if rec != null and rec.vivo:
+			nivel_max = maxi(nivel_max, rec.nivel)
+	var dados := {
+		"versao": 1,
+		"dificuldade_id": dificuldade_id,
+		"dificuldade_nome": nome_dificuldade(),
+		"classe_id": classe_id,
+		"raca_id": raca_id,
+		"em_cidade": em_cidade,
+		"andar": andar,
+		"dia": clock.dia() if clock != null else 1,
+		"turno": clock.turno if clock != null else 0,
+		"local_nome": local_nome,
+		"nivel_grupo": nivel_max,
+		"ouro": ouro,
+		"bau_cidade": bau_cidade.duplicate(true),
+		"party": party_manager.to_dict(),
+		"tutorial_concluido": tutorial_concluido,
+		"tutorial_superficie_realizado": tutorial_superficie_realizado,
+		"tutorial_caverna_etapas_vistas": tutorial_caverna_etapas_vistas.duplicate(true),
+		"numero_renovacao_mercado": numero_renovacao_mercado,
+	}
+	var f := FileAccess.open(SAVE_RUN_CAMINHO, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(dados, "\t"))
+	f.close()
+	return true
+
+
+func existe_save_ativo() -> bool:
+	return not resumo_save_ativo().is_empty()
+
+
+func resumo_save_ativo() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_RUN_CAMINHO):
+		return {}
+	var f := FileAccess.open(SAVE_RUN_CAMINHO, FileAccess.READ)
+	if f == null:
+		return {}
+	var bruto := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(bruto)
+	if not (parsed is Dictionary):
+		return {}
+	var d: Dictionary = parsed
+	var party_d: Dictionary = d.get("party", {})
+	var recs: Array = party_d.get("records", [])
+	if recs.is_empty():
+		return {}
+	return {
+		"dia": int(d.get("dia", 1)),
+		"andar": int(d.get("andar", 1)),
+		"nivel_grupo": int(d.get("nivel_grupo", 1)),
+		"dificuldade_nome": String(d.get("dificuldade_nome", GameDB.dificuldade(String(d.get("dificuldade_id", "facil"))).get("nome", "Peregrino"))),
+		"local_nome": String(d.get("local_nome", "Cidade — Refúgio")),
+		"em_cidade": bool(d.get("em_cidade", true)),
+	}
+
+
+func carregar_run_salva() -> bool:
+	if not FileAccess.file_exists(SAVE_RUN_CAMINHO):
+		return false
+	var f := FileAccess.open(SAVE_RUN_CAMINHO, FileAccess.READ)
+	if f == null:
+		return false
+	var bruto := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(bruto)
+	if not (parsed is Dictionary):
+		return false
+	var d: Dictionary = parsed
+	dificuldade_id = String(d.get("dificuldade_id", "facil"))
+	classe_id = String(d.get("classe_id", "guerreiro"))
+	raca_id = String(d.get("raca_id", "humano"))
+	ouro = int(d.get("ouro", 120))
+	bau_cidade = []
+	for item_b in d.get("bau_cidade", []):
+		if item_b is Dictionary:
+			bau_cidade.append((item_b as Dictionary).duplicate(true))
+	if party_manager == null:
+		party_manager = PartyManager.new()
+	party_manager.from_dict(Dictionary(d.get("party", {})))
+	party_records = party_manager.records
+	if party_records.is_empty():
+		return false
+	tutorial_concluido = bool(d.get("tutorial_concluido", false))
+	tutorial_superficie_realizado = bool(d.get("tutorial_superficie_realizado", false))
+	tutorial_caverna_etapas_vistas = Dictionary(d.get("tutorial_caverna_etapas_vistas", {})).duplicate(true)
+	numero_renovacao_mercado = int(d.get("numero_renovacao_mercado", 0))
+	em_cidade = bool(d.get("em_cidade", true))
+	andar = int(d.get("andar", 1))
+	local_nome = String(d.get("local_nome", "Cidade — Refúgio"))
+	var dificuldade := GameDB.dificuldade(dificuldade_id)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	expedition = party_manager.iniciar_expedicao(dificuldade, rng, 0 if em_cidade else andar, local_nome)
+	_sincronizar_fachada_ativo()
+	clock = TurnClock.new()
+	clock.turno = int(d.get("turno", 0))
+	party_pronta_da_cidade = true
+	carregando_save = true
+	if estoque_mercador.is_empty():
+		renovar_mercado_cidade(rng)
+	return true
+
+
+func apagar_save_run() -> void:
+	if FileAccess.file_exists(SAVE_RUN_CAMINHO):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_RUN_CAMINHO))
 
 
 func tutorial_etapa_pendente(indice: int) -> bool:
@@ -246,7 +402,7 @@ func iniciar_run() -> void:
 
 	if party_manager == null:
 		party_manager = PartyManager.new()
-	party_records = party_manager.configurar_grupo(classe_id, aliados_classes, rng)
+	party_records = party_manager.configurar_grupo(classe_id, aliados_classes, rng, "", raca_id)
 	expedition = party_manager.iniciar_expedicao(dificuldade, rng, 1, "Cavernas dos Goblins")
 	_sincronizar_fachada_ativo()
 
@@ -286,6 +442,8 @@ func iniciar_run() -> void:
 	aviso_sem_comida_auto_dado = false
 	em_cidade = false
 	party_pronta_da_cidade = false
+	carregando_save = false
+	salvar_run()
 
 
 func preparar_cidade() -> void:
@@ -302,7 +460,7 @@ func preparar_cidade() -> void:
 
 	var precisa_criar := (not party_pronta_da_cidade) or party_records.is_empty() or expedition == null or protagonista() == null or not protagonista().esta_vivo()
 	if precisa_criar:
-		party_records = party_manager.configurar_grupo(classe_id, aliados_classes, rng)
+		party_records = party_manager.configurar_grupo(classe_id, aliados_classes, rng, "", raca_id)
 		expedition = party_manager.iniciar_expedicao(dificuldade, rng, 0, "Cidade — Refúgio")
 		ouro = maxi(ouro, 120)
 		renovar_mercado_cidade(rng)
@@ -325,6 +483,7 @@ func preparar_cidade() -> void:
 	_sincronizar_fachada_ativo()
 	local_nome = "Cidade — Refúgio"
 	party_pronta_da_cidade = true
+	salvar_run()
 
 
 func iniciar_expedicao_da_cidade() -> void:
@@ -345,17 +504,22 @@ func iniciar_expedicao_da_cidade() -> void:
 			sm.cansaco = clampf(cansaco_atual, 0.0, 100.0)
 			sm.sanidade = 100.0
 			sm.tocha = 100.0
-	expedition.andar = 1
-	expedition.local_nome = "Cavernas dos Goblins"
+	var manter_progresso := carregando_save
+	carregando_save = false
+	var andar_alvo := andar if manter_progresso else 1
+	var local_alvo := local_nome if (manter_progresso and local_nome != "" and local_nome != "Cidade — Refúgio") else "Cavernas dos Goblins"
+	expedition.andar = andar_alvo
+	expedition.local_nome = local_alvo
 	expedition.passos_totais = 0
 	expedition.desmaios = 0
 	expedition.descansos = 0
 	expedition.selecionar(0)
 	_sincronizar_fachada_ativo()
 
-	clock = TurnClock.new()
-	andar = 1
-	local_nome = "Cavernas dos Goblins"
+	if not manter_progresso or clock == null:
+		clock = TurnClock.new()
+	andar = andar_alvo
+	local_nome = local_alvo
 	posicao = Vector2i.ZERO
 	metros_restantes = player.movimento_maximo_turno()
 	passos_totais = 0
@@ -387,6 +551,7 @@ func iniciar_expedicao_da_cidade() -> void:
 	cerbero_morto = false
 	aviso_cerbero = ""
 	aviso_sem_comida_auto_dado = false
+	salvar_run()
 
 
 func comprar_item_cidade(item_id: String, preco: int) -> Dictionary:
@@ -672,6 +837,13 @@ func sincronizar_tocha_grupo(valor: float) -> void:
 		survival.tocha = clampf(valor, 0.0, 100.0)
 
 
+func tem_raca_na_party(rid: String) -> bool:
+	for p in party_vivos():
+		if p != null and p.raca_id == rid:
+			return true
+	return raca_id == rid
+
+
 func raio_visao() -> float:
 	if player == null or survival == null:
 		return 6.0
@@ -682,7 +854,11 @@ func raio_visao() -> float:
 		bonus_visao = maxf(bonus_visao, p.bonus_anciao("visao"))
 	var luz := survival.tocha_ratio() * (4.8 + melhor_per * 0.35) * player.multiplicador_luz_tocha()
 	var bonus_nat := 1.8 if iluminado_naturalmente(posicao) else 0.0
-	return 2.4 + melhor_per * 0.15 + luz + bonus_visao + bonus_nat
+	var base := 2.4 + melhor_per * 0.15 + luz + bonus_visao + bonus_nat
+	# Passiva Elfo das Cinzas: mantém visão mínima útil mesmo com Tocha a 0%
+	if tem_raca_na_party("elfo_cinzas"):
+		base = maxf(base, 4.4)
+	return base
 
 
 func tem_classe_na_party(cid: String) -> bool:
