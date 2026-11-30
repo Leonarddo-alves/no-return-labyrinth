@@ -633,7 +633,12 @@ func abrir_ponto(ponto_id: String) -> void:
 func _entrar_santuario() -> void:
 	var alvo: PlayerCharacter = RunState.player if RunState.player != null else RunState.protagonista()
 	RunState.santuario_classe_id = alvo.classe_id if alvo != null else RunState.classe_id
-	get_tree().change_scene_to_file(CENA_SANTUARIO)
+	var cena := ResourceLoader.load(CENA_SANTUARIO) as PackedScene
+	if cena == null:
+		push_error("Falha ao carregar cena do Santuário: " + CENA_SANTUARIO)
+		_mostrar_mensagem("Erro ao abrir o Santuário. Recarregue o projeto no editor.")
+		return
+	get_tree().call_deferred("change_scene_to_packed", cena)
 
 
 func _fechar_modal() -> void:

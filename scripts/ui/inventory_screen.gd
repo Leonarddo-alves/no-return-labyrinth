@@ -57,6 +57,9 @@ var _lbl_anciao_status: Label
 # Aba 3: Títulos & Histórico
 var _box_historico: VBoxContainer
 
+# Aba 4: Guia (seção dinâmica de preferências e nojos da party)
+var _box_guia_paladar: VBoxContainer
+
 # Tooltip flutuante comparativo
 var _tooltip: ItemTooltipPanel
 
@@ -115,11 +118,11 @@ func _montar() -> void:
 
 	# --- SELETOR DE PARTY (até 4 retratos) + ABAS ---
 	var barra_nav := HBoxContainer.new()
-	barra_nav.add_theme_constant_override("separation", 12)
+	barra_nav.add_theme_constant_override("separation", 8)
 	col.add_child(barra_nav)
 
 	_party_box = HBoxContainer.new()
-	_party_box.add_theme_constant_override("separation", 6)
+	_party_box.add_theme_constant_override("separation", 5)
 	barra_nav.add_child(_party_box)
 
 	var esp := Control.new()
@@ -127,13 +130,15 @@ func _montar() -> void:
 	barra_nav.add_child(esp)
 
 	var abas_box := HBoxContainer.new()
-	abas_box.add_theme_constant_override("separation", 5)
+	abas_box.add_theme_constant_override("separation", 4)
 	barra_nav.add_child(abas_box)
 	for par in ABAS:
 		var aid := String(par[0])
 		var anome := String(par[1])
 		var ba := Button.new()
 		ba.text = anome
+		ba.clip_text = false
+		ba.custom_minimum_size = Vector2(76, 36) if aid == "guia" else Vector2(0, 36)
 		ba.add_theme_font_size_override("font_size", 11)
 		ba.pressed.connect(func() -> void: selecionar_aba(aid))
 		abas_box.add_child(ba)
@@ -395,6 +400,25 @@ func _montar_aba_guia() -> void:
 		col.add_child(l)
 		col.add_child(HSeparator.new())
 
+	# Nova seção: Alimentação, Preferências & Nojos + lista dinâmica da party atual
+	col.add_child(ThemeFactory.titulo("ALIMENTAÇÃO, PREFERÊNCIAS & NOJOS", 12, ThemeFactory.COR_DESTAQUE, 2))
+	var txt_alim := ThemeFactory.rotulo(
+		"• Cozimento em Fogueiras: Carne crua de monstros/goblins causa perda de Sanidade e risco de envenenamento/nojo; assar em fogueiras torna o alimento seguro (e Tempero Caro corta o impacto na Sanidade e bloqueia vômito).\n" +
+		"• Preferências e Aversões (Nojos): Cada integrante da party possui comidas favoritas (concedem bônus extra de Sanidade/Moral) e comidas que detesta/tem nojo (causam penalidade de Sanidade, risco de vômito ou recusa no consumo automático).",
+		11,
+		ThemeFactory.COR_TEXTO
+	)
+	txt_alim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(txt_alim)
+
+	var sub_paladar := ThemeFactory.titulo("PREFERÊNCIAS & NOJOS DA PARTY ATUAL", 10, Color(0.88, 0.78, 0.50), 2)
+	col.add_child(sub_paladar)
+
+	_box_guia_paladar = VBoxContainer.new()
+	_box_guia_paladar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_guia_paladar.add_theme_constant_override("separation", 5)
+	col.add_child(_box_guia_paladar)
+
 
 # ---------------------------------------------------------------- ciclo de vida / input
 
@@ -460,6 +484,8 @@ func atualizar() -> void:
 			_atualizar_aba_essencias(p)
 		"historico":
 			_atualizar_aba_historico(p)
+		"guia":
+			_atualizar_aba_guia()
 
 
 func _atualizar_seletor_party() -> void:
@@ -476,25 +502,38 @@ func _atualizar_seletor_party() -> void:
 		var ativo: bool = m == _run.player
 		var vivo: bool = m.esta_vivo()
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(126, 36)
+		btn.custom_minimum_size = Vector2(142, 38)
 		btn.disabled = not vivo
 		btn.text = ""
-		btn.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativo))
+		var estilo_card := ThemeFactory.estilo_aba(ativo)
+		estilo_card.content_margin_left = 6
+		estilo_card.content_margin_right = 6
+		estilo_card.content_margin_top = 4
+		estilo_card.content_margin_bottom = 4
+		btn.add_theme_stylebox_override("normal", estilo_card)
+		var m_box := MarginContainer.new()
+		m_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m_box.add_theme_constant_override("margin_left", 6)
+		m_box.add_theme_constant_override("margin_right", 6)
+		m_box.add_theme_constant_override("margin_top", 3)
+		m_box.add_theme_constant_override("margin_bottom", 3)
+		m_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(m_box)
 		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 6)
-		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		h.add_theme_constant_override("separation", 5)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(h)
+		m_box.add_child(h)
 		var ic := TextureRect.new()
 		ic.texture = CharacterArt.textura_classe(m.classe_id)
-		ic.custom_minimum_size = Vector2(28, 28)
+		ic.custom_minimum_size = Vector2(26, 26)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(ic)
 		var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
-		var lbl := ThemeFactory.rotulo("%s\n%s" % [m.nome.left(9), "%d%% HP" % hp_pct if vivo else "MORTO"], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
+		var lbl := ThemeFactory.rotulo("%s\n%s" % [m.nome, "%d%% HP" % hp_pct if vivo else "MORTO"], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(lbl)
 		var idx_sel := i
@@ -511,8 +550,81 @@ func _atualizar_botoes_abas() -> void:
 	for aid in _botoes_abas:
 		var b: Button = _botoes_abas[aid]
 		var ativa := String(aid) == _aba_atual
-		b.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativa))
+		var estilo := ThemeFactory.estilo_aba(ativa)
+		estilo.content_margin_left = 10
+		estilo.content_margin_right = 10
+		b.add_theme_stylebox_override("normal", estilo)
 		b.add_theme_color_override("font_color", Color(0.98, 0.86, 0.50) if ativa else ThemeFactory.COR_TEXTO_FRACO)
+
+
+func _atualizar_aba_guia() -> void:
+	if _box_guia_paladar == null or _run == null:
+		return
+	for filho in _box_guia_paladar.get_children():
+		_box_guia_paladar.remove_child(filho)
+		filho.queue_free()
+
+	var grupo: Array[PlayerCharacter] = _run.party()
+	if grupo.is_empty() and _run.player != null:
+		grupo = [_run.player]
+
+	for m in grupo:
+		if m == null:
+			continue
+		var card := PanelContainer.new()
+		var eh_ativo: bool = m == _run.player
+		card.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(
+			Color(0.055, 0.052, 0.068, 0.94) if eh_ativo else Color(0.036, 0.038, 0.048, 0.90),
+			ThemeFactory.COR_DESTAQUE if eh_ativo else Color(0.24, 0.22, 0.19, 0.85)
+		))
+		_box_guia_paladar.add_child(card)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		card.add_child(hb)
+
+		var ic := TextureRect.new()
+		ic.texture = CharacterArt.textura_classe(m.classe_id)
+		ic.custom_minimum_size = Vector2(30, 30)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hb.add_child(ic)
+
+		var gostos_txt := FoodDB.texto_tags(m.paladar_gostos)
+		if gostos_txt == "":
+			gostos_txt = "Nenhum"
+		var nojos_txt := FoodDB.texto_tags(m.paladar_nojos)
+		if nojos_txt == "":
+			nojos_txt = "Nenhum"
+		var sufixo_vivo := "" if m.esta_vivo() else " [MORTO]"
+		var nota_monstro := ""
+		if m.tolerancia_carne_monstro <= 0.35:
+			nota_monstro = " · Alta tolerância a carne de monstro"
+		elif m.tolerancia_carne_monstro >= 1.50:
+			nota_monstro = " · Forte aversão a carne de monstro"
+
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 2)
+		hb.add_child(vb)
+
+		var cab_m := ThemeFactory.rotulo("%s (%s)%s%s" % [m.nome, m.classe_base, sufixo_vivo, nota_monstro], 11, ThemeFactory.COR_DESTAQUE if eh_ativo else ThemeFactory.COR_TEXTO)
+		vb.add_child(cab_m)
+
+		var linha_pref := HBoxContainer.new()
+		linha_pref.add_theme_constant_override("separation", 14)
+		vb.add_child(linha_pref)
+
+		var lbl_gosta := ThemeFactory.rotulo("Gosta: [%s]" % gostos_txt, 10, Color(0.62, 0.86, 0.56))
+		lbl_gosta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_gosta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		linha_pref.add_child(lbl_gosta)
+
+		var lbl_nojo := ThemeFactory.rotulo("Nojo: [%s]" % nojos_txt, 10, Color(0.92, 0.50, 0.42))
+		lbl_nojo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_nojo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		linha_pref.add_child(lbl_nojo)
 
 
 func _atualizar_aba_equipamento(p: PlayerCharacter) -> void:

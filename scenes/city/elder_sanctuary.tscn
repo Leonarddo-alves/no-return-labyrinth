@@ -1,10 +1,9 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scenes/city/elder_sanctuary.gd" id="1_sanct"]
 [ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
 [ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="3_ficha"]
 [ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
-[ext_resource type="Texture2D" path="res://sprites/sanctuaries/sanctuary_warrior.jpg" id="5_mapa"]
 
 [sub_resource type="CircleShape2D" id="Shape_Anciao"]
 radius = 74.0
@@ -26,7 +25,6 @@ z_index = -5
 [node name="MapaSantuario" type="Sprite2D" parent="World/ChaoLayer"]
 texture_filter = 1
 scale = Vector2(0.523256, 0.523438)
-texture = ExtResource("5_mapa")
 centered = false
 
 [node name="ColisoesSantuario" type="Node2D" parent="World"]

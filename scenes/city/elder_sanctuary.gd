@@ -76,6 +76,10 @@ func _ready() -> void:
 	player_actor.definir_modo_cidade(true, LIMITES_SANTUARIO)
 	player_actor.definir_obstaculos_cidade([])
 	player_actor.teletransportar_cidade(POS_INICIAL_JOGADOR)
+	var cam := player_actor.get_node_or_null("Camera2D") as Camera2D
+	if cam != null:
+		cam.make_current()
+		cam.reset_smoothing()
 
 	anciao_sombra.texture = PixelArt.gerar_sombra()
 	anciao_sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -621,7 +625,11 @@ func _esta_bloqueado() -> bool:
 
 func retornar_a_cidade() -> void:
 	RunState.retornando_do_santuario = true
-	get_tree().change_scene_to_file(CENA_CIDADE)
+	var cena := ResourceLoader.load(CENA_CIDADE) as PackedScene
+	if cena != null:
+		get_tree().call_deferred("change_scene_to_packed", cena)
+	else:
+		get_tree().change_scene_to_file(CENA_CIDADE)
 
 
 func _unhandled_input(evento: InputEvent) -> void:

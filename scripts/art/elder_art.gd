@@ -79,15 +79,11 @@ static func dados(classe_id: String) -> Dictionary:
 	return CONFIG_CLASSE.get(cid, CONFIG_CLASSE["guerreiro"])
 
 
-static func _carregar_imagem(caminho: String) -> ImageTexture:
+static func _carregar_imagem(caminho: String) -> Texture2D:
 	if ResourceLoader.exists(caminho):
 		var res := ResourceLoader.load(caminho)
 		if res is Texture2D:
-			var t_img := (res as Texture2D).get_image()
-			if t_img != null and not t_img.is_empty():
-				if t_img.is_compressed():
-					t_img.decompress()
-				return ImageTexture.create_from_image(t_img)
+			return res as Texture2D
 	var abs_p := ProjectSettings.globalize_path(caminho)
 	if FileAccess.file_exists(abs_p):
 		var img := Image.load_from_file(abs_p)
