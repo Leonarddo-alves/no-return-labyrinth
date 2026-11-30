@@ -1,5 +1,5 @@
 extends Control
-## Tela de Criação de Expedição: dificuldade, raça, classe base, aliados e entrada na Cidade.
+## Tela de Criação de Expedição: dificuldade, raça, classe base e entrada na Cidade.
 
 const CENA_TITULO := "res://main.tscn"
 const CENA_JOGO := "res://game.tscn"
@@ -10,10 +10,6 @@ static var _textura_fundo: ImageTexture
 var _dificuldade_id := "facil"
 var _raca_id := "humano"
 var _classe_id := "guerreiro"
-var _aliados_classes: Array[String] = []
-var _box_aliados: HBoxContainer
-var _rotulo_grupo: Label
-var _botoes_contratar: Array[Button] = []
 var _resumo: Label
 var _preview_sprite: TextureRect
 var _preview_nome: Label
@@ -115,7 +111,7 @@ func _montar_titulo(raiz: VBoxContainer) -> void:
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	linha.add_child(sub)
 
-	var tag := ThemeFactory.rotulo("Escolha dificuldade, raça, classe base e companheiros · Bônus raciais somados automaticamente à classe", 11, ThemeFactory.COR_TEXTO_FRACO)
+	var tag := ThemeFactory.rotulo("Escolha dificuldade, raça e classe base · Bônus raciais somados automaticamente à classe", 11, ThemeFactory.COR_TEXTO_FRACO)
 	bloco.add_child(tag)
 
 
@@ -315,9 +311,6 @@ func _montar_classes(conteudo: HBoxContainer) -> void:
 		cartoes["guerreiro"].button_pressed = true
 		_selecionar_classe("guerreiro")
 
-	col.add_child(HSeparator.new())
-	_montar_seletor_aliados(col)
-
 
 func _montar_preview_classe(pai: HBoxContainer) -> void:
 	var moldura := PanelContainer.new()
@@ -388,84 +381,6 @@ func _montar_preview_classe(pai: HBoxContainer) -> void:
 	_preview_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_preview_stats)
-
-
-func _montar_seletor_aliados(col: VBoxContainer) -> void:
-	var topo := HBoxContainer.new()
-	topo.add_theme_constant_override("separation", 8)
-	col.add_child(topo)
-
-	_rotulo_grupo = ThemeFactory.titulo("COMPANHEIROS (0/3 NPCs · Grupo 1/4)", 11, ThemeFactory.COR_TEXTO, 2)
-	_rotulo_grupo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	topo.add_child(_rotulo_grupo)
-
-	_botoes_contratar.clear()
-	for classe in GameDB.CLASSES:
-		var cid := String(classe["id"])
-		var b := Button.new()
-		b.text = "+ %s" % String(classe["nome"])
-		b.custom_minimum_size = Vector2(0, 24)
-		b.add_theme_font_size_override("font_size", 10)
-		b.pressed.connect(_adicionar_aliado.bind(cid))
-		topo.add_child(b)
-		_botoes_contratar.append(b)
-
-	_box_aliados = HBoxContainer.new()
-	_box_aliados.add_theme_constant_override("separation", 6)
-	_box_aliados.custom_minimum_size = Vector2(0, 26)
-	col.add_child(_box_aliados)
-	_atualizar_chips_aliados()
-
-
-func _adicionar_aliado(cid: String) -> void:
-	if _aliados_classes.size() >= PartyManager.MAX_NPCS:
-		return
-	if not GameDB.classe_ativa(cid):
-		return
-	_aliados_classes.append(cid)
-	_atualizar_chips_aliados()
-	_atualizar_resumo()
-
-
-func _remover_aliado(idx: int) -> void:
-	if idx < 0 or idx >= _aliados_classes.size():
-		return
-	_aliados_classes.remove_at(idx)
-	_atualizar_chips_aliados()
-	_atualizar_resumo()
-
-
-func _atualizar_chips_aliados() -> void:
-	if _box_aliados == null:
-		return
-	for filho in _box_aliados.get_children():
-		filho.queue_free()
-	var total := 1 + _aliados_classes.size()
-	if _rotulo_grupo != null:
-		_rotulo_grupo.text = "COMPANHEIROS (%d/%d NPCs · Grupo %d/%d)" % [
-			_aliados_classes.size(), PartyManager.MAX_NPCS, total, PartyManager.MAX_PARTY
-		]
-	var cheio := _aliados_classes.size() >= PartyManager.MAX_NPCS
-	for b in _botoes_contratar:
-		b.disabled = cheio
-	if _aliados_classes.is_empty():
-		var dica := ThemeFactory.rotulo("Solo (clique em + Classe acima para contratar até 3 aliados para o grupo).", 10, ThemeFactory.COR_TEXTO_FRACO)
-		dica.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_box_aliados.add_child(dica)
-		return
-	for i in _aliados_classes.size():
-		var cid := _aliados_classes[i]
-		var dados := GameDB.classe(cid)
-		var chip := Button.new()
-		chip.text = "%d. %s · Nv. 1 · Cans. 0%%  ×" % [i + 2, String(dados["nome"])]
-		chip.icon = CharacterArt.textura_classe(cid)
-		chip.expand_icon = true
-		chip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		chip.custom_minimum_size = Vector2(0, 26)
-		chip.add_theme_font_size_override("font_size", 10)
-		chip.tooltip_text = "%s (%s) · Nv. 1 · Cansaço: 0%% (Descansado) — clique para remover" % [String(dados["nome"]), String(dados.get("papel", ""))]
-		chip.pressed.connect(_remover_aliado.bind(i))
-		_box_aliados.add_child(chip)
 
 
 func _montar_rodape(raiz: VBoxContainer) -> void:
@@ -678,11 +593,10 @@ func _atualizar_resumo() -> void:
 	var raca := GameDB.raca(_raca_id)
 	var classe := GameDB.classe(_classe_id)
 	var p := PlayerCharacter.criar(_classe_id, null, _raca_id)
-	_resumo.text = "%s · %s %s · Grupo %d/4   |   Vida %d  Est. %d  Peso %dkg  Mov %dm" % [
+	_resumo.text = "%s · %s %s   |   Vida %d  Est. %d  Peso %dkg  Mov %dm" % [
 		String(dificuldade["nome"]),
 		String(classe["nome"]),
 		String(raca["nome"]),
-		1 + _aliados_classes.size(),
 		int(p.hp_maximo()),
 		int(p.estamina_maxima()),
 		int(p.capacidade_peso()),
@@ -697,7 +611,7 @@ func _entrar() -> void:
 	RunState.dificuldade_id = _dificuldade_id
 	RunState.raca_id = _raca_id
 	RunState.classe_id = _classe_id
-	RunState.aliados_classes = _aliados_classes.duplicate()
+	RunState.aliados_classes.clear()
 	RunState.party_pronta_da_cidade = false
 	RunState.carregando_save = false
 	RunState.tutorial_concluido = not RunState.tutorial_ativo

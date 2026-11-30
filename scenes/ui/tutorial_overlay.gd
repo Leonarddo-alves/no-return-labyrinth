@@ -6,6 +6,7 @@ extends CanvasLayer
 
 signal etapa_concluida(indice: int)
 signal passo_pratico_concluido(passo_id: String)
+signal tutorial_pulado
 
 @onready var fundo_pausa: ColorRect = $FundoPausa
 @onready var painel_dica: PanelContainer = $PainelDica
@@ -28,6 +29,8 @@ var exige_acao_pratica: bool = false
 var _alvo_control: Control = null
 var _tempo_anim: float = 0.0
 var _tempo_conclusao: float = 0.0
+var _suspenso: bool = false
+var _no_topo_atual: bool = false
 
 # Elementos visuais dinâmicos de destaque (não bloqueiam cliques no alvo!)
 var _caixa_destaque: Panel = null
@@ -126,21 +129,60 @@ func _exit_tree() -> void:
 func _aplicar_estilo_dark_fantasy() -> void:
 	var tema := ThemeFactory.criar_tema()
 	painel_dica.theme = tema
-	painel_dica.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.96))
-	label_titulo.add_theme_font_size_override("font_size", 13)
+	var est := ThemeFactory.estilo_painel_metalico(0.97)
+	est.content_margin_left = 14
+	est.content_margin_right = 14
+	est.content_margin_top = 8
+	est.content_margin_bottom = 8
+	painel_dica.add_theme_stylebox_override("panel", est)
+	var vb := painel_dica.get_node_or_null("VBox") as VBoxContainer
+	if vb != null:
+		vb.add_theme_constant_override("separation", 5)
+	label_titulo.add_theme_font_size_override("font_size", 12)
 	label_titulo.add_theme_color_override("font_color", ThemeFactory.COR_DESTAQUE)
 	label_texto.add_theme_font_size_override("font_size", 11)
 	label_texto.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO)
+	label_texto.custom_minimum_size = Vector2(600.0, 0.0)
 	botao_entendi.add_theme_font_size_override("font_size", 11)
 	botao_entendi.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.16, 0.12, 0.06, 0.96), ThemeFactory.COR_DESTAQUE))
 	botao_entendi.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.24, 0.18, 0.08, 0.98), Color(1.0, 0.90, 0.56)))
 	botao_pular.add_theme_font_size_override("font_size", 9)
 	botao_pular.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO_FRACO)
-	# Reposiciona painel de dica para ser compacto e não cobrir modais centrais
-	painel_dica.offset_left = -280.0
-	painel_dica.offset_right = 280.0
-	painel_dica.offset_top = -224.0
-	painel_dica.offset_bottom = -90.0
+	# Largura fixa de 640px (evita que reset_size colapse largura e estique altura com autowrap!)
+	painel_dica.custom_minimum_size = Vector2(640.0, 0.0)
+	_posicionar_painel(false)
+
+
+func _posicionar_painel(no_topo: bool) -> void:
+	_no_topo_atual = no_topo
+	if painel_dica == null:
+		return
+	painel_dica.custom_minimum_size = Vector2(640.0, 0.0)
+	painel_dica.offset_left = -320.0
+	painel_dica.offset_right = 320.0
+	if no_topo:
+		painel_dica.anchor_top = 0.0
+		painel_dica.anchor_bottom = 0.0
+		painel_dica.grow_vertical = Control.GROW_DIRECTION_END
+		painel_dica.offset_top = 8.0
+		painel_dica.offset_bottom = 96.0
+	else:
+		painel_dica.anchor_top = 1.0
+		painel_dica.anchor_bottom = 1.0
+		painel_dica.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		painel_dica.offset_top = -200.0
+		painel_dica.offset_bottom = -112.0
+	painel_dica.size = Vector2(640.0, 88.0)
+
+
+func definir_visibilidade_suspensa(suspender: bool) -> void:
+	_suspenso = suspender
+	if suspender:
+		painel_dica.visible = false
+		_ocultar_destaque()
+	elif exige_acao_pratica or etapa_atual >= 0:
+		painel_dica.visible = true
+		_posicionar_painel(_no_topo_atual)
 
 
 func _criar_elementos_spotlight() -> void:
@@ -167,6 +209,7 @@ func _criar_elementos_spotlight() -> void:
 	_lbl_status_acao = Label.new()
 	_lbl_status_acao.name = "LblStatusAcao"
 	_lbl_status_acao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_status_acao.custom_minimum_size = Vector2(460.0, 0.0)
 	_lbl_status_acao.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_lbl_status_acao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_status_acao.add_theme_font_size_override("font_size", 11)
@@ -205,6 +248,10 @@ func _criar_elementos_spotlight() -> void:
 
 func _process(delta: float) -> void:
 	_tempo_anim += delta
+	if _suspenso:
+		painel_dica.visible = false
+		_ocultar_destaque()
+		return
 	if _tempo_conclusao > 0.0:
 		_tempo_conclusao -= delta
 		if _tempo_conclusao <= 0.0 and not exige_acao_pratica:
@@ -223,6 +270,16 @@ func _process(delta: float) -> void:
 	# Atualiza posição do spotlight pulsante sobre o Control alvo
 	if _alvo_control != null and is_instance_valid(_alvo_control) and _alvo_control.is_visible_in_tree():
 		var r := _alvo_control.get_global_rect()
+		# Garante que o alvo não esteja recortado fora de um ScrollContainer ancestral
+		var anc: Node = _alvo_control.get_parent()
+		while anc != null:
+			if anc is ScrollContainer:
+				var sr := (anc as ScrollContainer).get_global_rect()
+				if not sr.intersects(r) or r.position.y < sr.position.y - 4.0 or r.end.y > sr.end.y + 4.0:
+					_ocultar_destaque()
+					return
+				break
+			anc = anc.get_parent()
 		if r.size.x > 2.0 and r.size.y > 2.0:
 			var pad := 4.0 + sin(_tempo_anim * 6.5) * 2.0
 			_caixa_destaque.visible = true
@@ -232,10 +289,16 @@ func _process(delta: float) -> void:
 				var alfa := 0.75 + 0.25 * sin(_tempo_anim * 7.0)
 				_estilo_destaque.border_color = Color(1.0, 0.88, 0.28, alfa)
 			_seta_destaque.visible = true
-			var bob := sin(_tempo_anim * 7.0) * 5.0
-			if r.position.y > 46.0:
+			var bob := sin(_tempo_anim * 7.0) * 4.0
+			var pr := painel_dica.get_global_rect()
+			var seta_pos_acima := Vector2(r.position.x + r.size.x * 0.5 - 18.0, r.position.y - 26.0 + bob)
+			var rect_acima := Rect2(seta_pos_acima, Vector2(36.0, 22.0))
+			if r.position.y > 46.0 and not pr.intersects(rect_acima):
 				_seta_destaque.text = "▼"
-				_seta_destaque.position = Vector2(r.position.x + r.size.x * 0.5 - 18.0, r.position.y - 30.0 + bob)
+				_seta_destaque.position = seta_pos_acima
+			elif r.position.x > 46.0:
+				_seta_destaque.text = "►"
+				_seta_destaque.position = Vector2(r.position.x - 32.0 + bob, r.position.y + r.size.y * 0.5 - 12.0)
 			else:
 				_seta_destaque.text = "▲"
 				_seta_destaque.position = Vector2(r.position.x + r.size.x * 0.5 - 18.0, r.position.y + r.size.y + 6.0 - bob)
@@ -282,38 +345,15 @@ func mostrar_passo_pratico(passo_id: String, titulo: String, texto: String, tecl
 	_lbl_status_acao.add_theme_color_override("font_color", Color(1.0, 0.86, 0.40))
 
 	# Posicionamento inteligente: no topo quando há modal central aberto, ou acima da hotbar no jogo
-	if no_topo:
-		painel_dica.anchor_top = 0.0
-		painel_dica.anchor_bottom = 0.0
-		painel_dica.grow_vertical = Control.GROW_DIRECTION_END
-		painel_dica.offset_top = 8.0
-		painel_dica.offset_bottom = 112.0
-	else:
-		painel_dica.anchor_top = 1.0
-		painel_dica.anchor_bottom = 1.0
-		painel_dica.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		painel_dica.offset_top = -222.0
-		painel_dica.offset_bottom = -92.0
-
-	painel_dica.visible = true
+	_posicionar_painel(no_topo)
+	painel_dica.visible = not _suspenso
 
 
 func atualizar_alvo_destaque(alvo: Control, no_topo: bool = false) -> void:
 	_alvo_control = alvo
 	if painel_dica == null or not painel_dica.visible:
 		return
-	if no_topo:
-		painel_dica.anchor_top = 0.0
-		painel_dica.anchor_bottom = 0.0
-		painel_dica.grow_vertical = Control.GROW_DIRECTION_END
-		painel_dica.offset_top = 8.0
-		painel_dica.offset_bottom = 112.0
-	else:
-		painel_dica.anchor_top = 1.0
-		painel_dica.anchor_bottom = 1.0
-		painel_dica.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		painel_dica.offset_top = -222.0
-		painel_dica.offset_bottom = -92.0
+	_posicionar_painel(no_topo)
 
 
 func notificar_acao(acao_executada: String) -> bool:
@@ -459,6 +499,7 @@ func _ao_clicar_pular() -> void:
 	var rs := _run_state()
 	if rs != null:
 		rs.desativar_tutorial()
+	tutorial_pulado.emit()
 
 
 func _unhandled_input(evento: InputEvent) -> void:

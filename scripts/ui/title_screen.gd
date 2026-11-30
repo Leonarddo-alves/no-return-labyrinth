@@ -195,7 +195,7 @@ func _ao_clicar_continuar() -> void:
 		_atualizar_botao_continuar()
 		return
 	_transicionando = true
-	var destino := CENA_CIDADE if RunState.em_cidade else CENA_JOGO
+	var destino := CENA_CIDADE if RunState.em_cidade else ("res://andar_2_floresta.tscn" if RunState.andar == 2 else CENA_JOGO)
 	get_tree().change_scene_to_file(destino)
 
 

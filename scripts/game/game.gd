@@ -144,6 +144,18 @@ func _ready() -> void:
 	_tutorial.passo_pratico_concluido.connect(func(_pid: String) -> void:
 		call_deferred("_avancar_tutorial_caverna")
 	)
+	inventario_tela.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	ficha.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	batalha.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	essencia_painel.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	if _pausa != null:
+		_pausa.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	if _saque_painel != null:
+		_saque_painel.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	if _poi_modal != null:
+		_poi_modal.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	if _fogueira_modal != null:
+		_fogueira_modal.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
 	# Tutorial obrigatório estilo Undertale na Caverna (apenas se o jogador fez o tutorial da superfície e está no Andar 1)
 	if andar_cena == 1 and RunState.tutorial_superficie_realizado and RunState.tutorial_ativo:
 		call_deferred("_avancar_tutorial_caverna")
@@ -157,9 +169,30 @@ func _ready() -> void:
 		_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
 
 
+func _algum_overlay_caverna_aberto() -> bool:
+	return (inventario_tela.visible or ficha.visible or batalha.visible or essencia_painel.visible
+		or dialogo.visible or transicao.visible
+		or (_pausa != null and _pausa.visible) or (_saque_painel != null and _saque_painel.visible)
+		or (_poi_modal != null and _poi_modal.visible) or (_fogueira_modal != null and _fogueira_modal.visible)
+		or (_pedestal_modal != null and _pedestal_modal.visible) or (_portal_modal != null and _portal_modal.visible))
+
+
+func _atualizar_visibilidade_tutorial_caverna() -> void:
+	if _tutorial == null:
+		return
+	var susp := _algum_overlay_caverna_aberto()
+	_tutorial.definir_visibilidade_suspensa(susp)
+	if not susp and andar_cena == 1 and RunState.tutorial_superficie_realizado and RunState.tutorial_ativo and not _tutorial.exige_acao_pratica:
+		call_deferred("_avancar_tutorial_caverna")
+
+
 func _avancar_tutorial_caverna() -> void:
 	if _tutorial == null or not RunState.tutorial_superficie_realizado or not RunState.tutorial_ativo:
 		return
+	if _algum_overlay_caverna_aberto():
+		_tutorial.definir_visibilidade_suspensa(true)
+		return
+	_tutorial.definir_visibilidade_suspensa(false)
 	if _tutorial.exige_acao_pratica:
 		return
 	var ordem := [
@@ -1898,13 +1931,15 @@ func _poi_adjacente() -> Dictionary:
 		if not _perto(c, cel):
 			continue
 		var tipo := String(poi.get("tipo", ""))
-		if tipo == "cadaver":
+		if tipo == "cadaver" or tipo == "esqueleto_aventureiro":
 			if not bool(poi.get("usado", false)) or not Array(poi.get("itens", [])).is_empty():
 				return poi
-		elif tipo == "acampamento":
+		elif tipo == "acampamento" or tipo == "fogueira_floresta":
 			var fog_c := RunState.fogueira_em(cel)
 			if fog_c.is_empty() or not bool(fog_c.get("acesa", false)):
 				return poi
+		elif tipo == "pedestal":
+			return poi
 		elif not bool(poi.get("usado", false)):
 			return poi
 	return {}
@@ -1912,7 +1947,8 @@ func _poi_adjacente() -> Dictionary:
 
 func _perto_acampamento() -> bool:
 	for poi in RunState.pois:
-		if String(poi.get("tipo", "")) != "acampamento":
+		var t_ac := String(poi.get("tipo", ""))
+		if t_ac != "acampamento" and t_ac != "fogueira_floresta":
 			continue
 		var cel: Vector2i = poi.get("celula", Vector2i(-1, -1))
 		if maxi(absi(cel.x - RunState.posicao.x), absi(cel.y - RunState.posicao.y)) <= 2:
@@ -1925,10 +1961,80 @@ func _interagir_poi(poi: Dictionary) -> void:
 		return
 	var tipo := String(poi.get("tipo", ""))
 	match tipo:
-		"cadaver":
+		"pedestal":
+			_abrir_modal_pedestal()
+			return
+		"fogueira_floresta":
+			if not bool(poi.get("usado", false)):
+				poi["usado"] = true
+				var sup_f := String(poi.get("suprimento", "oleo_tocha"))
+				if sup_f == "giz":
+					RunState.giz_usos += 4
+					hud.registrar_evento("Fogueira da Clareira: você recolhe +4 usos de Giz e prepara o acampamento.")
+				else:
+					RunState.player.inventario.adicionar("oleo_tocha", 1)
+					RunState.player.atualizar_peso()
+					hud.registrar_evento("Fogueira da Clareira: você encontra +1 Óleo de Tocha junto às pedras.")
+			_iniciar_montar_fogueira(poi)
+			return
+		"carcaca_wyvern":
+			if bool(poi.get("usado", false)):
+				return
+			poi["usado"] = true
+			var qtd_c := int(poi.get("qtd_carne", 1))
+			var ent_c := FoodDB.criar_entrada("carne_fresca", "Media", qtd_c)
+			RunState.player.inventario.adicionar_entrada(ent_c)
+			if _rng.randf() < 0.55:
+				RunState.player.inventario.adicionar("pedra_magica", 1)
+			RunState.player.atualizar_peso()
+			AudioManager.tocar_moedas()
+			hud.registrar_evento("Carcaça do Wyvern vasculhada: +%d Carne Fresca coletada!" % qtd_c)
+			_flutuar("+%d Carne Fresca" % qtd_c, Color(0.96, 0.54, 0.42))
+			if _rng.randf() < float(poi.get("chance_emboscada", 0.42)):
+				var cel_emb := _celula_livre_proxima(RunState.posicao, 2)
+				var pred := FlorestaDB.criar_emboscada(cel_emb, RunState.escala_inimigos(), RunState.eh_noite_floresta(), _rng)
+				RunState.combate.inimigos.append(pred)
+				inimigos.adicionar_inimigo(pred)
+				hud.registrar_evento("⚠ O cheiro de carne fresca atrai um %s das árvores!" % pred.nome)
+				_atualizar_tudo()
+				_iniciar_batalha(pred, false)
+				return
+			_atualizar_tudo()
+			return
+		"fonte_descanso":
+			if bool(poi.get("usado", false)):
+				return
+			poi["usado"] = true
+			var ef_f := String(poi.get("efeito_fonte", "hp"))
+			for m in RunState.party_vivos():
+				if m == null:
+					continue
+				var sm_f := RunState.survival_de(m)
+				if ef_f == "hp":
+					m.hp_atual = minf(m.hp_maximo(), m.hp_atual + roundf(m.hp_maximo() * 0.45))
+				elif ef_f == "estamina":
+					m.estamina_atual = m.estamina_maxima()
+					if sm_f != null:
+						sm_f.cansaco = maxf(0.0, sm_f.cansaco - 35.0)
+				else:
+					if sm_f != null:
+						sm_f.sanidade = minf(100.0, sm_f.sanidade + 40.0)
+			AudioManager.tocar_pocao()
+			var desc_ef := "Vida (+45%)" if ef_f == "hp" else ("Estamina (100% e -35% Cansaço)" if ef_f == "estamina" else "Sanidade (+40)")
+			hud.registrar_evento("Fonte de Descanso: águas cristalinas restauram %s de todo o grupo! (Uso único)" % desc_ef)
+			_flutuar("Fonte: " + desc_ef, Color(0.42, 0.92, 0.98))
+			_atualizar_tudo()
+			return
+		"cadaver", "esqueleto_aventureiro":
 			if not bool(poi.get("nota_lida", false)):
 				poi["nota_lida"] = true
 				hud.registrar_evento(String(poi.get("nota", "")))
+			var ouro_b := int(poi.get("ouro_bonus", 0))
+			if ouro_b > 0:
+				poi["ouro_bonus"] = 0
+				RunState.ouro += ouro_b
+				AudioManager.tocar_moedas()
+				hud.registrar_evento("Você encontra +%d Ouro na bolsa do aventureiro caído." % ouro_b)
 			var giz_b := int(poi.get("giz_bonus", 0))
 			if giz_b > 0:
 				poi["giz_bonus"] = 0
@@ -1937,11 +2043,12 @@ func _interagir_poi(poi: Dictionary) -> void:
 			var itens_cad: Array = poi.get("itens", [])
 			if itens_cad.is_empty():
 				poi["usado"] = true
-				hud.registrar_evento("Não há mais nada útil junto ao cadáver.")
+				hud.registrar_evento("Não há mais nada útil junto aos restos.")
 				_atualizar_tudo()
 				return
 			_cadaver_aberto = poi
-			_saque_painel.abrir(RunState, {"celula": poi["celula"], "origem": "Cadáver de Explorador", "itens": itens_cad})
+			var orig_nome := "Esqueleto de Aventureiro" if tipo == "esqueleto_aventureiro" else "Cadáver de Explorador"
+			_saque_painel.abrir(RunState, {"celula": poi["celula"], "origem": orig_nome, "itens": itens_cad})
 			_atualizar_prompt()
 		"altar":
 			var ganho_san := 18 if RunState.classe_id == "sacerdote" else 10
@@ -2759,5 +2866,352 @@ func debug_estado() -> Dictionary:
 		"chave_fenda": p.possui_chave_fenda,
 		"cerbero": RunState.cerbero_invocado,
 		"cerbero_morto": RunState.cerbero_morto,
+		"wyvern_invocado": RunState.wyvern_invocado,
+		"wyvern_morto": RunState.wyvern_morto,
 		"bestiario": p.bestiario_abatidos.duplicate(),
 	}
+
+
+# ---------------------------------------------------------------- Andar 2: Ciclo Dia/Neblina/Noite, Pedestal & Portais Livres
+
+func _atualizar_ciclo_floresta(notificar_transicao: bool = true) -> void:
+	if mapa == null or mapa.bioma != "floresta":
+		return
+	var fase: Dictionary = RunState.fase_dia_floresta()
+	var fid := String(fase.get("id", "dia"))
+	if _canvas_modulate != null:
+		_canvas_modulate.color = Color(fase.get("cor_modulate", Color.WHITE))
+	if _neblina_rect != null:
+		var c_neb := Color(0.76, 0.86, 0.92, float(fase.get("alfa_neblina", 0.0)))
+		if fid == "crepusculo":
+			c_neb = Color(0.76, 0.44, 0.56, float(fase.get("alfa_neblina", 0.10)))
+		elif fid == "noite":
+			c_neb = Color(0.08, 0.10, 0.22, float(fase.get("alfa_neblina", 0.06)))
+		_neblina_rect.color = c_neb
+	if notificar_transicao and RunState.fase_dia_atual != fid:
+		var anterior := RunState.fase_dia_atual
+		RunState.fase_dia_atual = fid
+		if anterior != "":
+			if fid == "crepusculo" and RunState.aviso_crepusculo_dia != RunState.clock.dia():
+				RunState.aviso_crepusculo_dia = RunState.clock.dia()
+				hud.registrar_evento("⚠ CREPÚSCULO (17:30): O sol cai sobre a Floresta Sombria. Prepare sua Tocha — predadores noturnos despertam às 18:30!")
+				_mostrar_banner("CREPÚSCULO — A NOITE SE APROXIMA", "Tocha obrigatória após 18:30. Predadores noturnos estão acordando.", 3.2)
+			elif fid == "noite":
+				hud.registrar_evento("☾ NOITE (18:30): Breu absoluto na floresta. Predadores Lunares e Espectros vagam pelas clareiras!")
+			elif fid == "dia":
+				hud.registrar_evento("☀ DIA LIMPO (09:00): A neblina dissipou. Visibilidade plena e consumo da Tocha pausado.")
+			elif fid == "neblina":
+				hud.registrar_evento("☁ NEBLINA MATINAL (06:00): Claridade fria com névoa densa reduzindo a visão.")
+	var agora_noite := RunState.eh_noite_floresta()
+	if agora_noite != _era_noite_floresta:
+		_era_noite_floresta = agora_noite
+		_repovoar_ciclo_floresta(agora_noite)
+
+
+func _repovoar_ciclo_floresta(eh_noite: bool) -> void:
+	if mapa == null or RunState.combate == null:
+		return
+	# Mantém vivos próximos / chefe / alertados, e gera 4 novas criaturas do pool do horário atual em clareiras distantes
+	var ocupadas := {RunState.posicao: true, mapa.pedestal: true}
+	for e in RunState.combate.vivos():
+		ocupadas[e.celula] = true
+	var escala := GoblinDB.escala_de(RunState.dificuldade_id)
+	for _i in 4:
+		var c := FlorestaDB._celula_livre_floresta(mapa, ocupadas, _rng, 12.0)
+		if c == Vector2i(-1, -1):
+			continue
+		var v := FlorestaDB.sortear_variante_horario(_rng, eh_noite)
+		var novo := FlorestaDB.criar(v, escala)
+		novo.celula = c
+		RunState.combate.inimigos.append(novo)
+		inimigos.adicionar_inimigo(novo)
+		ocupadas[c] = true
+
+
+func _celula_livre_proxima(origem: Vector2i, dist_alvo: int = 2) -> Vector2i:
+	if mapa == null:
+		return origem
+	for r in range(1, maxi(3, dist_alvo + 2)):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c := origem + Vector2i(dx, dy)
+				if not mapa.eh_andavel(c) or c == RunState.posicao:
+					continue
+				if RunState.combate != null and RunState.combate.inimigo_em(c) != null:
+					continue
+				return c
+	return origem
+
+
+func _abrir_modal_pedestal() -> void:
+	if _pedestal_modal != null and is_instance_valid(_pedestal_modal):
+		_pedestal_modal.queue_free()
+	var root := Control.new()
+	root.name = "ModalPedestal"
+	root.z_index = 62
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = _tema_ui
+	$UILayer.add_child(root)
+	_pedestal_modal = root
+
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.01, 0.01, 0.02, 0.78)
+	root.add_child(bg)
+
+	var cen := CenterContainer.new()
+	cen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cen)
+
+	var painel := PanelContainer.new()
+	painel.custom_minimum_size = Vector2(580, 0)
+	painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.97))
+	cen.add_child(painel)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	painel.add_child(col)
+
+	col.add_child(ThemeFactory.titulo("PEDESTAL ANTIGO — ALTAR DO WYVERN", 16, Color(0.86, 0.60, 1.0), 3))
+	var tem_boato := RunState.possui_boato("ritual_pedestal_floresta")
+	var insc_txt := "Inscrição completa (Boato Raro da Taverna):  NORTE → SUL → LESTE → OESTE (N → S → L → O)." if tem_boato else "Inscrição gasta na pedra:  \"Primeiro o NORTE, depois o SUL... [trecho quebrado e ilegível]\""
+	var l_insc := ThemeFactory.rotulo(insc_txt, 11, Color(0.82, 0.92, 0.80) if tem_boato else ThemeFactory.COR_TEXTO)
+	l_insc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(l_insc)
+
+	var seq_str := " → ".join(RunState.pedestal_ordem_giz) if not RunState.pedestal_ordem_giz.is_empty() else "(nenhuma runa inscrita — use Giz [X] nas células N, S, L, O ao redor)"
+	var l_seq := ThemeFactory.rotulo("Runas de Giz inscritas (%d/4):  %s" % [RunState.pedestal_ordem_giz.size(), seq_str], 11, Color(0.88, 0.68, 1.0))
+	l_seq.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(l_seq)
+
+	var custo := RunState.custo_ritual_pedestal()
+	var carnes_req := int(custo.get("carnes", 1))
+	var carnes_disp := RunState.contar_carne_fresca_grupo()
+	var pen_hp := roundi(float(custo.get("pct_hp", 0.0)) * 100.0)
+	var pen_san := roundi(float(custo.get("pct_san", 0.0)) * 100.0)
+	var txt_custo := "Horário atual (%s): %s\nOferenda exigida: %d Carne(s) Fresca(s) (você possui: %d)" % [
+		RunState.clock.texto_relogio(), String(custo.get("faixa", "")), carnes_req, carnes_disp
+	]
+	if pen_hp > 0 or pen_san > 0:
+		txt_custo += "\nSacrifício diurno do grupo: -%d%% HP (mín. 1 HP) · -%d%% Sanidade" % [pen_hp, pen_san]
+	var l_custo := ThemeFactory.rotulo(txt_custo, 11, Color(0.98, 0.80, 0.40) if (pen_hp > 0 or pen_san > 0) else Color(0.62, 0.92, 0.72))
+	l_custo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(l_custo)
+
+	var botoes := HBoxContainer.new()
+	botoes.add_theme_constant_override("separation", 8)
+	col.add_child(botoes)
+
+	var btn_ativar := Button.new()
+	btn_ativar.name = "BtnAtivarRitual"
+	btn_ativar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_ativar.custom_minimum_size = Vector2(0, 38)
+	if RunState.wyvern_invocado:
+		btn_ativar.text = "WYVERN JÁ DESPERTO NA CLAREIRA"
+		btn_ativar.disabled = true
+	else:
+		btn_ativar.text = "Ativar Ritual (-%d Carne Fresca)" % carnes_req
+		btn_ativar.disabled = RunState.pedestal_ordem_giz.size() < 4 or carnes_disp < carnes_req
+	btn_ativar.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.22, 0.10, 0.30), Color(0.86, 0.56, 1.0)))
+	btn_ativar.pressed.connect(func() -> void:
+		_fechar_modal_pedestal()
+		_executar_ritual_pedestal()
+	)
+	botoes.add_child(btn_ativar)
+
+	var btn_limpar := Button.new()
+	btn_limpar.name = "BtnLimparGizPedestal"
+	btn_limpar.text = "Apagar Giz"
+	btn_limpar.custom_minimum_size = Vector2(110, 38)
+	btn_limpar.disabled = RunState.pedestal_ordem_giz.is_empty()
+	btn_limpar.pressed.connect(func() -> void:
+		_limpar_giz_pedestal()
+		_fechar_modal_pedestal()
+		_abrir_modal_pedestal()
+	)
+	botoes.add_child(btn_limpar)
+
+	var btn_fechar := Button.new()
+	btn_fechar.name = "BtnFecharPedestal"
+	btn_fechar.text = "Fechar"
+	btn_fechar.custom_minimum_size = Vector2(96, 38)
+	btn_fechar.pressed.connect(_fechar_modal_pedestal)
+	botoes.add_child(btn_fechar)
+	_atualizar_prompt()
+
+
+func _fechar_modal_pedestal() -> void:
+	if _pedestal_modal != null and is_instance_valid(_pedestal_modal):
+		_pedestal_modal.queue_free()
+	_pedestal_modal = null
+	_atualizar_prompt()
+
+
+func _limpar_giz_pedestal() -> void:
+	RunState.pedestal_ordem_giz.clear()
+	if mapa != null:
+		for k in mapa.pedestal_cardeais:
+			RunState.marcas.erase(Vector2i(mapa.pedestal_cardeais[k]))
+	if cave_view != null:
+		cave_view.reconstruir_marcas(RunState.marcas)
+		cave_view.atualizar_runas_pedestal(RunState.pedestal_ordem_giz)
+
+
+func _executar_ritual_pedestal() -> void:
+	if RunState.wyvern_invocado:
+		return
+	var ordem_correta: Array[String] = ["N", "S", "L", "O"]
+	var acertou := RunState.pedestal_ordem_giz.size() == 4
+	if acertou:
+		for i in 4:
+			if RunState.pedestal_ordem_giz[i] != ordem_correta[i]:
+				acertou = false
+				break
+	if not acertou:
+		RunState.consumir_carne_fresca_grupo(1)
+		_limpar_giz_pedestal()
+		AudioManager.play_sfx("dano", true, -2.0)
+		_tremer(8.0)
+		if _rng.randf() < 0.50:
+			for m in RunState.party_vivos():
+				var sm_e := RunState.survival_de(m)
+				if sm_e != null:
+					sm_e.sanidade = maxf(0.0, sm_e.sanidade - 15.0)
+			hud.registrar_evento("✗ Ordem de giz incorreta! 1 Carne Fresca consumida, marcas apagadas e -15 Sanidade no grupo.")
+			_mostrar_banner("RITUAL FALHOU", "As runas se apagam em chamas frias (-1 Carne, -15 Sanidade).", 3.0)
+		else:
+			var cel_amb := _celula_livre_proxima(mapa.pedestal, 2)
+			var pred := FlorestaDB.criar_emboscada(cel_amb, RunState.escala_inimigos(), RunState.eh_noite_floresta(), _rng)
+			RunState.combate.inimigos.append(pred)
+			inimigos.adicionar_inimigo(pred)
+			hud.registrar_evento("✗ Ordem de giz incorreta! 1 Carne Fresca perdida e um %s surge na clareira!" % pred.nome)
+			_atualizar_tudo()
+			_iniciar_batalha(pred, false)
+			return
+		_atualizar_tudo()
+		return
+
+	# Ordem correta (N -> S -> L -> O): cobra custo dinâmico por horário (nunca mata — HP mínimo 1.0)
+	var custo := RunState.custo_ritual_pedestal()
+	var carnes_req := int(custo.get("carnes", 1))
+	if not RunState.consumir_carne_fresca_grupo(carnes_req):
+		hud.registrar_evento("Carne Fresca insuficiente para completar o ritual (%d necessárias)." % carnes_req)
+		return
+	var pct_hp := float(custo.get("pct_hp", 0.0))
+	var pct_san := float(custo.get("pct_san", 0.0))
+	for m in RunState.party_vivos():
+		if m == null:
+			continue
+		if pct_hp > 0.0:
+			m.hp_atual = maxf(1.0, m.hp_atual - roundf(m.hp_maximo() * pct_hp))
+		var sm_r := RunState.survival_de(m)
+		if sm_r != null and pct_san > 0.0:
+			sm_r.sanidade = maxf(0.0, sm_r.sanidade - 100.0 * pct_san)
+
+	RunState.wyvern_invocado = true
+	var cel_wyv := _celula_livre_proxima(mapa.pedestal, 2)
+	var wyv := FlorestaDB.criar("wyvern_noturno", RunState.escala_inimigos())
+	wyv.celula = cel_wyv
+	wyv.alertado = true
+	wyv.alerta_turnos = 20
+	RunState.combate.inimigos.append(wyv)
+	inimigos.adicionar_inimigo(wyv)
+	AudioManager.play_sfx("mutilacao", false, -1.0)
+	_tremer(12.0)
+	hud.registrar_evento("✦ AS RUNAS N→S→L→O ARDEM! O WYVERN NOTURNO DESCE SOBRE A CLAREIRA!")
+	_mostrar_banner("WYVERN NOTURNO INVOCADO!", "Corte as duas Asas para derrubá-lo e anular os 45% de mitigação de voo!", 4.0)
+	_atualizar_tudo()
+
+
+func _abrir_modal_portal(tipo: String) -> void:
+	if _portal_modal != null and is_instance_valid(_portal_modal):
+		_portal_modal.queue_free()
+	var root := Control.new()
+	root.name = "ModalPortalLivre"
+	root.z_index = 62
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = _tema_ui
+	$UILayer.add_child(root)
+	_portal_modal = root
+
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.01, 0.01, 0.02, 0.78)
+	root.add_child(bg)
+
+	var cen := CenterContainer.new()
+	cen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cen)
+
+	var painel := PanelContainer.new()
+	painel.custom_minimum_size = Vector2(540, 0)
+	painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.97))
+	cen.add_child(painel)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	painel.add_child(col)
+
+	var cor_tit := Color(0.42, 0.72, 1.0) if tipo == "azul" else Color(1.0, 0.44, 0.36)
+	var nome_p := "PORTAL AZUL — TRAVESSIA LIVRE" if tipo == "azul" else "PORTAL VERMELHO — TRAVESSIA LIVRE"
+	col.add_child(ThemeFactory.titulo(nome_p, 16, cor_tit, 3))
+	var desc_p := ThemeFactory.rotulo(
+		"Escolha livremente seu destino: farme no Andar 1, avance direto para a Floresta Sombria (Andar 2) ou retorne à Cidade com seu saque.",
+		11, ThemeFactory.COR_TEXTO
+	)
+	desc_p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(desc_p)
+
+	var b_a1 := Button.new()
+	b_a1.name = "BtnPortalAndar1"
+	b_a1.text = "Andar 1 — Cavernas dos Goblins" + (" (Atual — Nova Caverna)" if RunState.andar == 1 else "")
+	b_a1.custom_minimum_size = Vector2(0, 38)
+	b_a1.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.10, 0.14, 0.22), Color(0.46, 0.72, 1.0)))
+	b_a1.pressed.connect(func() -> void:
+		_fechar_modal_portal()
+		RunState.preparar_transicao_andar(1)
+		get_tree().change_scene_to_file(CENA_ANDAR_1)
+	)
+	col.add_child(b_a1)
+
+	var b_a2 := Button.new()
+	b_a2.name = "BtnPortalAndar2"
+	b_a2.text = "Andar 2 — Floresta Sombria" + (" (Atual — Nova Clareira)" if RunState.andar == 2 else " (Acesso Livre)")
+	b_a2.custom_minimum_size = Vector2(0, 38)
+	b_a2.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.08, 0.20, 0.12), Color(0.46, 0.88, 0.56)))
+	b_a2.pressed.connect(func() -> void:
+		_fechar_modal_portal()
+		RunState.preparar_transicao_andar(2)
+		get_tree().change_scene_to_file(CENA_ANDAR_2)
+	)
+	col.add_child(b_a2)
+
+	var b_cid := Button.new()
+	b_cid.name = "BtnPortalCidade"
+	b_cid.text = "Retornar à Cidade — Refúgio" + (" ★ (Concluir Demo!)" if RunState.wyvern_morto and not RunState.demo_concluida_exibida else "")
+	b_cid.custom_minimum_size = Vector2(0, 38)
+	b_cid.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.20, 0.15, 0.06), ThemeFactory.COR_DESTAQUE))
+	b_cid.pressed.connect(func() -> void:
+		_fechar_modal_portal()
+		RunState.sincronizar_fim_expedicao()
+		get_tree().change_scene_to_file(CENA_CIDADE)
+	)
+	col.add_child(b_cid)
+
+	var b_canc := Button.new()
+	b_canc.name = "BtnCancelarPortal"
+	b_canc.text = "Permanecer aqui"
+	b_canc.custom_minimum_size = Vector2(0, 32)
+	b_canc.pressed.connect(_fechar_modal_portal)
+	col.add_child(b_canc)
+	_atualizar_prompt()
+
+
+func _fechar_modal_portal() -> void:
+	if _portal_modal != null and is_instance_valid(_portal_modal):
+		_portal_modal.queue_free()
+	_portal_modal = null
+	_portal_pendente = ""
+	_atualizar_prompt()

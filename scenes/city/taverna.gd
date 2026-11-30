@@ -86,6 +86,12 @@ func _ready() -> void:
 	_atualizar_beacon_tutorial()
 	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
 	add_child(_tutorial)
+	_tutorial.tutorial_pulado.connect(func() -> void:
+		_atualizar_beacon_tutorial()
+		_mostrar_mensagem("Tutorial pulado!")
+	)
+	inventario_tela.visibility_changed.connect(_sincronizar_tutorial_undertale)
+	ficha.visibility_changed.connect(_sincronizar_tutorial_undertale)
 	_sincronizar_tutorial_undertale()
 
 	if (not RunState.tutorial_concluido) and RunState.tutorial_xama_concluido and (not RunState.tutorial_boato_comprado):
@@ -328,7 +334,7 @@ func _construir_ui() -> void:
 	_modal_fundo.add_child(centro)
 
 	var painel := PanelContainer.new()
-	painel.custom_minimum_size = Vector2(760, 500)
+	painel.custom_minimum_size = Vector2(740, 440)
 	painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.97))
 	centro.add_child(painel)
 
@@ -347,6 +353,7 @@ func _construir_ui() -> void:
 	tit_col.add_child(_modal_subtitulo)
 
 	var btn_fechar := Button.new()
+	btn_fechar.name = "BtnFecharModal"
 	btn_fechar.text = "Fechar (Esc)"
 	btn_fechar.custom_minimum_size = Vector2(110, 30)
 	btn_fechar.pressed.connect(_fechar_modal)
@@ -779,6 +786,7 @@ func _atualizar_prompt() -> void:
 		return
 	if _ponto_atual == "" or _modal_fundo.visible:
 		_prompt_box.visible = false
+		_sincronizar_tutorial_undertale()
 		return
 	_prompt_box.visible = true
 	match _ponto_atual:
@@ -796,25 +804,45 @@ func _atualizar_prompt() -> void:
 func _sincronizar_tutorial_undertale() -> void:
 	if _tutorial == null:
 		return
-	var em_tut_boato := RunState.tutorial_ativo and (not RunState.tutorial_concluido) and RunState.tutorial_xama_concluido and (not RunState.tutorial_boato_comprado)
-	if not em_tut_boato:
-		if not _tutorial.exige_acao_pratica:
-			return
+	if not RunState.tutorial_ativo or RunState.tutorial_concluido:
+		_tutorial.definir_visibilidade_suspensa(false)
 		_tutorial.limpar_passo_pratico()
 		return
-	if _modal_fundo.visible and _painel_aberto == "taverneiro":
-		var alvo_b: Control = null
-		for b in RunState.boatos_taverna:
-			var bid := String(b.get("id", ""))
-			if not bool(b.get("comprado", false)):
-				var cand := _modal_conteudo.find_child("BtnComprarBoato_" + bid, true, false) as Control
-				if cand != null:
-					alvo_b = cand
-					break
-		_tutorial.mostrar_passo_pratico("tav_comprar_boato", "Tutorial · Boatos da Taverna", "Clique em 'Pagar' no boato destacado (preço aleatório por nível) para registrá-lo no Mapa & Guia [I]!", "CLIQUE", "taverna_boato", alvo_b, "Compre 1 Boato com o Taverneiro", true)
-	else:
-		var alvo_p: Control = _prompt_box if (_ponto_atual == "taverneiro" and _prompt_box.visible) else null
-		_tutorial.mostrar_passo_pratico("tav_falar", "Tutorial · Taverneiro [E]", "Aproxime-se da frente do balcão e pressione [E] para ver e comprar seu primeiro Boato!", "E", "taverna_boato", alvo_p, "Pressione [E] na frente do balcão e compre 1 Boato", false)
+	if (inventario_tela != null and inventario_tela.visible) or (ficha != null and ficha.visible):
+		_tutorial.definir_visibilidade_suspensa(true)
+		return
+	_tutorial.definir_visibilidade_suspensa(false)
+
+	var btn_fechar_modal: Control = _modal_fundo.find_child("BtnFecharModal", true, false) as Control if _modal_fundo.visible else null
+	var em_tut_boato := RunState.tutorial_xama_concluido and (not RunState.tutorial_boato_comprado)
+	if em_tut_boato:
+		if _modal_fundo.visible and _painel_aberto == "taverneiro":
+			var alvo_b: Control = null
+			for b in RunState.boatos_taverna:
+				var bid := String(b.get("id", ""))
+				if not bool(b.get("comprado", false)):
+					var cand := _modal_conteudo.find_child("BtnComprarBoato_" + bid, true, false) as Control
+					if cand != null:
+						alvo_b = cand
+						break
+			_tutorial.mostrar_passo_pratico("tav_comprar_boato", "Tutorial (4/6) · Boatos da Taverna", "Clique em 'Pagar' no boato destacado para revelá-lo e registrá-lo no Mapa & Guia [I]!", "CLIQUE", "taverna_boato", alvo_b, "Compre 1 Boato com o Taverneiro", true)
+		elif _modal_fundo.visible:
+			_tutorial.mostrar_passo_pratico("tav_fechar_outro", "Tutorial (4/6) · Taverneiro [E]", "Feche esta janela [Esc] e fale com o Taverneiro [E] no balcão.", "ESC", "taverna_boato", btn_fechar_modal, "Feche esta janela e fale com o Taverneiro", true)
+		else:
+			var alvo_p: Control = _prompt_box if (_ponto_atual == "taverneiro" and _prompt_box.visible) else null
+			_tutorial.mostrar_passo_pratico("tav_falar", "Tutorial (4/6) · Taverneiro [E]", "Aproxime-se da frente do balcão e pressione [E] para comprar seu 1º Boato!", "E", "taverna_boato", alvo_p, "Pressione [E] no balcão e compre 1 Boato", false)
+		return
+
+	# Após comprar o 1º boato: orienta o jogador a fechar o modal e voltar à Cidade para o passo do Mercador
+	if RunState.tutorial_boato_comprado and not RunState.tutorial_mercado_concluido:
+		if _modal_fundo.visible:
+			_tutorial.mostrar_passo_pratico("tav_voltar_fechar", "Tutorial (4/6) · Boato Revelado!", "✓ Segredo revelado! Feche esta janela [Esc] e volte à Cidade para ir ao Mercador.", "ESC", "taverna_sair", btn_fechar_modal, "Feche [Esc] e volte à Cidade", true)
+		else:
+			var btn_sair := _hud_topo.find_child("BtnSairTaverna", true, false) as Control
+			_tutorial.mostrar_passo_pratico("tav_voltar_cidade", "Tutorial (4/6) · Voltar à Cidade", "Clique em '← Voltar à Cidade' (ou saia pela porta inferior [E]) para seguir ao Mercador!", "E", "taverna_sair", btn_sair, "Volte à Cidade para o passo do Mercador", false)
+		return
+
+	_tutorial.limpar_passo_pratico()
 
 
 func _mostrar_mensagem(texto: String) -> void:

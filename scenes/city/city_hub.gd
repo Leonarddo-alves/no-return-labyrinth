@@ -4,9 +4,11 @@ extends Node2D
 ## e Mapa Rápido (M) para teleporte entre os Marker2D.
 
 const CENA_EXPEDICAO := "res://game.tscn"
+const CENA_ANDAR_2 := "res://andar_2_floresta.tscn"
 const CENA_MENU := "res://main.tscn"
 const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_TAVERNA := "res://scenes/city/taverna.tscn"
+const STEAM_WISHLIST_URL := "https://store.steampowered.com/"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const CENA_ESSENCE_DROP := preload("res://scenes/world/essence_drop.tscn")
@@ -99,6 +101,7 @@ var _essencia_treino_placa: Node2D = null
 var _batalha_treino: BattleOverlay = null
 var _treino_estado: BattleState = null
 var _teste_cerbero_ativo := false
+var _modal_fim_demo: Control = null
 
 
 func _ready() -> void:
@@ -136,7 +139,18 @@ func _ready() -> void:
 		_mostrar_mensagem("Bem-vindo ao Refúgio. Explore a cidade ou pressione M para o Mapa Rápido.")
 	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
 	add_child(_tutorial)
+	_tutorial.tutorial_pulado.connect(func() -> void:
+		_sincronizar_kaelen_tutorial()
+		if _modal_fundo != null and _modal_fundo.visible:
+			_fechar_modal()
+		_atualizar_prompt()
+		_mostrar_mensagem("Tutorial pulado! O Portão do Labirinto está liberado.")
+	)
+	inventario_tela.visibility_changed.connect(_sincronizar_tutorial_undertale)
+	ficha.visibility_changed.connect(_sincronizar_tutorial_undertale)
 	_sincronizar_tutorial_undertale()
+	if RunState.wyvern_morto and not RunState.demo_concluida_exibida:
+		call_deferred("_exibir_fim_da_demo")
 
 
 # ---------------------------------------------------------------- cenário fiel (city_hub_ref) + fogo animado + placas legíveis
@@ -720,6 +734,7 @@ func _construir_ui() -> void:
 	tit_box.add_child(_modal_subtitulo)
 
 	var btn_fechar := Button.new()
+	btn_fechar.name = "BtnFecharModal"
 	btn_fechar.text = "Fechar (Esc)"
 	btn_fechar.custom_minimum_size = Vector2(106, 30)
 	btn_fechar.pressed.connect(_fechar_modal)
@@ -1118,10 +1133,10 @@ func _montar_painel_kaelen() -> void:
 		_modal_conteudo.add_child(btn_ok)
 		return
 
-	# Etapa 1/4: Regras de Sobrevivência, Ciclo 7 dias, Permadeath, Party de 4 e Combate de Treino (SEM Auto-Combate)
+	# Etapa 1/6: Regras de Sobrevivência, Ciclo 7 dias, Permadeath, Party de 4 e Combate de Treino (SEM Auto-Combate)
 	if not RunState.tutorial_treino_vencido:
 		_modal_titulo.text = "ANCIÃO KAELEN — INÍCIO DA PREPARAÇÃO"
-		_modal_subtitulo.text = "Etapa 1/5 · Sobrevivência, 7 Dias, Permadeath, Party de 4 e Treino Manual"
+		_modal_subtitulo.text = "Etapa 1/6 · Sobrevivência, 7 Dias, Permadeath, Party de 4 e Treino Manual"
 		var cab_k := HBoxContainer.new()
 		cab_k.add_theme_constant_override("separation", 12)
 		_modal_conteudo.add_child(cab_k)
@@ -1144,6 +1159,10 @@ func _montar_painel_kaelen() -> void:
 		fala1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fala1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cab_k.add_child(fala1)
+
+		var esp_t := Control.new()
+		esp_t.custom_minimum_size = Vector2(0, 18)
+		_modal_conteudo.add_child(esp_t)
 
 		var barra_b := HBoxContainer.new()
 		barra_b.add_theme_constant_override("separation", 10)
@@ -1171,10 +1190,10 @@ func _montar_painel_kaelen() -> void:
 		barra_b.add_child(btn_pular)
 		return
 
-	# Etapa 2/4: Level Up (manual vs Auto-Level NPC) + Coleta de Essência (e coleta automática por aliados)
+	# Etapa 2/6: Level Up (manual vs Auto-Level NPC) + Coleta de Essência (e coleta automática por aliados)
 	if not RunState.tutorial_essencia_coletada:
 		_modal_titulo.text = "ANCIÃO KAELEN — LEVEL UP & ESSÊNCIA"
-		_modal_subtitulo.text = "Etapa 2/5 · Evolução da Party e Essências no chão"
+		_modal_subtitulo.text = "Etapa 2/6 · Evolução da Party e Essências no chão"
 		var msg_e := ThemeFactory.rotulo(
 			"\"Excelente combate! Você atingiu o Nível %d e ganhou pontos de atributo — abra a Ficha [I / TAB] para distribuí-los manualmente.\n" % p.nivel +
 			"• Auto-Level dos Aliados: seus NPCs contratados sobem de nível SOZINHOS ao acumular XP, distribuindo atributos pela classe e elevando seu Poder Total automaticamente!\n" +
@@ -1209,10 +1228,10 @@ func _montar_painel_kaelen() -> void:
 		hb2.add_child(btn_col)
 		return
 
-	# Etapa 3/4: Visita Obrigatória ao NPC Xamã para remover a essência de treino e aprender os 5 slots
+	# Etapa 3/6: Visita Obrigatória ao NPC Xamã para remover a essência de treino e aprender os 5 slots
 	if not RunState.tutorial_xama_concluido:
 		_modal_titulo.text = "ANCIÃO KAELEN — VISITA AO XAMÃ"
-		_modal_subtitulo.text = "Etapa 3/5 · Gerenciamento dos 5 Slots de Essência"
+		_modal_subtitulo.text = "Etapa 3/6 · Gerenciamento dos 5 Slots de Essência"
 		var msg_x := ThemeFactory.rotulo(
 			"\"Você absorveu sua primeira Essência em um dos seus 5 slots fixos! Mas cuidado: uma vez ocupados, os slots NÃO podem ser trocados livremente no Labirinto.\n\n" +
 			"Para extrair uma Essência indesejada e liberar espaço para almas mais poderosas, procure o XAMÃ — RITUAL DE ESSÊNCIAS aqui na praça (com chifres e cajado de chama ciano logo acima) e pressione [E].\n" +
@@ -1236,10 +1255,10 @@ func _montar_painel_kaelen() -> void:
 		_modal_conteudo.add_child(btn_ir_xama)
 		return
 
-	# Etapa 4/5: Taverna & Compra do Primeiro Boato com o Taverneiro
+	# Etapa 4/6: Taverna & Compra do Primeiro Boato com o Taverneiro
 	if not RunState.tutorial_boato_comprado:
 		_modal_titulo.text = "ANCIÃO KAELEN — TAVERNA & BOATOS"
-		_modal_subtitulo.text = "Etapa 4/5 · Informação salva vidas no Labirinto"
+		_modal_subtitulo.text = "Etapa 4/6 · Informação salva vidas no Labirinto"
 		var msg_b := ThemeFactory.rotulo(
 			"\"Domínio das Essências comprovado! Antes de selar seu juramento, entre na TAVERNA (a noroeste da praça) e converse com o Taverneiro [E].\n\n" +
 			"• Boatos & Rumores: a cada expedição, o Taverneiro vende boatos com preços aleatórios em Ouro — de pontos seguros de suprimentos até emboscadas, armadilhas e fraquezas do Hobgoblin Lendário e do Cérbero.\n" +
@@ -1299,7 +1318,7 @@ func _montar_painel_kaelen() -> void:
 		p.nome, p.classe_base, custo_nv1, RunState.ouro
 	]
 	var fala2 := ThemeFactory.rotulo(
-		"\"Domínio das Essências comprovado! Duas últimas lições antes do seu juramento:\n" +
+		"\"Preparação quase completa! Duas últimas lições antes do seu juramento:\n" +
 		"• Cansaço & Descanso Coletivo: fique atento ao aviso de aliado cansado — ao acampar/descansar [F], TODA a party descansa junta e recupera vigor.\n" +
 		"• Economia da Cidade: o Mercador renova o estoque entre runs, você pode vender itens diretamente aos seus aliados (se aceitarem e tiverem ouro) e descartar carne podre rende +1 Ouro.\n\n" +
 		"Agora sele o Nível 1 de um único Caminho do Ancião mediante oferenda de %d Ouro (não é gratuito). Os níveis 2 a 5 permanecem ocultos (???) até evoluir no Santuário.\"" % custo_nv1,
@@ -1546,6 +1565,7 @@ func _ao_encerrar_treino(resultado: String) -> void:
 		_mostrar_mensagem("Treino encerrado. Fale com o Ancião Kaelen [E] quando quiser tentar novamente.")
 	_atualizar_hud()
 	_atualizar_prompt()
+	_sincronizar_tutorial_undertale()
 
 
 func _coletar_essencia_treino() -> void:
@@ -1557,9 +1577,12 @@ func _coletar_essencia_treino() -> void:
 	AudioManager.play_sfx("essencia", true, -3.0)
 	RunState.tutorial_essencia_coletada = true
 	RunState.tutorial_fase_kaelen = 2
+	if _tutorial != null:
+		_tutorial.notificar_acao("essencia_coletada")
 	_sincronizar_kaelen_tutorial()
 	_atualizar_hud()
 	_atualizar_prompt()
+	_sincronizar_tutorial_undertale()
 	_mostrar_mensagem("Essência absorvida! Agora visite o XAMÃ DAS ESSÊNCIAS [E] logo acima para aprender a extraí-la.")
 
 
@@ -1961,8 +1984,8 @@ func _montar_painel_cemiterio() -> void:
 # 4) PORTÃO DO LABIRINTO
 func _montar_painel_portao() -> void:
 	var pm: PartyManager = RunState.party_manager
-	_modal_titulo.text = "PORTÃO DO LABIRINTO"
-	_modal_subtitulo.text = "Confirme seu grupo antes de descer para o Andar 1 (Cavernas dos Goblins)."
+	_modal_titulo.text = "PORTÃO DO LABIRINTO — ESCOLHA DO ANDAR"
+	_modal_subtitulo.text = "Escolha livremente entre farmar no Andar 1 (Cavernas dos Goblins) ou avançar direto ao Andar 2 (Floresta Sombria)."
 
 	_modal_conteudo.add_child(ThemeFactory.rotulo("EXPEDIÇÃO CONFIRMADA (%d/%d INTEGRANTES)" % [pm.tamanho(), PartyManager.MAX_PARTY], 11, ThemeFactory.COR_DESTAQUE))
 	for m in RunState.party_vivos():
@@ -2036,26 +2059,41 @@ func _montar_painel_portao() -> void:
 	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_conteudo.add_child(aviso)
 
+	var botoes_portao := HBoxContainer.new()
+	botoes_portao.add_theme_constant_override("separation", 10)
+	_modal_conteudo.add_child(botoes_portao)
+
 	var btn_ir := Button.new()
 	btn_ir.name = "BtnCruzarPortao"
+	btn_ir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not RunState.tutorial_concluido:
 		btn_ir.text = "PORTÃO SELADO — FALE COM O ANCIÃO KAELEN NA PRAÇA CENTRAL"
 		btn_ir.disabled = true
 		btn_ir.custom_minimum_size = Vector2(0, 44)
 		btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.09, 0.08, 0.09), Color(0.45, 0.36, 0.24)))
 	elif not cansados.is_empty() and _confirmou_portao_cansado:
-		btn_ir.text = "CONFIRMAR DESCIDA COM ALIADO CANSADO (ANDAR 1)"
+		btn_ir.text = "CONFIRMAR DESCIDA — ANDAR 1 (CAVERNAS)"
 		btn_ir.custom_minimum_size = Vector2(0, 44)
 		btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.22, 0.10, 0.06), Color(0.96, 0.54, 0.32)))
 	else:
-		btn_ir.text = "CRUZAR O PORTÃO — INICIAR EXPEDIÇÃO (ANDAR 1)"
+		btn_ir.text = "ANDAR 1 — CAVERNAS DOS GOBLINS"
 		btn_ir.custom_minimum_size = Vector2(0, 44)
 		btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.11, 0.06), ThemeFactory.COR_DESTAQUE))
-	btn_ir.pressed.connect(_iniciar_expedicao)
-	_modal_conteudo.add_child(btn_ir)
+	btn_ir.pressed.connect(func() -> void: _iniciar_expedicao(1))
+	botoes_portao.add_child(btn_ir)
+
+	if RunState.tutorial_concluido:
+		var btn_a2 := Button.new()
+		btn_a2.name = "BtnCruzarPortaoAndar2"
+		btn_a2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn_a2.custom_minimum_size = Vector2(0, 44)
+		btn_a2.text = "CONFIRMAR — ANDAR 2 (FLORESTA SOMBRIA)" if (not cansados.is_empty() and _confirmou_portao_cansado) else "ANDAR 2 — FLORESTA SOMBRIA (ACESSO LIVRE)"
+		btn_a2.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.08, 0.20, 0.12), Color(0.46, 0.90, 0.56)))
+		btn_a2.pressed.connect(func() -> void: _iniciar_expedicao(2))
+		botoes_portao.add_child(btn_a2)
 
 
-func _iniciar_expedicao() -> void:
+func _iniciar_expedicao(andar_escolhido: int = 1) -> void:
 	var cansados: Array[PlayerCharacter] = RunState.membros_cansados(45.0)
 	if not cansados.is_empty() and not _confirmou_portao_cansado:
 		_confirmou_portao_cansado = true
@@ -2066,8 +2104,112 @@ func _iniciar_expedicao() -> void:
 		_mostrar_mensagem("⚠ Aviso: %s está cansado(a)! Descanse antes de descer ou clique novamente para confirmar." % ", ".join(nomes_c))
 		_reconstruir_modal()
 		return
-	RunState.iniciar_expedicao_da_cidade()
-	get_tree().change_scene_to_file(CENA_EXPEDICAO)
+	RunState.iniciar_expedicao_da_cidade(andar_escolhido)
+	var cena_alvo := CENA_ANDAR_2 if andar_escolhido == 2 else CENA_EXPEDICAO
+	get_tree().change_scene_to_file(cena_alvo)
+
+
+func _exibir_fim_da_demo() -> void:
+	if _modal_fim_demo != null and is_instance_valid(_modal_fim_demo):
+		return
+	RunState.demo_concluida_exibida = true
+	RunState.salvar_run()
+	AudioManager.play_sfx("essencia", false, -2.0)
+
+	var root := Control.new()
+	root.name = "ModalFimDemo"
+	root.z_index = 85
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = _tema
+	ui_layer.add_child(root)
+	_modal_fim_demo = root
+
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.01, 0.012, 0.02, 0.86)
+	root.add_child(bg)
+
+	var cen := CenterContainer.new()
+	cen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cen)
+
+	var painel := PanelContainer.new()
+	painel.custom_minimum_size = Vector2(640, 0)
+	painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.98))
+	cen.add_child(painel)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	painel.add_child(col)
+
+	var tit := ThemeFactory.titulo("FIM DA DEMO — NO RETURN: LABYRINTH", 20, ThemeFactory.COR_DESTAQUE, 4)
+	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(tit)
+
+	var sub := ThemeFactory.rotulo("✦ WYVERN NOTURNO DERROTADO — A FLORESTA SOMBRIA FOI CONQUISTADA! ✦", 12, Color(0.56, 0.94, 0.64))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(sub)
+
+	col.add_child(HSeparator.new())
+
+	var prot: PlayerCharacter = RunState.protagonista()
+	var nivel_p := prot.nivel if prot != null else 1
+	var tem_sangue := prot != null and prot.tem_essencia("wyvern_noturno")
+	var ess_txt := "Sangue do Wyvern absorvida!" if tem_sangue else "%d/%d slots preenchidos" % [prot.essencias_preenchidas() if prot != null else 0, prot.essencias_slots_max if prot != null else 5]
+	var resumo_box := PanelContainer.new()
+	resumo_box.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.04, 0.05, 0.06, 0.94), Color(0.38, 0.34, 0.24)))
+	col.add_child(resumo_box)
+	var l_res := ThemeFactory.rotulo(
+		"RESUMO DA EXPEDIÇÃO\n"
+		+ "• Dificuldade: %s\n" % RunState.nome_dificuldade()
+		+ "• Sobreviventes na Party: %d/%d  ·  Protagonista Nv. %d (%s)\n" % [RunState.party_vivos().size(), PartyManager.MAX_PARTY, nivel_p, prot.classe_base if prot != null else "Aventureiro"]
+		+ "• Monstros Abatidos: %d  ·  Ouro Acumulado: %d Gold\n" % [RunState.total_monstros_abatidos(), RunState.ouro]
+		+ "• Essências: %s" % ess_txt,
+		11,
+		ThemeFactory.COR_TEXTO
+	)
+	l_res.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	resumo_box.add_child(l_res)
+
+	var aviso_livre := ThemeFactory.rotulo(
+		"Obrigado por jogar a Demo de No Return: Labyrinth!\nVocê concluiu o objetivo principal da demonstração, mas pode continuar jogando livremente: revisite o Andar 1 (Cavernas dos Goblins) e o Andar 2 (Floresta Sombria), teste novas essências, raças e builds sem limites.",
+		11,
+		Color(0.84, 0.86, 0.82)
+	)
+	aviso_livre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aviso_livre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(aviso_livre)
+
+	var linha_btns := HBoxContainer.new()
+	linha_btns.add_theme_constant_override("separation", 12)
+	col.add_child(linha_btns)
+
+	var btn_steam := Button.new()
+	btn_steam.name = "BtnWishlistSteam"
+	btn_steam.text = "★ Adicionar à Wishlist na Steam"
+	btn_steam.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_steam.custom_minimum_size = Vector2(0, 44)
+	btn_steam.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.10, 0.22, 0.36), Color(0.42, 0.78, 1.0)))
+	btn_steam.pressed.connect(func() -> void:
+		OS.shell_open(STEAM_WISHLIST_URL)
+		_mostrar_mensagem("Página da Steam aberta! Obrigado pelo apoio na Wishlist.")
+	)
+	linha_btns.add_child(btn_steam)
+
+	var btn_cont := Button.new()
+	btn_cont.name = "BtnContinuarJogando"
+	btn_cont.text = "Continuar Jogando"
+	btn_cont.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_cont.custom_minimum_size = Vector2(0, 44)
+	btn_cont.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.22, 0.12), Color(0.56, 0.90, 0.54)))
+	btn_cont.pressed.connect(func() -> void:
+		if _modal_fim_demo != null and is_instance_valid(_modal_fim_demo):
+			_modal_fim_demo.queue_free()
+		_modal_fim_demo = null
+		_mostrar_mensagem("Demo concluída! Continue explorando livremente o Andar 1 e o Andar 2.")
+	)
+	linha_btns.add_child(btn_cont)
 
 
 # ---------------------------------------------------------------- helpers HUD
@@ -2163,6 +2305,7 @@ func _atualizar_prompt() -> void:
 		return
 	if _ponto_atual == "" or _esta_bloqueado():
 		_prompt_box.visible = false
+		_sincronizar_tutorial_undertale()
 		return
 	if _ponto_atual == "kaelen":
 		_prompt.text = "[E] Falar com o Ancião Kaelen"
@@ -2184,18 +2327,24 @@ func _sincronizar_tutorial_undertale() -> void:
 	if _tutorial == null:
 		return
 	if RunState.tutorial_concluido or not RunState.tutorial_ativo:
+		_tutorial.definir_visibilidade_suspensa(false)
 		_tutorial.limpar_passo_pratico()
 		return
-	if _batalha_treino != null and _batalha_treino.visible:
-		_tutorial.limpar_passo_pratico()
+	if (_batalha_treino != null and _batalha_treino.visible) or (inventario_tela != null and inventario_tela.visible) or (ficha != null and ficha.visible) or (_mapa_overlay != null and _mapa_overlay.visible) or (_modal_fim_demo != null and is_instance_valid(_modal_fim_demo)):
+		_tutorial.definir_visibilidade_suspensa(true)
 		return
+	_tutorial.definir_visibilidade_suspensa(false)
 
 	var modal_aberto := _modal_fundo != null and _modal_fundo.visible
+	var btn_fechar_modal: Control = _modal_painel.find_child("BtnFecharModal", true, false) as Control if modal_aberto else null
+
 	# 1) Ancião Kaelen — Falar [E] e Iniciar Combate de Treino
 	if not RunState.tutorial_treino_vencido:
 		if modal_aberto and _painel_aberto == "kaelen":
 			var btn_t := _modal_conteudo.find_child("BtnIniciarTreino", true, false) as Control
-			_tutorial.mostrar_passo_pratico("surf_treino", "Tutorial (1/6) · Ancião Kaelen", "Clique no botão destacado para provar sua guarda no combate de treino manual!", "CLIQUE", "kaelen_treino_vencido", btn_t, "Inicie e vença o combate de treino", true)
+			_tutorial.mostrar_passo_pratico("surf_treino", "Tutorial (1/6) · Ancião Kaelen", "Clique em 'Iniciar Combate de Treino' para provar sua guarda no combate manual!", "CLIQUE", "kaelen_treino_vencido", btn_t, "Inicie e vença o combate de treino", true)
+		elif modal_aberto:
+			_tutorial.mostrar_passo_pratico("surf_fechar_1", "Tutorial (1/6) · Ancião Kaelen", "Feche esta janela [Esc] e fale com o Ancião Kaelen [E] na praça central.", "ESC", "kaelen_treino_vencido", btn_fechar_modal, "Feche esta janela e fale com Kaelen", true)
 		else:
 			var alvo_p: Control = _prompt_box if (_ponto_atual == "kaelen" and _prompt_box.visible) else null
 			_tutorial.mostrar_passo_pratico("surf_kaelen_falar", "Tutorial (1/6) · Ancião Kaelen", "Aproxime-se do Ancião Kaelen na praça central e pressione [E] para iniciar sua preparação.", "E", "kaelen_treino_vencido", alvo_p, "Pressione [E] no Ancião Kaelen", false)
@@ -2205,10 +2354,12 @@ func _sincronizar_tutorial_undertale() -> void:
 	if not RunState.tutorial_essencia_coletada:
 		if modal_aberto and _painel_aberto == "kaelen":
 			var btn_c := _modal_conteudo.find_child("BtnColetarEssencia", true, false) as Control
-			_tutorial.mostrar_passo_pratico("surf_essencia", "Tutorial (2/6) · Essência no Chão", "Clique em 'Coletar Essência de Treino' (ou pressione [E] sobre o orbe brilhando no chão).", "E", "essencia_coletada", btn_c, "Absorva a Essência de Treino", true)
+			_tutorial.mostrar_passo_pratico("surf_essencia", "Tutorial (2/6) · Essência no Chão", "Clique em 'Coletar Essência de Treino' (ou pressione [E] no orbe brilhando no chão).", "E", "essencia_coletada", btn_c, "Absorva a Essência de Treino", true)
+		elif modal_aberto:
+			_tutorial.mostrar_passo_pratico("surf_fechar_2", "Tutorial (2/6) · Essência no Chão", "Feche esta janela [Esc] e pressione [E] sobre a Essência brilhando no chão.", "ESC", "essencia_coletada", btn_fechar_modal, "Feche esta janela e colete a Essência", true)
 		else:
 			var alvo_e: Control = _prompt_box if (_ponto_atual == "essencia_treino" and _prompt_box.visible) else null
-			_tutorial.mostrar_passo_pratico("surf_essencia", "Tutorial (2/6) · Essência no Chão", "Aproxime-se da Essência de Treino brilhando no chão ao lado de Kaelen e pressione [E] para absorvê-la!", "E", "essencia_coletada", alvo_e, "Pressione [E] na Essência de Treino", false)
+			_tutorial.mostrar_passo_pratico("surf_essencia", "Tutorial (2/6) · Essência no Chão", "Aproxime-se da Essência de Treino brilhando no chão ao lado de Kaelen e pressione [E]!", "E", "essencia_coletada", alvo_e, "Pressione [E] na Essência de Treino", false)
 		return
 
 	# 3) Xamã — Remover/Extrair Essência de Treino
@@ -2216,9 +2367,11 @@ func _sincronizar_tutorial_undertale() -> void:
 		if modal_aberto and _painel_aberto == "xama":
 			var btn_ex := _modal_conteudo.find_child("BtnExtrairEssencia_0", true, false) as Control
 			_tutorial.mostrar_passo_pratico("surf_xama", "Tutorial (3/6) · Xamã das Essências", "Clique em 'Extrair (-20 g)' para remover a Essência de Treino e liberar o slot!", "CLIQUE", "xama_extracao", btn_ex, "Extraia a Essência de Treino no Xamã", true)
+		elif modal_aberto:
+			_tutorial.mostrar_passo_pratico("surf_fechar_3", "Tutorial (3/6) · Xamã das Essências", "Feche esta janela [Esc] e fale com o Xamã [E] à direita da fogueira.", "ESC", "xama_extracao", btn_fechar_modal, "Feche e vá até o Xamã [E]", true)
 		else:
 			var alvo_x: Control = _prompt_box if (_ponto_atual == "xama" and _prompt_box.visible) else null
-			_tutorial.mostrar_passo_pratico("surf_xama", "Tutorial (3/6) · Xamã das Essências", "Aproxime-se do Xamã [E] à direita da fogueira para aprender a remover Essências dos seus 5 slots!", "E", "xama_extracao", alvo_x, "Pressione [E] no Xamã e extraia a essência", false)
+			_tutorial.mostrar_passo_pratico("surf_xama", "Tutorial (3/6) · Xamã das Essências", "Aproxime-se do Xamã [E] à direita da fogueira para aprender a remover Essências dos 5 slots!", "E", "xama_extracao", alvo_x, "Pressione [E] no Xamã e extraia a essência", false)
 		return
 
 	# 4) Taverna & Compra do 1º Boato
@@ -2226,9 +2379,11 @@ func _sincronizar_tutorial_undertale() -> void:
 		if modal_aberto and _painel_aberto == "kaelen":
 			var btn_tav := _modal_conteudo.find_child("BtnIrTavernaTutorial", true, false) as Control
 			_tutorial.mostrar_passo_pratico("surf_taverna", "Tutorial (4/6) · Taverna & Boatos", "Entre na Taverna e compre seu primeiro Boato com o Taverneiro!", "CLIQUE", "taverna_boato", btn_tav, "Entre na Taverna e compre 1 Boato", true)
+		elif modal_aberto:
+			_tutorial.mostrar_passo_pratico("surf_fechar_4", "Tutorial (4/6) · Taverna & Boatos", "✓ Essência extraída! Feche esta janela [Esc] e entre na Taverna (noroeste) [E].", "ESC", "taverna_boato", btn_fechar_modal, "Feche esta janela [Esc] e vá à Taverna", true)
 		else:
 			var alvo_t: Control = _prompt_box if (_ponto_atual == "taverna" and _prompt_box.visible) else null
-			_tutorial.mostrar_passo_pratico("surf_taverna", "Tutorial (4/6) · Taverna & Boatos", "Vá até a Taverna (noroeste) e pressione [E] para entrar e comprar seu primeiro Boato com o Taverneiro!", "E", "taverna_boato", alvo_t, "Entre na Taverna [E] e compre 1 Boato", false)
+			_tutorial.mostrar_passo_pratico("surf_taverna", "Tutorial (4/6) · Taverna & Boatos", "Vá até a Taverna (noroeste) e pressione [E] para entrar e comprar seu 1º Boato!", "E", "taverna_boato", alvo_t, "Entre na Taverna [E] e compre 1 Boato", false)
 		return
 
 	# 5) Mercado / Aliados — Venda Automática Segura de Sucata (ou Venda a Aliado)
@@ -2236,22 +2391,26 @@ func _sincronizar_tutorial_undertale() -> void:
 		RunState.garantir_sucata_tutorial()
 		if modal_aberto and _painel_aberto == "mercador":
 			var btn_suc := _modal_conteudo.find_child("BtnVenderSucata", true, false) as Control
-			_tutorial.mostrar_passo_pratico("surf_mercado", "Tutorial (5/6) · Mercado Seguro", "Clique no botão destacado 'Vender Sucata' (ou negocie um item na aba 'Vender a Aliados') para concluir!", "CLIQUE", "mercado_venda", btn_suc, "Execute 'Vender Sucata' ou venda a um aliado", true)
+			_tutorial.mostrar_passo_pratico("surf_mercado", "Tutorial (5/6) · Mercado Seguro", "Clique em 'Vender Sucata' (ou negocie na aba 'Vender a Aliados') para concluir!", "CLIQUE", "mercado_venda", btn_suc, "Execute 'Vender Sucata' ou venda a um aliado", true)
 		elif modal_aberto and _painel_aberto == "kaelen":
 			var btn_m := _modal_conteudo.find_child("BtnIrMercadorTutorial", true, false) as Control
 			_tutorial.mostrar_passo_pratico("surf_mercado", "Tutorial (5/6) · Mercado Seguro", "Vá ao Mercador & Baú para testar a venda automática segura de sucata!", "CLIQUE", "mercado_venda", btn_m, "Vá ao Mercador e venda sucata", true)
+		elif modal_aberto:
+			_tutorial.mostrar_passo_pratico("surf_fechar_5", "Tutorial (5/6) · Mercado Seguro", "Feche esta janela [Esc] e fale com o Mercador & Baú (nordeste) [E].", "ESC", "mercado_venda", btn_fechar_modal, "Feche esta janela e vá ao Mercador", true)
 		else:
 			var alvo_m: Control = _prompt_box if (_ponto_atual == "mercador" and _prompt_box.visible) else null
-			_tutorial.mostrar_passo_pratico("surf_mercado", "Tutorial (5/6) · Mercado Seguro", "Aproxime-se do Mercador & Baú (nordeste) e pressione [E] para usar 'Vender Sucata' (itens úteis e raros são protegidos)!", "E", "mercado_venda", alvo_m, "Pressione [E] no Mercador e venda sucata", false)
+			_tutorial.mostrar_passo_pratico("surf_mercado", "Tutorial (5/6) · Mercado Seguro", "Vá ao Mercador & Baú (nordeste) [E] e use 'Vender Sucata' (itens úteis/raros são protegidos)!", "E", "mercado_venda", alvo_m, "Pressione [E] no Mercador e venda sucata", false)
 		return
 
 	# 6) Ancião Kaelen — Selamento Pago do Nível 1 do Caminho (80 Ouro)
 	if modal_aberto and _painel_aberto == "kaelen":
 		var btn_sel := _modal_conteudo.find_child("BtnSelarNivel1_0", true, false) as Control
-		_tutorial.mostrar_passo_pratico("surf_juramento", "Tutorial (6/6) · Juramento Pago (80 Ouro)", "Escolha um Caminho do Ancião e clique em 'Selar Nível 1 (80 Ouro · Irreversível)' para concluir e abrir o Labirinto!", "CLIQUE", "kaelen_juramento", btn_sel, "Sele o Nível 1 de um Caminho (80 Ouro)", true)
+		_tutorial.mostrar_passo_pratico("surf_juramento", "Tutorial (6/6) · Juramento Pago (80 Ouro)", "Escolha um Caminho do Ancião e clique em 'Selar Nível 1 (80 Ouro)' para abrir o Labirinto!", "CLIQUE", "kaelen_juramento", btn_sel, "Sele o Nível 1 de um Caminho (80 Ouro)", true)
+	elif modal_aberto:
+		_tutorial.mostrar_passo_pratico("surf_fechar_6", "Tutorial (6/6) · Juramento Pago (80 Ouro)", "✓ Sucata vendida! Feche esta janela [Esc] e volte ao Ancião Kaelen [E] na praça.", "ESC", "kaelen_juramento", btn_fechar_modal, "Feche esta janela [Esc] e volte a Kaelen", true)
 	else:
 		var alvo_k: Control = _prompt_box if (_ponto_atual == "kaelen" and _prompt_box.visible) else null
-		_tutorial.mostrar_passo_pratico("surf_juramento", "Tutorial (6/6) · Juramento Pago (80 Ouro)", "Volte ao Ancião Kaelen na praça central [E] para selar o Nível 1 do seu Caminho do Ancião (80 Ouro)!", "E", "kaelen_juramento", alvo_k, "Pressione [E] em Kaelen e sele o Nível 1", false)
+		_tutorial.mostrar_passo_pratico("surf_juramento", "Tutorial (6/6) · Juramento Pago (80 Ouro)", "Volte ao Ancião Kaelen [E] na praça central para selar o Nível 1 do seu Caminho (80 Ouro)!", "E", "kaelen_juramento", alvo_k, "Pressione [E] em Kaelen e sele o Nível 1", false)
 
 
 func _mostrar_mensagem(txt: String) -> void:
