@@ -833,3 +833,227 @@ static func gerar_xama_npc() -> ImageTexture:
 	PixelArt._pintar(img, 29, 7, olho_br)
 	PixelArt._pintar(img, 30, 7, olho_br)
 	return _salvar_cache("xama_npc", img)
+
+
+# ---------------------------------------------------------------- Interior da Taverna (640x380 -> 1280x760 em 2x)
+
+static func gerar_mapa_taverna() -> ImageTexture:
+	var cached := _pegar_cache("mapa_taverna")
+	if cached != null:
+		return cached
+	var w := 640
+	var h := 380
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+
+	# 1. Fundo de pedra/madeira externa escura
+	img.fill(Color(0.055, 0.044, 0.040, 1.0))
+
+	# 2. Piso de tábuas de madeira quente (x: 32..608, y: 54..346)
+	for y in range(54, 346):
+		var tabua_y := (y - 54) % 10
+		var linha_idx := floori(float(y - 54) / 10.0)
+		var offset_x := (linha_idx % 3) * 19
+		for x in range(32, 608):
+			var seg_x := floori(float(x + offset_x) / 44.0)
+			var junta_v := ((x + offset_x) % 44) == 0
+			var tom := NoiseUtil.hash01(seg_x * 13 + linha_idx, linha_idx * 7, 19)
+			var n := NoiseUtil.fbm(float(x) * 0.06, float(y) * 0.20, 73)
+			var cor := Color(0.215, 0.145, 0.095).lerp(Color(0.285, 0.195, 0.125), tom * 0.65 + n * 0.35)
+			if tabua_y == 0 or junta_v:
+				cor = cor.darkened(0.45)
+			elif tabua_y == 1:
+				cor = cor.lightened(0.06)
+			# Sombra suave perto das paredes
+			var d_parede := mini(mini(x - 32, 607 - x), mini(y - 54, 345 - y))
+			if d_parede < 16:
+				cor = cor.darkened(0.32 * (1.0 - float(d_parede) / 16.0))
+			img.set_pixel(x, y, cor)
+
+	# 3. Paredes de pedra e vigas de madeira ao redor
+	_pintar_parede_taverna(img, 18, 12, 604, 44)  # Norte (parede alta com prateleiras)
+	_pintar_parede_taverna(img, 18, 54, 16, 294)  # Oeste
+	_pintar_parede_taverna(img, 606, 54, 16, 294) # Leste
+	_pintar_parede_taverna(img, 18, 344, 268, 22) # Sul-Oeste
+	_pintar_parede_taverna(img, 354, 344, 268, 22)# Sul-Leste
+
+	# 4. Tapetes bordô e dourado conectando Entrada -> Balcão, Recrutamento e Lareira
+	_pintar_tapete(img, 296, 134, 48, 206, Color(0.38, 0.12, 0.11), Color(0.74, 0.56, 0.24))
+	_pintar_tapete(img, 124, 196, 174, 44, Color(0.34, 0.13, 0.11), Color(0.68, 0.52, 0.22))
+	_pintar_tapete(img, 344, 186, 196, 48, Color(0.36, 0.14, 0.11), Color(0.72, 0.54, 0.24))
+
+	# 5. Estantes de garrafas e barris atrás do balcão (parede norte)
+	PixelArt._fill(img, 180, 20, 280, 30, Color(0.16, 0.10, 0.06, 1.0))
+	PixelArt._fill(img, 182, 22, 276, 26, Color(0.24, 0.15, 0.09, 1.0))
+	for sy in [28, 38]:
+		PixelArt._fill(img, 184, sy, 272, 3, Color(0.14, 0.09, 0.05, 1.0))
+		for bx in range(190, 448, 12):
+			var h_b := NoiseUtil.hash01(bx, sy, 55)
+			var cor_g := Color(0.24, 0.58, 0.28) if h_b < 0.33 else (Color(0.78, 0.42, 0.14) if h_b < 0.66 else Color(0.56, 0.18, 0.22))
+			PixelArt._fill(img, bx, sy - 6, 4, 6, cor_g)
+			PixelArt._fill(img, bx + 1, sy - 8, 2, 2, cor_g.lightened(0.2))
+	# Barris grandes nas pontas atrás do balcão
+	for barril_x in [156, 468, 490]:
+		PixelArt._elipse(img, barril_x, 66, 9.0, 10.0, Color(0.28, 0.17, 0.09, 1.0))
+		PixelArt._elipse(img, barril_x, 64, 7.0, 7.0, Color(0.38, 0.24, 0.13, 1.0))
+		PixelArt._fill(img, barril_x - 8, 63, 16, 2, Color(0.20, 0.20, 0.24, 1.0))
+		PixelArt._fill(img, barril_x - 8, 69, 16, 2, Color(0.20, 0.20, 0.24, 1.0))
+
+	# 6. Balcão do Taverneiro (x: 170..470, y: 86..112 -> mundo 340..940, 172..224)
+	PixelArt._fill(img, 168, 84, 304, 32, Color(0.08, 0.05, 0.03, 0.65))
+	PixelArt._fill(img, 170, 82, 300, 26, Color(0.36, 0.22, 0.12, 1.0))
+	PixelArt._fill(img, 172, 84, 296, 12, Color(0.48, 0.31, 0.18, 1.0))
+	PixelArt._fill(img, 170, 97, 300, 11, Color(0.26, 0.16, 0.09, 1.0))
+	# Canecas e pergaminhos de boatos sobre o balcão
+	for cx_m in [210, 256, 384, 426]:
+		PixelArt._fill(img, cx_m, 88, 5, 5, Color(0.76, 0.60, 0.28, 1.0))
+		PixelArt._fill(img, cx_m + 1, 87, 3, 2, Color(0.96, 0.92, 0.80, 1.0))
+	# Pergaminho de boatos no centro do balcão
+	PixelArt._fill(img, 308, 86, 24, 10, Color(0.86, 0.78, 0.58, 1.0))
+	PixelArt._fill(img, 311, 88, 18, 2, Color(0.36, 0.24, 0.16, 1.0))
+	PixelArt._fill(img, 311, 92, 14, 2, Color(0.56, 0.22, 0.16, 1.0))
+	# Banquetas na frente do balcão
+	for sx in [196, 244, 396, 444]:
+		PixelArt._elipse(img, sx, 120, 7.0, 5.5, Color(0.10, 0.06, 0.04, 0.55))
+		PixelArt._elipse(img, sx, 118, 6.0, 4.5, Color(0.42, 0.27, 0.15, 1.0))
+		PixelArt._elipse(img, sx, 117, 4.0, 3.0, Color(0.52, 0.35, 0.20, 1.0))
+
+	# 7. Área de Recrutamento (Oeste): 2 mesas grandes de carvalho + bancos + canecas
+	_pintar_mesa_taverna(img, 102, 162, 86, 36)
+	_pintar_mesa_taverna(img, 102, 248, 86, 36)
+
+	# 8. Lareira de pedra na parede Leste (x: 564..606, y: 126..204 -> mundo 1128..1212, 252..408)
+	PixelArt._fill(img, 558, 124, 48, 82, Color(0.18, 0.17, 0.19, 1.0))
+	PixelArt._fill(img, 562, 128, 42, 74, Color(0.28, 0.27, 0.30, 1.0))
+	PixelArt._fill(img, 568, 140, 32, 50, Color(0.08, 0.05, 0.04, 1.0))
+	# Pedras de piso refratário na frente da lareira
+	PixelArt._fill(img, 536, 132, 24, 66, Color(0.24, 0.22, 0.24, 1.0))
+	PixelArt._fill(img, 538, 134, 20, 62, Color(0.32, 0.28, 0.26, 1.0))
+	# Lenha na lareira
+	PixelArt._fill(img, 574, 166, 18, 5, Color(0.34, 0.20, 0.10, 1.0))
+	PixelArt._fill(img, 576, 172, 16, 5, Color(0.28, 0.16, 0.08, 1.0))
+
+	# 9. Quartos / Camas de descanso coletivo (Sudeste: x: 470..594, y: 224..332)
+	# Divisória parcial de madeira
+	PixelArt._fill(img, 456, 224, 6, 118, Color(0.16, 0.10, 0.06, 1.0))
+	PixelArt._fill(img, 457, 224, 4, 118, Color(0.30, 0.19, 0.11, 1.0))
+	# 2 camas quentes com lençóis bordô/âmbar
+	_pintar_cama_taverna(img, 486, 238, 36, 54, Color(0.56, 0.18, 0.16))
+	_pintar_cama_taverna(img, 544, 238, 36, 54, Color(0.52, 0.34, 0.14))
+
+	# 10. Porta de saída ao Sul (x: 286..354, y: 342..368 -> mundo 572..708, 684..736)
+	PixelArt._fill(img, 286, 338, 68, 30, Color(0.18, 0.12, 0.07, 1.0))
+	PixelArt._fill(img, 290, 342, 60, 22, Color(0.42, 0.28, 0.15, 1.0))
+	PixelArt._fill(img, 319, 342, 2, 22, Color(0.14, 0.09, 0.05, 1.0))
+	PixelArt._fill(img, 296, 330, 48, 10, Color(0.54, 0.38, 0.18, 0.90)) # Capacho iluminado
+
+	return _salvar_cache("mapa_taverna", img)
+
+
+static func _pintar_parede_taverna(img: Image, x0: int, y0: int, lw: int, lh: int) -> void:
+	for y in range(y0, mini(img.get_height(), y0 + lh)):
+		for x in range(x0, mini(img.get_width(), x0 + lw)):
+			var bloco_y := floori(float(y - y0) / 8.0)
+			var bloco_x := floori(float(x - x0 + (bloco_y % 2) * 8) / 16.0)
+			var junta := ((y - y0) % 8) == 0 or ((x - x0 + (bloco_y % 2) * 8) % 16) == 0
+			var h0 := NoiseUtil.hash01(bloco_x * 11, bloco_y * 17, 61)
+			var c := Color(0.155, 0.140, 0.145).lerp(Color(0.235, 0.215, 0.210), h0)
+			if junta:
+				c = c.darkened(0.48)
+			if y == y0 or y == y0 + lh - 1 or x == x0 or x == x0 + lw - 1:
+				c = Color(0.09, 0.06, 0.04, 1.0)
+			img.set_pixel(x, y, c)
+
+
+static func _pintar_tapete(img: Image, x0: int, y0: int, lw: int, lh: int, cor_base: Color, cor_borda: Color) -> void:
+	for y in range(y0, mini(img.get_height(), y0 + lh)):
+		for x in range(x0, mini(img.get_width(), x0 + lw)):
+			var bx := mini(x - x0, x0 + lw - 1 - x)
+			var by := mini(y - y0, y0 + lh - 1 - y)
+			var d := mini(bx, by)
+			var c := cor_base
+			if d <= 1:
+				c = cor_base.darkened(0.35)
+			elif d == 3:
+				c = cor_borda
+			elif ((x + y) % 6) == 0:
+				c = cor_base.lightened(0.06)
+			img.set_pixel(x, y, c)
+
+
+static func _pintar_mesa_taverna(img: Image, x0: int, y0: int, lw: int, lh: int) -> void:
+	# Bancos acima e abaixo
+	PixelArt._fill(img, x0 + 8, y0 - 11, lw - 16, 7, Color(0.28, 0.18, 0.10, 1.0))
+	PixelArt._fill(img, x0 + 9, y0 - 10, lw - 18, 4, Color(0.40, 0.26, 0.14, 1.0))
+	PixelArt._fill(img, x0 + 8, y0 + lh + 4, lw - 16, 7, Color(0.28, 0.18, 0.10, 1.0))
+	PixelArt._fill(img, x0 + 9, y0 + lh + 5, lw - 18, 4, Color(0.40, 0.26, 0.14, 1.0))
+	# Sombra da mesa
+	PixelArt._fill(img, x0 - 2, y0 + 2, lw + 4, lh + 4, Color(0.05, 0.03, 0.02, 0.55))
+	# Tampo da mesa
+	PixelArt._fill(img, x0, y0, lw, lh, Color(0.22, 0.13, 0.07, 1.0))
+	PixelArt._fill(img, x0 + 2, y0 + 2, lw - 4, lh - 6, Color(0.42, 0.27, 0.15, 1.0))
+	PixelArt._fill(img, x0 + 2, y0 + 2, lw - 4, 3, Color(0.52, 0.34, 0.19, 1.0))
+	# Vela e canecas sobre a mesa
+	PixelArt._fill(img, x0 + lw / 2 - 2, y0 + lh / 2 - 3, 4, 5, Color(0.92, 0.86, 0.72, 1.0))
+	PixelArt._fill(img, x0 + lw / 2 - 1, y0 + lh / 2 - 5, 2, 2, Color(1.0, 0.80, 0.26, 1.0))
+	PixelArt._fill(img, x0 + 12, y0 + 10, 5, 5, Color(0.74, 0.58, 0.26, 1.0))
+	PixelArt._fill(img, x0 + lw - 18, y0 + lh - 15, 5, 5, Color(0.74, 0.58, 0.26, 1.0))
+
+
+static func _pintar_cama_taverna(img: Image, x0: int, y0: int, lw: int, lh: int, cor_cobertor: Color) -> void:
+	PixelArt._fill(img, x0 - 2, y0 + 2, lw + 4, lh + 3, Color(0.05, 0.03, 0.02, 0.55))
+	# Armação de madeira
+	PixelArt._fill(img, x0, y0, lw, lh, Color(0.24, 0.14, 0.08, 1.0))
+	PixelArt._fill(img, x0 + 2, y0 + 2, lw - 4, 6, Color(0.38, 0.24, 0.13, 1.0))
+	# Travesseiro claro
+	PixelArt._fill(img, x0 + 5, y0 + 9, lw - 10, 10, Color(0.86, 0.82, 0.72, 1.0))
+	PixelArt._fill(img, x0 + 7, y0 + 10, lw - 14, 6, Color(0.94, 0.91, 0.84, 1.0))
+	# Cobertor quente
+	PixelArt._fill(img, x0 + 3, y0 + 20, lw - 6, lh - 23, cor_cobertor)
+	PixelArt._fill(img, x0 + 3, y0 + 20, lw - 6, 4, Color(0.88, 0.84, 0.76, 1.0))
+	PixelArt._fill(img, x0 + 5, y0 + 28, lw - 10, lh - 35, cor_cobertor.lightened(0.12))
+
+
+# ---------------------------------------------------------------- NPC Taverneiro (36x44)
+
+static func gerar_taverneiro() -> ImageTexture:
+	var cached := _pegar_cache("taverneiro_npc")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(36, 44, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var contorno := Color(0.051, 0.051, 0.051, 1.0)
+	var pele := Color(0.84, 0.66, 0.52, 1.0)
+	var barba := Color(0.44, 0.28, 0.16, 1.0)
+	var camisa := Color(0.86, 0.80, 0.68, 1.0)
+	var colete := Color(0.36, 0.18, 0.12, 1.0)
+	var avental := Color(0.68, 0.56, 0.38, 1.0)
+	var caneca := Color(0.82, 0.64, 0.24, 1.0)
+
+	# Corpo robusto com colete + avental
+	PixelArt._fill(img, 9, 17, 18, 22, contorno)
+	PixelArt._fill(img, 10, 18, 16, 20, colete)
+	PixelArt._fill(img, 12, 21, 12, 17, avental)
+	PixelArt._fill(img, 13, 18, 10, 4, camisa)
+	# Mangas da camisa
+	PixelArt._fill(img, 6, 19, 5, 10, contorno)
+	PixelArt._fill(img, 7, 20, 3, 8, camisa)
+	PixelArt._fill(img, 25, 19, 5, 10, contorno)
+	PixelArt._fill(img, 26, 20, 3, 8, camisa)
+	# Mãos + caneca espumante na mão direita
+	PixelArt._fill(img, 7, 27, 3, 3, pele)
+	PixelArt._fill(img, 26, 26, 3, 3, pele)
+	PixelArt._fill(img, 27, 21, 6, 7, contorno)
+	PixelArt._fill(img, 28, 22, 4, 5, caneca)
+	PixelArt._fill(img, 28, 20, 4, 2, Color(0.98, 0.96, 0.88, 1.0))
+	# Cabeça + barba cheia + olhos
+	PixelArt._elipse(img, 18, 11, 7.2, 7.2, contorno)
+	PixelArt._elipse(img, 18, 11, 6.0, 6.0, pele)
+	PixelArt._fill(img, 13, 5, 10, 3, barba.darkened(0.18))
+	PixelArt._fill(img, 15, 10, 2, 2, contorno)
+	PixelArt._fill(img, 20, 10, 2, 2, contorno)
+	PixelArt._elipse(img, 18, 15, 5.8, 3.6, barba)
+	PixelArt._fill(img, 15, 13, 6, 2, barba.lightened(0.12))
+	# Botas
+	PixelArt._fill(img, 11, 38, 5, 4, contorno)
+	PixelArt._fill(img, 20, 38, 5, 4, contorno)
+	return _salvar_cache("taverneiro_npc", img)

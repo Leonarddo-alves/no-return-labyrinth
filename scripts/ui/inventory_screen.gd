@@ -65,9 +65,10 @@ var _anatomia_detalhada: AnatomyUI
 var _box_partes_anatomia: VBoxContainer
 var _box_historico: VBoxContainer
 
-# Aba 4: Mapa da Caverna & Guia (com preferências alimentares da party)
+# Aba 4: Mapa da Caverna & Guia (com boatos da Taverna e preferências alimentares da party)
 var _mapa_visor: TextureRect
 var _lbl_mapa_status: Label
+var _box_guia_boatos: VBoxContainer
 var _box_guia_paladar: VBoxContainer
 
 # Tooltip flutuante comparativo
@@ -459,11 +460,11 @@ func _montar_aba_guia() -> void:
 	_mapa_visor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	moldura_m.add_child(_mapa_visor)
 
-	var legenda_m := ThemeFactory.rotulo("Dourado: Você · Branco: Giz · Laranja: Fogueira · Cinza: Chão explorado", 9, ThemeFactory.COR_TEXTO_FRACO)
+	var legenda_m := ThemeFactory.rotulo("Dourado: Você · Branco: Giz · Laranja: Fogueira · Verde/Amarelo/Vermelho/Ciano/Roxo: Boatos", 9, ThemeFactory.COR_TEXTO_FRACO)
 	legenda_m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col_m.add_child(legenda_m)
 
-	# Coluna Direita: Guia & Preferências Alimentares da Party
+	# Coluna Direita: Boatos da Taverna, Guia & Preferências Alimentares da Party
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -479,6 +480,14 @@ func _montar_aba_guia() -> void:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 8)
 	sc.add_child(col)
+
+	col.add_child(ThemeFactory.titulo("BOATOS & RUMORES DA TAVERNA", 12, Color(0.96, 0.82, 0.42), 2))
+	_box_guia_boatos = VBoxContainer.new()
+	_box_guia_boatos.name = "BoxGuiaBoatos"
+	_box_guia_boatos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_guia_boatos.add_theme_constant_override("separation", 5)
+	col.add_child(_box_guia_boatos)
+	col.add_child(HSeparator.new())
 
 	var secoes := [
 		["AS 4 CLASSES ATIVAS",
@@ -681,6 +690,7 @@ func _atualizar_botoes_abas() -> void:
 
 func _atualizar_aba_guia() -> void:
 	_atualizar_mapa_unificado()
+	_atualizar_boatos_guia()
 	if _box_guia_paladar == null or _run == null:
 		return
 	for filho in _box_guia_paladar.get_children():
@@ -785,14 +795,56 @@ func _atualizar_mapa_unificado() -> void:
 		var cf := Vector2i(fog.get("celula", Vector2i(-1, -1)))
 		if cf.x >= 0 and cf.x < w and cf.y >= 0 and cf.y < h:
 			img.set_pixel(cf.x, cf.y, Color(1.0, 0.56, 0.18, 1.0))
+	for mb in _run.marcadores_boatos:
+		var cb := Vector2i(mb.get("celula", Vector2i(-1, -1)))
+		var cor_mb: Color = mb.get("cor", Color(0.42, 0.94, 0.52, 1.0))
+		for off: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var pb: Vector2i = cb + off
+			if pb.x >= 0 and pb.x < w and pb.y >= 0 and pb.y < h:
+				img.set_pixel(pb.x, pb.y, cor_mb)
 	var pos_p: Vector2i = _run.posicao
 	if pos_p.x >= 0 and pos_p.x < w and pos_p.y >= 0 and pos_p.y < h:
 		img.set_pixel(pos_p.x, pos_p.y, Color(1.0, 0.84, 0.34, 1.0))
 	_mapa_visor.texture = ImageTexture.create_from_image(img)
 	var papel_mapa := "Mapa de Giz ao vivo" if _run.eh_patrulheiro() else "Cartografia da Expedição"
-	_lbl_mapa_status.text = "%s · Andar %d (%s) · %d células exploradas · Giz: %d" % [
-		papel_mapa, int(_run.andar), String(_run.local_nome), cont_expl, int(_run.giz_usos)
+	var txt_b := " · Boatos marcados: %d" % _run.marcadores_boatos.size() if not _run.marcadores_boatos.is_empty() else ""
+	_lbl_mapa_status.text = "%s · Andar %d (%s) · %d células exploradas · Giz: %d%s" % [
+		papel_mapa, int(_run.andar), String(_run.local_nome), cont_expl, int(_run.giz_usos), txt_b
 	]
+
+
+func _atualizar_boatos_guia() -> void:
+	if _box_guia_boatos == null or _run == null:
+		return
+	for filho in _box_guia_boatos.get_children():
+		_box_guia_boatos.remove_child(filho)
+		filho.queue_free()
+	var lista: Array = _run.boatos_comprados
+	if lista.is_empty():
+		var vazio := ThemeFactory.rotulo("Nenhum boato adquirido nesta expedição. Visite o Taverneiro na Taverna para comprar rumores com dicas e marcadores para o Andar 1.", 10, ThemeFactory.COR_TEXTO_FRACO)
+		vazio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box_guia_boatos.add_child(vazio)
+		return
+	for b_raw in lista:
+		var b: Dictionary = b_raw
+		var tier := String(b.get("tier", "simples"))
+		var cor_t: Color = RumorDB.COR_TIER.get(tier, Color(0.6, 0.9, 0.6))
+		var rot_t: String = String(RumorDB.ROTULO_TIER.get(tier, "Simples"))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.052, 0.060, 0.056, 0.94), cor_t * Color(1, 1, 1, 0.72)))
+		_box_guia_boatos.add_child(card)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 2)
+		card.add_child(vb)
+		var status_b := "Marcado no Mapa do Andar 1" if not bool(_run.em_cidade) else "Ativo ao entrar no Andar 1"
+		var cab := ThemeFactory.rotulo("[%s · %d Gold] %s — %s" % [
+			rot_t.to_upper(), int(b.get("preco", 0)), String(b.get("titulo", "")), status_b
+		], 10, cor_t)
+		cab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(cab)
+		var det := ThemeFactory.rotulo(String(b.get("detalhe", "")), 10, ThemeFactory.COR_TEXTO)
+		det.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(det)
 
 
 func _ao_clicar_largar_mochila() -> void:

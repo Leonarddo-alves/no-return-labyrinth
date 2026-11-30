@@ -122,12 +122,34 @@ func _ready() -> void:
 	_atualizar_tudo()
 	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
 	add_child(_tutorial)
-	# (a) Tutorial vinculado: Superfície -> Interior da Caverna (apenas se o jogador fez o tutorial da superfície)
-	if RunState.tutorial_superficie_realizado:
-		_tutorial.mostrar_balao_caverna("a")
+	_tutorial.passo_pratico_concluido.connect(func(_pid: String) -> void:
+		call_deferred("_avancar_tutorial_caverna")
+	)
+	# Tutorial obrigatório estilo Undertale na Caverna (apenas se o jogador fez o tutorial da superfície)
+	if RunState.tutorial_superficie_realizado and RunState.tutorial_ativo:
+		call_deferred("_avancar_tutorial_caverna")
 	hud.registrar_evento("Você desperta sobre um portal apagado. A tocha é tudo que resta.")
 	hud.registrar_evento("Túneis e salas se abrem na escuridão à sua volta.")
 	_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
+
+
+func _avancar_tutorial_caverna() -> void:
+	if _tutorial == null or not RunState.tutorial_superficie_realizado or not RunState.tutorial_ativo:
+		return
+	if _tutorial.exige_acao_pratica:
+		return
+	var ordem := [
+		["a", "giz"],
+		["b", "menu"],
+		["c", "encerrar_turno"],
+		["d", "acampar"],
+	]
+	for par in ordem:
+		var chave: String = String(par[0])
+		var btn_id: String = String(par[1])
+		if RunState.tutorial_caverna_pendente(chave):
+			_tutorial.mostrar_balao_caverna(chave, hud.botao_hotbar(btn_id))
+			return
 
 
 func _ao_tratar_anatomia_hud(_parte_id: String, res: Dictionary) -> void:
@@ -161,6 +183,9 @@ func _iniciar_caverna() -> void:
 	RunState.combate.inimigos = lista
 	RunState.combate.armadilhas = armadilhas
 	RunState.pois = PoiDB.gerar_pois(mapa, _rng)
+	var logs_boatos := RumorDB.aplicar_boatos_na_caverna(RunState, mapa)
+	for msg_b in logs_boatos:
+		hud.registrar_evento(msg_b)
 	RunState.fenda_ativa = false
 	# Abre entre o início do Dia 2 e o fim do Dia 6 (duração de 6 horas = FENDA_DURACAO turnos).
 	RunState.fenda_turno_agendado = _rng.randi_range(Consts.TURNOS_POR_DIA, Consts.TURNOS_POR_DIA * 6 - RunState.FENDA_DURACAO)
@@ -280,6 +305,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		if ficha.visible:
 			ficha.fechar()
 		inventario_tela.abrir(RunState, "equipamento")
+		if _tutorial != null:
+			_tutorial.notificar_acao("caverna_menu")
 		_atualizar_prompt()
 		get_viewport().set_input_as_handled()
 		return
@@ -542,9 +569,8 @@ func _encerrar_turno(manual: bool) -> void:
 	_ocupado = false
 	if combate_iniciado:
 		return
-	if _tutorial != null and RunState.tutorial_superficie_realizado:
-		if RunState.survival.cansaco >= 40.0 or RunState.survival.fome <= 65.0:
-			_tutorial.mostrar_balao_caverna("d")
+	if _tutorial != null and manual:
+		_tutorial.notificar_acao("caverna_turno")
 	_verificar_comida_automatica()
 	await _verificar_desmaio()
 
@@ -851,8 +877,6 @@ func _roolar_drops(inimigo: Inimigo) -> void:
 		if batalha.visible:
 			_saque_pendente_combate = pilha
 		hud.registrar_evento("%s deixou saque no chão (%d itens)." % [inimigo.nome, itens_saque.size()])
-		if _tutorial != null and RunState.tutorial_superficie_realizado:
-			_tutorial.mostrar_balao_caverna("c")
 		for item in itens_saque:
 			if ItemDB.nomeado(String(item.get("id", ""))):
 				_mostrar_banner("ITEM NOMEADO", "%s caiu no saque de %s!" % [ItemDB.nome(String(item.get("id", ""))), inimigo.nome], 2.8)
@@ -874,8 +898,6 @@ func _abrir_essencia() -> void:
 	var orbe := RunState.orbe_adjacente(RunState.posicao)
 	if orbe.is_empty():
 		return
-	if _tutorial != null and RunState.tutorial_superficie_realizado:
-		_tutorial.mostrar_balao_caverna("c")
 	_ocupado = true
 	essencia_painel.abrir(RunState, orbe)
 	_atualizar_prompt()
@@ -1099,8 +1121,6 @@ func _iniciar_batalha(inimigo: Inimigo, iniciativa_jogador: bool) -> void:
 	batalha.abrir(_batalha_estado)
 	hud.registrar_evento(_batalha_estado.iniciativa_texto)
 	hud.atualizar(RunState)
-	if _tutorial != null and RunState.tutorial_superficie_realizado:
-		_tutorial.mostrar_balao_caverna("b")
 
 
 func _registrar_morte_batalha(inimigo: Inimigo) -> void:
@@ -1622,6 +1642,8 @@ func _marcar_giz(ciclar := false) -> void:
 	RunState.marcas[alvo] = RunState.giz_estilo
 	cave_view.adicionar_marca(alvo, RunState.giz_estilo)
 	hud.registrar_evento("Você marcou a rocha com giz.")
+	if _tutorial != null:
+		_tutorial.notificar_acao("caverna_giz")
 	hud.atualizar(RunState)
 
 
@@ -1940,6 +1962,8 @@ func _ao_acao_hotbar(acao_id: String) -> void:
 			if ficha.visible:
 				ficha.fechar()
 			inventario_tela.abrir(RunState, "equipamento")
+			if _tutorial != null:
+				_tutorial.notificar_acao("caverna_menu")
 			_atualizar_prompt()
 		"guia":
 			if ficha.visible:
@@ -1953,8 +1977,8 @@ func _ao_acao_hotbar(acao_id: String) -> void:
 func _abrir_menu_acampar() -> void:
 	if _bloqueado() or _poi_modal == null:
 		return
-	if _tutorial != null and RunState.tutorial_superficie_realizado:
-		_tutorial.mostrar_balao_caverna("d")
+	if _tutorial != null:
+		_tutorial.notificar_acao("caverna_acampar")
 	var fog_adj := RunState.fogueira_acesa_adjacente(RunState.posicao)
 	var rot_fog := "Usar Fogueira Acesa (Assar / Apagar)" if not fog_adj.is_empty() else "Acender Fogueira (Óleo ou Tocha)"
 	var desc := "Escolha como preparar seu acampamento neste ponto do labirinto:\n• Fogueira: aquece o grupo, ilumina túneis e permite assar carne com segurança.\n• Descansar / Dormir: recupera cansaço e vigor (6 horas)."

@@ -543,6 +543,10 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
     mult_alvo *= mult_def_anat
     if p.tem_passiva("Impacto Pesado") and (tipo == "braco" or tipo == "pernas" or tipo == "mao"):
         mult_alvo *= 1.0 + 0.30 * EssenciaDB.extracao("hobgoblin", p)
+    if e.variante == "hobgoblin" and tipo == "braco" and run != null and run.possui_boato("hobgoblin_lendario"):
+        mult_alvo *= 1.15
+    elif e.variante == "cerbero" and tipo == "cabeca" and run != null and run.possui_boato("cerbero_cabecas"):
+        mult_alvo *= 1.15
     var critico := false
     var crit_sang := p.critico_sangramento()
     var bonus_crit_raca := p.bonus_critico_racial()

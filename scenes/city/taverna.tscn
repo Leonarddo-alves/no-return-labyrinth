@@ -1,0 +1,184 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scenes/city/taverna.gd" id="1_taverna"]
+[ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="3_ficha"]
+[ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
+
+[sub_resource type="CircleShape2D" id="Shape_Taverneiro"]
+radius = 84.0
+
+[sub_resource type="CircleShape2D" id="Shape_Recrutamento"]
+radius = 96.0
+
+[sub_resource type="CircleShape2D" id="Shape_Descanso"]
+radius = 86.0
+
+[sub_resource type="CircleShape2D" id="Shape_Saida"]
+radius = 68.0
+
+[sub_resource type="CircleShape2D" id="Shape_Jogador"]
+radius = 18.0
+
+[node name="Taverna" type="Node2D"]
+script = ExtResource("1_taverna")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="ChaoLayer" type="Node2D" parent="World"]
+z_index = -5
+
+[node name="MapaTaverna" type="Sprite2D" parent="World/ChaoLayer"]
+texture_filter = 1
+scale = Vector2(2, 2)
+centered = false
+
+[node name="ColisoesTaverna" type="Node2D" parent="World"]
+
+[node name="ColisaoParedeNorte" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoParedeNorte"]
+polygon = PackedVector2Array(0, 0, 1280, 0, 1280, 114, 0, 114)
+
+[node name="ColisaoParedeOeste" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoParedeOeste"]
+polygon = PackedVector2Array(0, 0, 68, 0, 68, 760, 0, 760)
+
+[node name="ColisaoParedeLeste" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoParedeLeste"]
+polygon = PackedVector2Array(1212, 0, 1280, 0, 1280, 760, 1212, 760)
+
+[node name="ColisaoParedeSulEsq" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoParedeSulEsq"]
+polygon = PackedVector2Array(0, 690, 572, 690, 572, 760, 0, 760)
+
+[node name="ColisaoParedeSulDir" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoParedeSulDir"]
+polygon = PackedVector2Array(708, 690, 1280, 690, 1280, 760, 708, 760)
+
+[node name="ColisaoBalcao" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoBalcao"]
+polygon = PackedVector2Array(338, 158, 942, 158, 942, 224, 338, 224)
+
+[node name="ColisaoMesaNorte" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoMesaNorte"]
+polygon = PackedVector2Array(202, 322, 378, 322, 378, 398, 202, 398)
+
+[node name="ColisaoMesaSul" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoMesaSul"]
+polygon = PackedVector2Array(202, 494, 378, 494, 378, 570, 202, 570)
+
+[node name="ColisaoLareira" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoLareira"]
+polygon = PackedVector2Array(1116, 248, 1214, 248, 1214, 412, 1116, 412)
+
+[node name="ColisaoCamas" type="StaticBody2D" parent="World/ColisoesTaverna"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesTaverna/ColisaoCamas"]
+polygon = PackedVector2Array(968, 474, 1166, 474, 1166, 588, 968, 588)
+
+[node name="PontosInteracao" type="Node2D" parent="World"]
+z_index = -1
+
+[node name="Marker_Taverneiro" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(640, 250)
+
+[node name="Area_Taverneiro" type="Area2D" parent="World/PontosInteracao/Marker_Taverneiro"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Taverneiro/Area_Taverneiro"]
+shape = SubResource("Shape_Taverneiro")
+
+[node name="Marker_Recrutamento" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(290, 446)
+
+[node name="Area_Recrutamento" type="Area2D" parent="World/PontosInteracao/Marker_Recrutamento"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Recrutamento/Area_Recrutamento"]
+shape = SubResource("Shape_Recrutamento")
+
+[node name="Marker_Descanso" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(1018, 392)
+
+[node name="Area_Descanso" type="Area2D" parent="World/PontosInteracao/Marker_Descanso"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Descanso/Area_Descanso"]
+shape = SubResource("Shape_Descanso")
+
+[node name="Marker_Saida" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(640, 676)
+
+[node name="Area_Saida" type="Area2D" parent="World/PontosInteracao/Marker_Saida"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Saida/Area_Saida"]
+shape = SubResource("Shape_Saida")
+
+[node name="YSortArea" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="Player" type="Node2D" parent="World/YSortArea"]
+position = Vector2(640, 608)
+script = ExtResource("2_player")
+is_in_city = true
+
+[node name="Sombra" type="Sprite2D" parent="World/YSortArea/Player"]
+
+[node name="Corpo" type="AnimatedSprite2D" parent="World/YSortArea/Player"]
+
+[node name="Tocha" type="PointLight2D" parent="World/YSortArea/Player"]
+position = Vector2(6, -6)
+
+[node name="AreaJogador" type="Area2D" parent="World/YSortArea/Player"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/YSortArea/Player/AreaJogador"]
+shape = SubResource("Shape_Jogador")
+
+[node name="Camera2D" type="Camera2D" parent="World/YSortArea/Player"]
+zoom = Vector2(1.05, 1.05)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+limit_left = 0
+limit_top = 0
+limit_right = 1280
+limit_bottom = 760
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.84, 0.78, 0.72, 1)
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="Ficha" type="Control" parent="UILayer"]
+z_index = 40
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_ficha")
+
+[node name="Inventario" type="Control" parent="UILayer"]
+z_index = 38
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_inv")

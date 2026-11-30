@@ -702,6 +702,11 @@ func _entrar() -> void:
 	RunState.tutorial_treino_vencido = false
 	RunState.tutorial_essencia_coletada = false
 	RunState.tutorial_xama_concluido = false
+	RunState.tutorial_boato_comprado = false
+	RunState.tutorial_mercado_concluido = false
 	RunState.tutorial_levelup_dado = false
+	RunState.boatos_taverna.clear()
+	RunState.boatos_comprados.clear()
+	RunState.marcadores_boatos.clear()
 	RunState.tutorial_caverna_etapas_vistas.clear()
 	get_tree().change_scene_to_file(CENA_CIDADE)

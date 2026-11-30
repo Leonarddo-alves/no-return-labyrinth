@@ -89,6 +89,10 @@ var estoque_mercador: Array[Dictionary] = []
 var numero_renovacao_mercado: int = 0
 var santuario_classe_id := "guerreiro"
 var retornando_do_santuario := false
+var retornando_da_taverna := false
+var boatos_taverna: Array[Dictionary] = []
+var boatos_comprados: Array[Dictionary] = []
+var marcadores_boatos: Array[Dictionary] = []
 
 # Estado persistente do Tutorial contextual e Tutorial guiado do Ancião Kaelen
 var tutorial_ativo := true
@@ -100,6 +104,8 @@ var tutorial_fase_kaelen := 0
 var tutorial_treino_vencido := false
 var tutorial_essencia_coletada := false
 var tutorial_xama_concluido := false
+var tutorial_boato_comprado := false
+var tutorial_mercado_concluido := false
 var tutorial_levelup_dado := false
 
 const POOL_MERCADOR_BASE := [
@@ -210,6 +216,9 @@ func salvar_run() -> bool:
 		"tutorial_concluido": tutorial_concluido,
 		"tutorial_superficie_realizado": tutorial_superficie_realizado,
 		"tutorial_caverna_etapas_vistas": tutorial_caverna_etapas_vistas.duplicate(true),
+		"tutorial_boato_comprado": tutorial_boato_comprado,
+		"tutorial_mercado_concluido": tutorial_mercado_concluido,
+		"boatos_comprados": _serializar_boatos(boatos_comprados),
 		"numero_renovacao_mercado": numero_renovacao_mercado,
 	}
 	var f := FileAccess.open(SAVE_RUN_CAMINHO, FileAccess.WRITE)
@@ -279,6 +288,9 @@ func carregar_run_salva() -> bool:
 	tutorial_concluido = bool(d.get("tutorial_concluido", false))
 	tutorial_superficie_realizado = bool(d.get("tutorial_superficie_realizado", false))
 	tutorial_caverna_etapas_vistas = Dictionary(d.get("tutorial_caverna_etapas_vistas", {})).duplicate(true)
+	tutorial_boato_comprado = bool(d.get("tutorial_boato_comprado", false))
+	tutorial_mercado_concluido = bool(d.get("tutorial_mercado_concluido", false))
+	boatos_comprados = _desserializar_boatos(d.get("boatos_comprados", []))
 	numero_renovacao_mercado = int(d.get("numero_renovacao_mercado", 0))
 	em_cidade = bool(d.get("em_cidade", true))
 	andar = int(d.get("andar", 1))
@@ -326,10 +338,12 @@ func desativar_tutorial() -> void:
 func pular_tutorial_kaelen() -> void:
 	tutorial_concluido = true
 	tutorial_superficie_realizado = false
-	tutorial_fase_kaelen = 5
+	tutorial_fase_kaelen = 7
 	tutorial_treino_vencido = true
 	tutorial_essencia_coletada = true
 	tutorial_xama_concluido = true
+	tutorial_boato_comprado = true
+	tutorial_mercado_concluido = true
 	tutorial_levelup_dado = true
 	salvar_configuracoes()
 
@@ -337,12 +351,106 @@ func pular_tutorial_kaelen() -> void:
 func concluir_tutorial_kaelen(realizou_superficie: bool = true) -> void:
 	tutorial_concluido = true
 	tutorial_superficie_realizado = realizou_superficie
-	tutorial_fase_kaelen = 5
+	tutorial_fase_kaelen = 7
 	tutorial_treino_vencido = true
 	tutorial_essencia_coletada = true
 	tutorial_xama_concluido = true
+	tutorial_boato_comprado = true
+	tutorial_mercado_concluido = true
 	tutorial_levelup_dado = true
 	salvar_configuracoes()
+
+
+func garantir_sucata_tutorial() -> void:
+	if player == null or player.inventario == null:
+		return
+	var res := resumo_sucata_vendavel()
+	if int(res.get("qtd", 0)) <= 0:
+		player.inventario.adicionar("carne_podre", 1)
+		player.atualizar_peso()
+
+
+func _serializar_boatos(lista: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for b in lista:
+		var c := Dictionary(b).duplicate(true)
+		var cor_v: Variant = c.get("cor_marcador", Color.WHITE)
+		if cor_v is Color:
+			c["cor_marcador"] = (cor_v as Color).to_html(true)
+		out.append(c)
+	return out
+
+
+func _desserializar_boatos(bruto: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (bruto is Array):
+		return out
+	for item in bruto:
+		if item is Dictionary:
+			var c := (item as Dictionary).duplicate(true)
+			var cor_v: Variant = c.get("cor_marcador", null)
+			if cor_v is String:
+				c["cor_marcador"] = Color.html(String(cor_v))
+			elif not (cor_v is Color):
+				c["cor_marcador"] = RumorDB.COR_TIER.get(String(c.get("tier", "simples")), Color(0.5, 0.9, 0.5))
+			out.append(c)
+	return out
+
+
+func garantir_boatos_taverna(rng_ref: RandomNumberGenerator = null, forcar_novo: bool = false) -> Array[Dictionary]:
+	var em_tut := (not tutorial_concluido) and (not tutorial_boato_comprado)
+	if forcar_novo or boatos_taverna.is_empty():
+		boatos_taverna = RumorDB.sortear_boatos_run(rng_ref, em_tut)
+		# Sincroniza estado comprado com boatos_comprados existentes
+		for b in boatos_taverna:
+			b["comprado"] = possui_boato(String(b.get("id", "")))
+	elif em_tut:
+		# Garante que exista ao menos um boato acessível (5-8 Gold) durante a etapa do tutorial
+		var tem_acessivel := false
+		for b in boatos_taverna:
+			if String(b.get("tier", "")) == "simples" and int(b.get("preco", 99)) <= 8 and not bool(b.get("comprado", false)):
+				tem_acessivel = true
+				break
+		if not tem_acessivel and not boatos_taverna.is_empty():
+			boatos_taverna[0]["preco"] = mini(int(boatos_taverna[0].get("preco", 8)), 8)
+			boatos_taverna[0]["eh_tutorial"] = true
+	return boatos_taverna
+
+
+func possui_boato(boato_id: String) -> bool:
+	for b in boatos_comprados:
+		if String(b.get("id", "")) == boato_id:
+			return true
+	return false
+
+
+func comprar_boato_taverna(boato_id: String) -> Dictionary:
+	garantir_boatos_taverna()
+	for b in boatos_taverna:
+		if String(b.get("id", "")) != boato_id:
+			continue
+		if bool(b.get("comprado", false)) or possui_boato(boato_id):
+			return {"ok": false, "texto": "Você já comprou este boato nesta expedição."}
+		var preco := int(b.get("preco", 10))
+		if ouro < preco:
+			return {"ok": false, "texto": "Ouro insuficiente (%d Gold necessários; você tem %d)." % [preco, ouro]}
+		ouro -= preco
+		b["comprado"] = true
+		var copia := Dictionary(b).duplicate(true)
+		boatos_comprados.append(copia)
+		var era_tut := (not tutorial_concluido) and (not tutorial_boato_comprado)
+		if era_tut:
+			tutorial_boato_comprado = true
+			tutorial_fase_kaelen = maxi(tutorial_fase_kaelen, 4)
+		salvar_run()
+		return {
+			"ok": true,
+			"boato": copia,
+			"preco": preco,
+			"completou_tutorial_boato": era_tut,
+			"texto": "Boato adquirido (-%d Gold): \"%s\"! Registrado em Mapa & Guia [I]." % [preco, String(copia.get("titulo", ""))],
+		}
+	return {"ok": false, "texto": "Boato indisponível na Taverna."}
 
 
 func membros_cansados(limiar: float = 45.0) -> Array[PlayerCharacter]:
@@ -464,6 +572,9 @@ func preparar_cidade() -> void:
 		expedition = party_manager.iniciar_expedicao(dificuldade, rng, 0, "Cidade — Refúgio")
 		ouro = maxi(ouro, 120)
 		renovar_mercado_cidade(rng)
+		boatos_comprados.clear()
+		marcadores_boatos.clear()
+		garantir_boatos_taverna(rng, true)
 	else:
 		# Retorno à cidade: preserva inventários, essências, ouro e baú; recupera sinais vitais pacíficos.
 		for m in party_vivos():
@@ -475,11 +586,18 @@ func preparar_cidade() -> void:
 			var sm := survival_de(m)
 			if sm != null:
 				sm.fome = 100.0
-				sm.cansaco = 0.0
+				if retornando_de_run:
+					sm.cansaco = 0.0
 				sm.sanidade = 100.0
 				sm.tocha = 100.0
 		if retornando_de_run or estoque_mercador.is_empty():
 			renovar_mercado_cidade(rng)
+		if retornando_de_run:
+			boatos_comprados.clear()
+			marcadores_boatos.clear()
+			garantir_boatos_taverna(rng, true)
+		else:
+			garantir_boatos_taverna(rng, false)
 	_sincronizar_fachada_ativo()
 	local_nome = "Cidade — Refúgio"
 	party_pronta_da_cidade = true

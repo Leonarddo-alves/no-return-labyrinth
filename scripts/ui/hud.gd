@@ -304,6 +304,10 @@ func _criar_log() -> void:
     _log_painel.visible = false
 
 
+func botao_hotbar(id: String) -> Button:
+    return _hotbar_botoes.get(id, null) as Button
+
+
 func _criar_hotbar() -> void:
     _hotbar_painel = PanelContainer.new()
     _hotbar_painel.name = "HotbarInferior"

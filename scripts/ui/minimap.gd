@@ -145,6 +145,13 @@ func _repintar_real(nevoa: FogOfWar, run) -> void:
 	for c in run.marcas:
 		if nevoa.explorado_em(c):
 			_imagem.set_pixel(c.x, c.y, COR_GIZ)
+	for mb in run.marcadores_boatos:
+		var cb := Vector2i(mb.get("celula", Vector2i(-1, -1)))
+		var cor_mb: Color = mb.get("cor", Color(0.42, 0.94, 0.52, 1.0))
+		for off: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var pb: Vector2i = cb + off
+			if pb.x >= 0 and pb.y >= 0 and pb.x < _mapa.largura and pb.y < _mapa.altura:
+				_imagem.set_pixel(pb.x, pb.y, cor_mb)
 
 
 func _pintar_celula_real(c: Vector2i) -> void:
