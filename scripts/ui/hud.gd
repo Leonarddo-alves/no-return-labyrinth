@@ -1,43 +1,32 @@
 class_name GameHUD
 extends Control
-## HUD de jogo: barras de sobrevivência, party (até 4), relógio, local, movimento e dificuldade.
+## HUD de exploração compacta: painel superior esquerdo enxuto (party 1-4, Vida/Estamina,
+## ícones de Fome/Cansaço/Sanidade/Tocha e silhueta anatômica miniatura ao lado) +
+## Hotbar inferior única centralizada com ícones quadrados de ação rápida.
 
 signal integrante_selecionado(idx: int)
 signal tratamento_anatomico(parte_id: String, resultado: Dictionary)
+signal acao_hotbar(acao_id: String)
 
 const CENA_ANATOMIA := preload("res://scenes/ui/anatomy_ui.tscn")
 
 const CORES_BARRAS := {
-    "hp": Color(0.630, 0.200, 0.200),
-    "estamina": Color(0.700, 0.580, 0.260),
-    "fome": Color(0.660, 0.440, 0.200),
-    "cansaco": Color(0.440, 0.360, 0.640),
-    "sanidade": Color(0.280, 0.540, 0.540),
-    "tocha": Color(0.850, 0.520, 0.200),
+    "hp": Color(0.680, 0.210, 0.210),
+    "estamina": Color(0.760, 0.610, 0.250),
 }
-
-const LINHAS := [
-    ["hp", "Vida"],
-    ["estamina", "Estamina"],
-    ["fome", "Fome"],
-    ["cansaco", "Cansaço"],
-    ["sanidade", "Sanidade"],
-    ["tocha", "Tocha"],
-]
 
 var _barras := {}
 var _valores := {}
+var _stat_icones := {}
+var _stat_labels := {}
+var _stat_caixas := {}
 var _relogio: Label
 var _local: Label
 var _mov: Label
 var _dificuldade: Label
 var _alerta: Label
 var _tempo := 0.0
-var _giz: Label
-var _pocoes: Label
-var _ferimentos: Label
 var _anatomia: AnatomyUI
-var _ess_mochila: Label
 var _combate: Label
 var _cerco: Label
 var _durabilidade: Label
@@ -45,12 +34,13 @@ var _log_painel: PanelContainer
 var _log_linhas: Array = []
 var _log_textos: Array[String] = []
 var _minimapa: Minimap
-var _rodape: VBoxContainer
-var _linha_rodape: HBoxContainer
 var _painel_esq: PanelContainer
 var _painel_dir: PanelContainer
 var _party_box: HBoxContainer
 var _party_botoes: Array[Button] = []
+var _hotbar_painel: PanelContainer
+var _hotbar_botoes := {}
+var _hotbar_badges := {}
 
 
 func _ready() -> void:
@@ -72,228 +62,312 @@ func _process(delta: float) -> void:
 
 
 func _montar() -> void:
+    # --- PAINEL SUPERIOR ESQUERDO COMPACTO (~metade da largura antiga) ---
     var painel_esq := PanelContainer.new()
     painel_esq.name = "PainelSobrevivencia"
-    painel_esq.custom_minimum_size = Vector2(360, 0)
+    painel_esq.custom_minimum_size = Vector2(236, 0)
     painel_esq.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    painel_esq.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.92))
     _painel_esq = painel_esq
     add_child(painel_esq)
 
     var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", 4)
+    col.add_theme_constant_override("separation", 5)
     painel_esq.add_child(col)
 
+    # Botões da Party (1 a 4)
     _party_box = HBoxContainer.new()
     _party_box.name = "PartyStrip"
-    _party_box.add_theme_constant_override("separation", 4)
+    _party_box.add_theme_constant_override("separation", 3)
     _party_box.visible = false
     col.add_child(_party_box)
     for idx_m in PartyManager.MAX_PARTY:
         var bm := Button.new()
         bm.custom_minimum_size = Vector2(0, 24)
         bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        bm.add_theme_font_size_override("font_size", 10)
+        bm.add_theme_font_size_override("font_size", 9)
         bm.clip_text = true
         bm.visible = false
         bm.pressed.connect(func() -> void: integrante_selecionado.emit(idx_m))
         _party_box.add_child(bm)
         _party_botoes.append(bm)
 
-    for linha in LINHAS:
-        var chave: String = linha[0]
-        var nome: String = linha[1]
-        var h := HBoxContainer.new()
-        h.add_theme_constant_override("separation", 8)
-        col.add_child(h)
+    # Corpo compacto: Esquerda (2 barras + ícones compactos) | Direita (boneco anatômico miniatura)
+    var corpo_esq := HBoxContainer.new()
+    corpo_esq.add_theme_constant_override("separation", 6)
+    col.add_child(corpo_esq)
 
-        var rot := ThemeFactory.rotulo(nome.to_upper(), 11, ThemeFactory.COR_TEXTO_FRACO)
-        rot.custom_minimum_size = Vector2(72, 0)
-        rot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        h.add_child(rot)
+    var col_barras := VBoxContainer.new()
+    col_barras.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    col_barras.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    col_barras.add_theme_constant_override("separation", 5)
+    corpo_esq.add_child(col_barras)
+
+    # Apenas 2 barras principais: Vida e Estamina
+    for par in [["hp", "HP"], ["estamina", "EST"]]:
+        var chave: String = par[0]
+        var sigla: String = par[1]
+        var vb_b := VBoxContainer.new()
+        vb_b.add_theme_constant_override("separation", 1)
+        col_barras.add_child(vb_b)
+
+        var topo_b := HBoxContainer.new()
+        vb_b.add_child(topo_b)
+        var rot := ThemeFactory.rotulo(sigla, 9, ThemeFactory.COR_TEXTO_FRACO)
+        rot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        topo_b.add_child(rot)
+        var valor := ThemeFactory.rotulo("0/0", 9, ThemeFactory.COR_TEXTO)
+        valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        topo_b.add_child(valor)
+        _valores[chave] = valor
 
         var barra := ProgressBar.new()
         barra.show_percentage = false
-        barra.custom_minimum_size = Vector2(150, 9)
+        barra.custom_minimum_size = Vector2(126, 8)
         barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        barra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         barra.add_theme_stylebox_override("background", ThemeFactory.estilo_barra(Color(0.018, 0.018, 0.026)))
         barra.add_theme_stylebox_override("fill", ThemeFactory.estilo_barra(CORES_BARRAS[chave]))
-        h.add_child(barra)
+        vb_b.add_child(barra)
         _barras[chave] = barra
 
-        var valor := ThemeFactory.rotulo("0", 11, ThemeFactory.COR_TEXTO)
-        valor.custom_minimum_size = Vector2(106, 0)
-        valor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        valor.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        h.add_child(valor)
-        _valores[chave] = valor
+    # Fome, Cansaço, Sanidade e Tocha como ícones compactos com porcentagem lado a lado
+    var linha_stats := HBoxContainer.new()
+    linha_stats.name = "IconesSobrevivencia"
+    linha_stats.add_theme_constant_override("separation", 4)
+    col_barras.add_child(linha_stats)
 
-    col.add_child(HSeparator.new())
-    var linha_giz := HBoxContainer.new()
-    linha_giz.add_theme_constant_override("separation", 8)
-    col.add_child(linha_giz)
-    var rot_giz := ThemeFactory.rotulo("GIZ", 11, ThemeFactory.COR_TEXTO_FRACO)
-    rot_giz.custom_minimum_size = Vector2(72, 0)
-    linha_giz.add_child(rot_giz)
-    _giz = ThemeFactory.rotulo("Giz: 30", 11, Color(0.820, 0.800, 0.740))
-    _giz.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _giz.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    linha_giz.add_child(_giz)
+    for st in [
+        ["fome", Color(0.86, 0.58, 0.26), "Fome"],
+        ["cansaco", Color(0.62, 0.52, 0.86), "Cansaço"],
+        ["sanidade", Color(0.42, 0.78, 0.78), "Sanidade"],
+        ["tocha", Color(0.96, 0.66, 0.28), "Tocha"],
+    ]:
+        var sid: String = st[0]
+        var cor_st: Color = st[1]
+        var nome_st: String = st[2]
+        var pill := PanelContainer.new()
+        pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        pill.mouse_filter = Control.MOUSE_FILTER_STOP
+        pill.tooltip_text = nome_st
+        var est_p := StyleBoxFlat.new()
+        est_p.bg_color = Color(0.030, 0.032, 0.042, 0.88)
+        est_p.border_color = Color(0.24, 0.22, 0.19, 0.75)
+        est_p.set_border_width_all(1)
+        est_p.set_corner_radius_all(3)
+        est_p.content_margin_left = 2
+        est_p.content_margin_right = 2
+        est_p.content_margin_top = 2
+        est_p.content_margin_bottom = 2
+        pill.add_theme_stylebox_override("panel", est_p)
+        linha_stats.add_child(pill)
+        _stat_caixas[sid] = pill
 
-    var linha_pocao := HBoxContainer.new()
-    linha_pocao.add_theme_constant_override("separation", 8)
-    col.add_child(linha_pocao)
-    var rot_pocao := ThemeFactory.rotulo("POÇÕES", 11, ThemeFactory.COR_TEXTO_FRACO)
-    rot_pocao.custom_minimum_size = Vector2(72, 0)
-    linha_pocao.add_child(rot_pocao)
-    _pocoes = ThemeFactory.rotulo("3  [Q]", 11, Color(0.640, 0.800, 0.600))
-    _pocoes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _pocoes.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    linha_pocao.add_child(_pocoes)
+        var vb_st := VBoxContainer.new()
+        vb_st.alignment = BoxContainer.ALIGNMENT_CENTER
+        vb_st.add_theme_constant_override("separation", 1)
+        vb_st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        pill.add_child(vb_st)
 
-    var linha_ferimentos := HBoxContainer.new()
-    linha_ferimentos.add_theme_constant_override("separation", 8)
-    col.add_child(linha_ferimentos)
-    var rot_ferimentos := ThemeFactory.rotulo("FERIMENTOS", 11, ThemeFactory.COR_TEXTO_FRACO)
-    rot_ferimentos.custom_minimum_size = Vector2(72, 0)
-    linha_ferimentos.add_child(rot_ferimentos)
-    _ferimentos = ThemeFactory.rotulo("Nenhum", 11, Color(0.700, 0.560, 0.480))
-    _ferimentos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _ferimentos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    linha_ferimentos.add_child(_ferimentos)
+        var ic_st := TextureRect.new()
+        ic_st.texture = _gerar_icone_status(sid, cor_st)
+        ic_st.custom_minimum_size = Vector2(14, 14)
+        ic_st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ic_st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        ic_st.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+        ic_st.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+        ic_st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb_st.add_child(ic_st)
+        _stat_icones[sid] = ic_st
 
+        var lbl_st := ThemeFactory.rotulo("100%", 8, cor_st)
+        lbl_st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        lbl_st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb_st.add_child(lbl_st)
+        _stat_labels[sid] = lbl_st
+
+    # Boneco anatômico em versão miniatura ao lado das barras (detalhes completos no tooltip)
     _anatomia = CENA_ANATOMIA.instantiate() as AnatomyUI
     _anatomia.name = "AnatomyUI"
-    _anatomia.configurar_compacto(true)
+    _anatomia.configurar_miniatura(true)
+    _anatomia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     _anatomia.tratamento_aplicado.connect(func(parte_id: String, res: Dictionary) -> void:
         tratamento_anatomico.emit(parte_id, res)
     )
-    col.add_child(_anatomia)
+    corpo_esq.add_child(_anatomia)
 
-    var linha_ess := HBoxContainer.new()
-    linha_ess.add_theme_constant_override("separation", 8)
-    col.add_child(linha_ess)
-    var rot_ess := ThemeFactory.rotulo("ESSÊNCIAS", 11, ThemeFactory.COR_TEXTO_FRACO)
-    rot_ess.custom_minimum_size = Vector2(72, 0)
-    linha_ess.add_child(rot_ess)
-    _ess_mochila = ThemeFactory.rotulo("0/5  ·  Mochila 0.0 kg", 10, Color(0.760, 0.680, 0.460))
-    _ess_mochila.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _ess_mochila.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    linha_ess.add_child(_ess_mochila)
+    painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 12)
 
-    painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-
+    # --- PAINEL SUPERIOR DIREITO COMPACTO (Relógio & Movimento) ---
     var painel_dir := PanelContainer.new()
     painel_dir.name = "PainelRelogio"
-    painel_dir.custom_minimum_size = Vector2(310, 0)
+    painel_dir.custom_minimum_size = Vector2(226, 0)
+    painel_dir.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.90))
     _painel_dir = painel_dir
     add_child(painel_dir)
 
     var col_dir := VBoxContainer.new()
-    col_dir.add_theme_constant_override("separation", 2)
+    col_dir.add_theme_constant_override("separation", 1)
     painel_dir.add_child(col_dir)
 
-    _relogio = ThemeFactory.rotulo("Dia 1/7 - 00:00", 19, ThemeFactory.COR_DESTAQUE)
+    _relogio = ThemeFactory.rotulo("Dia 1/7 - 00:00", 15, ThemeFactory.COR_DESTAQUE)
     _relogio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     col_dir.add_child(_relogio)
 
-    _local = ThemeFactory.rotulo("Andar 1: Cavernas dos Goblins", 13, ThemeFactory.COR_TEXTO)
+    _local = ThemeFactory.rotulo("Andar 1: Cavernas dos Goblins", 10, ThemeFactory.COR_TEXTO)
     _local.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     col_dir.add_child(_local)
 
-    _mov = ThemeFactory.rotulo("Mov: 4/4m", 13, Color(0.760, 0.720, 0.560))
+    var linha_mov_dif := HBoxContainer.new()
+    linha_mov_dif.add_theme_constant_override("separation", 8)
+    col_dir.add_child(linha_mov_dif)
+    _dificuldade = ThemeFactory.rotulo("Fácil", 10, ThemeFactory.COR_TEXTO_FRACO)
+    _dificuldade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    linha_mov_dif.add_child(_dificuldade)
+    _mov = ThemeFactory.rotulo("Mov: 4/4m", 11, Color(0.840, 0.780, 0.560))
     _mov.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    col_dir.add_child(_mov)
-
-    _dificuldade = ThemeFactory.rotulo("Fácil", 12, ThemeFactory.COR_TEXTO_FRACO)
-    _dificuldade.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    col_dir.add_child(_dificuldade)
+    linha_mov_dif.add_child(_mov)
 
     painel_dir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-    painel_dir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+    painel_dir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 
+    # --- AVISOS CENTRAIS TOPO ---
     var avisos := VBoxContainer.new()
-    avisos.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
+    avisos.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 10)
     avisos.add_theme_constant_override("separation", 2)
     avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(avisos)
 
-    _alerta = ThemeFactory.titulo("EXAUSTÃO SEVERA", 14, ThemeFactory.COR_ALERTA, 3)
+    _alerta = ThemeFactory.titulo("EXAUSTÃO SEVERA", 13, ThemeFactory.COR_ALERTA, 3)
     _alerta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _alerta.visible = false
     avisos.add_child(_alerta)
 
-    _combate = ThemeFactory.titulo("EM COMBATE", 13, Color(0.860, 0.340, 0.300), 4)
+    _combate = ThemeFactory.titulo("EM COMBATE", 12, Color(0.860, 0.340, 0.300), 4)
     _combate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _combate.visible = false
     avisos.add_child(_combate)
 
-    _cerco = ThemeFactory.titulo("FLANQUEADO!", 13, Color(0.900, 0.520, 0.300), 3)
+    _cerco = ThemeFactory.titulo("FLANQUEADO!", 12, Color(0.900, 0.520, 0.300), 3)
     _cerco.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _cerco.visible = false
     avisos.add_child(_cerco)
 
-    _durabilidade = ThemeFactory.titulo("", 12, Color(0.920, 0.800, 0.280), 2)
+    _durabilidade = ThemeFactory.titulo("", 11, Color(0.920, 0.800, 0.280), 2)
     _durabilidade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _durabilidade.visible = false
     avisos.add_child(_durabilidade)
 
-    # Rodapé fixo: log no canto inferior esquerdo e atalhos ao lado.
-    # Margens de 16px nunca são cortadas, em nenhuma resolução.
-    _rodape = VBoxContainer.new()
-    _rodape.name = "Rodape"
-    _rodape.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-    _rodape.offset_left = 16
-    _rodape.offset_right = -16
-    _rodape.offset_top = -148
-    _rodape.offset_bottom = -16
-    _rodape.alignment = BoxContainer.ALIGNMENT_END
-    _rodape.add_theme_constant_override("separation", 5)
-    _rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(_rodape)
-
-    _linha_rodape = HBoxContainer.new()
-    _linha_rodape.name = "LinhaInferior"
-    _linha_rodape.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _linha_rodape.add_theme_constant_override("separation", 14)
-    _linha_rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _rodape.add_child(_linha_rodape)
-
+    # --- LOG DISCRETO NO CANTO INFERIOR ESQUERDO ---
     _criar_log()
 
-    var dicas := ThemeFactory.rotulo(
-        "WASD / setas  mover · atacar   ·   Espaço  encerrar turno   ·   R  dormir   ·   F  fogueira   ·   C  ficha\n" +
-        "Q  poção (fora de combate)   ·   G  giz (Shift troca)   ·   E  interagir / desarmar   ·   M  mapa   ·   H  prece\nI  inventário   ·   B  largar mochila   ·   1-6  ações em combate",
-        9,
-        Color(0.470, 0.450, 0.410)
-    )
-    dicas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    dicas.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-    dicas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    dicas.size_flags_vertical = Control.SIZE_SHRINK_END
-    dicas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _linha_rodape.add_child(dicas)
+    # --- HOTBAR INFERIOR ÚNICA CENTRALIZADA (SEM TEXTO DE ATALHOS) ---
+    _criar_hotbar()
 
 
 func _criar_log() -> void:
     _log_painel = PanelContainer.new()
     _log_painel.name = "LogEventos"
-    _log_painel.custom_minimum_size = Vector2(330, 0)
-    _log_painel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-    _log_painel.size_flags_vertical = Control.SIZE_SHRINK_END
+    _log_painel.custom_minimum_size = Vector2(276, 0)
     _log_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _log_painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.78))
-    _linha_rodape.add_child(_log_painel)
+    _log_painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel(0.74))
+    _log_painel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+    add_child(_log_painel)
+
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", 1)
+    col.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _log_painel.add_child(col)
     for i in 3:
-        var l := ThemeFactory.rotulo("", 10, Color(0.560, 0.535, 0.495))
+        var l := ThemeFactory.rotulo("", 9, Color(0.620, 0.595, 0.545))
         l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-        l.custom_minimum_size = Vector2(0, 13)
+        l.custom_minimum_size = Vector2(0, 12)
+        l.mouse_filter = Control.MOUSE_FILTER_IGNORE
         col.add_child(l)
         _log_linhas.append(l)
     _log_painel.visible = false
+
+
+func _criar_hotbar() -> void:
+    _hotbar_painel = PanelContainer.new()
+    _hotbar_painel.name = "HotbarInferior"
+    _hotbar_painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.94))
+    add_child(_hotbar_painel)
+
+    var hb := HBoxContainer.new()
+    hb.add_theme_constant_override("separation", 6)
+    _hotbar_painel.add_child(hb)
+
+    var botoes_cfg := [
+        ["pocao", "Poção", "Q", "Beber Poção de Cura [Q] (fora de combate)", Color(0.46, 0.82, 0.52), false],
+        ["giz", "Giz", "X", "Marcar pedra com Giz [X] (Shift+X alterna símbolo)", Color(0.86, 0.84, 0.78), false],
+        ["acampar", "Acampar", "F", "Acampar / Descansar [F] — Acender Fogueira ou Dormir", Color(0.96, 0.64, 0.28), false],
+        ["menu", "Menu", "I", "Menu Unificado [I / TAB] — Inventário, Essências, Anatomia e Mapa", Color(0.88, 0.76, 0.44), false],
+        ["encerrar_turno", "Turno", "Espaço", "Encerrar Turno [Espaço]", Color(0.98, 0.84, 0.42), true],
+    ]
+
+    for cfg in botoes_cfg:
+        var aid: String = cfg[0]
+        var rotulo: String = cfg[1]
+        var tecla: String = cfg[2]
+        var dica: String = cfg[3]
+        var cor: Color = cfg[4]
+        var destaque: bool = cfg[5]
+
+        var btn := Button.new()
+        btn.name = "Btn_" + aid
+        btn.text = ""
+        btn.custom_minimum_size = Vector2(74, 58) if destaque else Vector2(58, 58)
+        btn.tooltip_text = dica
+        var fundo_n := Color(0.155, 0.115, 0.055, 0.96) if destaque else Color(0.048, 0.050, 0.064, 0.94)
+        var borda_n := ThemeFactory.COR_DESTAQUE if destaque else Color(0.32, 0.28, 0.22, 0.92)
+        btn.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(fundo_n, borda_n))
+        btn.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.20, 0.16, 0.09, 0.98), ThemeFactory.COR_DESTAQUE))
+        btn.add_theme_stylebox_override("pressed", ThemeFactory.estilo_botao(Color(0.12, 0.09, 0.05, 0.98), Color(1.0, 0.90, 0.56)))
+        var acao_ref := aid
+        btn.pressed.connect(func() -> void: acao_hotbar.emit(acao_ref))
+        hb.add_child(btn)
+        _hotbar_botoes[aid] = btn
+
+        var vb := VBoxContainer.new()
+        vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        vb.alignment = BoxContainer.ALIGNMENT_CENTER
+        vb.add_theme_constant_override("separation", 1)
+        vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        btn.add_child(vb)
+
+        var topo_k := HBoxContainer.new()
+        topo_k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.add_child(topo_k)
+
+        var lbl_k := ThemeFactory.rotulo("[%s]" % tecla, 8, Color(0.92, 0.82, 0.54) if destaque else Color(0.68, 0.64, 0.56))
+        lbl_k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        lbl_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        lbl_k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        topo_k.add_child(lbl_k)
+
+        var ic := TextureRect.new()
+        ic.texture = _gerar_icone_hotbar(aid, cor)
+        ic.custom_minimum_size = Vector2(22, 22)
+        ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+        ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+        ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.add_child(ic)
+
+        var lbl_b := ThemeFactory.rotulo(rotulo, 8, cor if destaque else ThemeFactory.COR_TEXTO)
+        lbl_b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        lbl_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.add_child(lbl_b)
+        _hotbar_badges[aid] = lbl_b
+
+    _posicionar_hotbar()
+
+
+func _posicionar_hotbar() -> void:
+    if _hotbar_painel == null:
+        return
+    _hotbar_painel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
 
 
 func _ajustar_margens() -> void:
@@ -301,17 +375,15 @@ func _ajustar_margens() -> void:
     if largura <= 1.0:
         largura = 1280.0
     if _painel_esq != null:
-        _painel_esq.custom_minimum_size.x = minf(clampf(largura * 0.32, 280.0, 372.0), largura - 32.0)
-        _painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+        _painel_esq.custom_minimum_size.x = minf(240.0, largura - 24.0)
+        _painel_esq.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 12)
     if _painel_dir != null:
-        _painel_dir.custom_minimum_size.x = minf(clampf(largura * 0.26, 260.0, 330.0), largura - 32.0)
-        _painel_dir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+        _painel_dir.custom_minimum_size.x = minf(228.0, largura - 24.0)
+        _painel_dir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
     if _log_painel != null:
-        _log_painel.custom_minimum_size.x = minf(clampf(largura * 0.26, 230.0, 340.0), largura - 40.0)
-    if _rodape != null:
-        _rodape.offset_left = 16
-        _rodape.offset_right = -16
-        _rodape.offset_bottom = -16
+        _log_painel.custom_minimum_size.x = minf(clampf(largura * 0.22, 220.0, 290.0), largura - 40.0)
+        _log_painel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+    _posicionar_hotbar()
 
 
 func registrar_evento(texto: String) -> void:
@@ -359,16 +431,29 @@ func atualizar(run) -> void:
 
     _definir("hp", p.hp_atual, p.hp_maximo(), "%d/%d" % [roundi(p.hp_atual), roundi(p.hp_maximo())])
     _definir("estamina", p.estamina_atual, p.estamina_maxima(), "%d/%d" % [roundi(p.estamina_atual), roundi(p.estamina_maxima())])
-    _definir("fome", s.fome, 100.0, "%.1f%%" % s.fome)
-    _definir("cansaco", s.cansaco, 100.0, "%.1f%%" % s.cansaco)
+
+    # Ícones compactos: Fome, Cansaço, Sanidade e Tocha
+    var lbl_fome: Label = _stat_labels["fome"]
+    lbl_fome.text = "%d%%" % roundi(s.fome)
+    lbl_fome.add_theme_color_override("font_color", Color(0.95, 0.36, 0.30) if s.fome <= 20.0 else Color(0.88, 0.62, 0.30))
+    (_stat_caixas["fome"] as Control).tooltip_text = "Fome: %.1f%%" % s.fome
+
+    var lbl_can: Label = _stat_labels["cansaco"]
+    lbl_can.text = "%d%%" % roundi(s.cansaco)
+    lbl_can.add_theme_color_override("font_color", Color(0.95, 0.38, 0.32) if s.cansaco >= 75.0 else Color(0.66, 0.56, 0.88))
+    (_stat_caixas["cansaco"] as Control).tooltip_text = "Cansaço: %.1f%%" % s.cansaco
+
     var nome_san := s.nome_faixa_sanidade()
-    var txt_san := "%.0f%% %s" % [s.sanidade, nome_san] if nome_san != "" else "%.1f%%" % s.sanidade
-    _definir("sanidade", s.sanidade, 100.0, txt_san)
-    (_valores["sanidade"] as Label).add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else ThemeFactory.COR_TEXTO)
+    var lbl_san: Label = _stat_labels["sanidade"]
+    lbl_san.text = "%d%%" % roundi(s.sanidade)
+    lbl_san.add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else Color(0.46, 0.80, 0.80))
+    (_stat_caixas["sanidade"] as Control).tooltip_text = "Sanidade: %.1f%%%s" % [s.sanidade, " (%s)" % nome_san if nome_san != "" else ""]
+
     var em_luz_nat: bool = run.iluminado_naturalmente(run.posicao)
-    var txt_tocha := "%.0f%% · Luz Nat." % s.tocha if em_luz_nat else "%.1f%%" % s.tocha
-    _definir("tocha", s.tocha, 100.0, txt_tocha)
-    (_valores["tocha"] as Label).add_theme_color_override("font_color", Color(0.76, 0.92, 0.80) if em_luz_nat else ThemeFactory.COR_TEXTO)
+    var lbl_toc: Label = _stat_labels["tocha"]
+    lbl_toc.text = "%d%%" % roundi(s.tocha)
+    lbl_toc.add_theme_color_override("font_color", Color(0.72, 0.94, 0.78) if em_luz_nat else Color(0.96, 0.66, 0.28))
+    (_stat_caixas["tocha"] as Control).tooltip_text = "Tocha: %.1f%%%s" % [s.tocha, " · Luz Natural" if em_luz_nat else ""]
 
     _atualizar_party_strip(run)
 
@@ -378,17 +463,25 @@ func atualizar(run) -> void:
     _dificuldade.text = run.nome_dificuldade()
     _alerta.visible = s.em_exaustao_severa()
 
-    var estilo := clampi(int(run.giz_estilo), 0, run.NOMES_GIZ.size() - 1)
-    _giz.text = "Giz: %d  [%s]" % [run.giz_usos, run.NOMES_GIZ[estilo]]
-    _pocoes.text = "%d  [Q]" % p.pocoes
-    _ferimentos.text = p.ferimentos_texto()
     if _anatomia != null:
         _anatomia.atualizar(p)
-    var texto_ess := "%d/%d  ·  Mochila %.1f/%d kg" % [p.essencias_preenchidas(), p.essencias_slots_max, p.peso_mochila(), roundi(p.capacidade_peso())]
-    if p.sobrecarregado():
-        texto_ess += "  ·  SOBRECARREGADO"
-    _ess_mochila.text = texto_ess
-    _ess_mochila.add_theme_color_override("font_color", Color(0.930, 0.430, 0.320) if p.sobrecarregado() else Color(0.760, 0.680, 0.460))
+
+    # Atualiza badges vivos da Hotbar inferior
+    if _hotbar_badges.has("pocao"):
+        (_hotbar_badges["pocao"] as Label).text = "Poção x%d" % p.pocoes
+        (_hotbar_botoes["pocao"] as Button).disabled = p.pocoes <= 0 or p.em_combate
+    if _hotbar_badges.has("giz"):
+        var estilo := clampi(int(run.giz_estilo), 0, run.NOMES_GIZ.size() - 1)
+        (_hotbar_badges["giz"] as Label).text = "Giz %d" % run.giz_usos
+        (_hotbar_botoes["giz"] as Button).tooltip_text = "Marcar pedra com Giz [X] (%d usos · símbolo: %s)" % [run.giz_usos, run.NOMES_GIZ[estilo]]
+    if _hotbar_badges.has("menu"):
+        var sobrec := p.sobrecarregado()
+        (_hotbar_badges["menu"] as Label).text = "PESO!" if sobrec else "Menu"
+        (_hotbar_badges["menu"] as Label).add_theme_color_override("font_color", Color(0.95, 0.40, 0.32) if sobrec else ThemeFactory.COR_TEXTO)
+        (_hotbar_botoes["menu"] as Button).tooltip_text = "Menu Unificado [I / TAB] · Essências %d/%d · Mochila %.1f/%d kg" % [
+            p.essencias_preenchidas(), p.essencias_slots_max, p.peso_mochila(), roundi(p.capacidade_peso())
+        ]
+
     _combate.visible = p.em_combate
     var estado_combate: CombatState = run.combate
     var adjacentes := 0
@@ -436,15 +529,128 @@ func _atualizar_party_strip(run) -> void:
         var ativo: bool = m == run.player
         var vivo: bool = m.esta_vivo()
         var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
-        b.text = "%d:%s %d%%" % [i + 1, m.nome.left(7), hp_pct] if vivo else "%d:%s †" % [i + 1, m.nome.left(6)]
+        b.text = "%d %d%%" % [i + 1, hp_pct] if vivo else "%d †" % (i + 1)
         b.icon = CharacterArt.textura_classe(m.classe_id)
         b.expand_icon = true
         b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
         b.disabled = not vivo
-        b.tooltip_text = "%s (%s) · HP %d/%d" % [m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo())]
+        b.tooltip_text = "[%d] %s (%s) · HP %d/%d" % [i + 1, m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo())]
         if not vivo:
             b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.08, 0.05, 0.05, 0.85), Color(0.32, 0.16, 0.16)))
         elif ativo:
             b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07, 0.96), ThemeFactory.COR_DESTAQUE))
         else:
             b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.06, 0.07, 0.09, 0.88), ThemeFactory.COR_BORDA))
+
+
+# ---------------------------------------------------------------- ícones pixel-art 12x12 / 16x16
+
+static func _gerar_icone_status(id: String, cor: Color) -> ImageTexture:
+    var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
+    img.fill(Color(0, 0, 0, 0))
+    var claro := cor.lightened(0.32)
+    var escuro := cor.darkened(0.35)
+    match id:
+        "fome":
+            # Coxa de carne / pão compacto
+            for y in range(3, 9):
+                for x in range(3, 9):
+                    img.set_pixel(x, y, cor)
+            img.set_pixel(4, 4, claro)
+            img.set_pixel(5, 4, claro)
+            img.set_pixel(9, 8, Color(0.92, 0.90, 0.84))
+            img.set_pixel(10, 9, Color(0.92, 0.90, 0.84))
+        "cansaco":
+            # Lua crescente / fadiga
+            for y in range(2, 10):
+                for x in range(3, 9):
+                    var d := Vector2(float(x) - 5.5, float(y) - 5.5).length()
+                    var d2 := Vector2(float(x) - 7.3, float(y) - 5.0).length()
+                    if d <= 3.6 and d2 >= 2.8:
+                        img.set_pixel(x, y, claro if y < 5 else cor)
+        "sanidade":
+            # Olho / mente
+            for x in range(2, 10):
+                img.set_pixel(x, 5, cor)
+                img.set_pixel(x, 6, cor)
+            for x in range(3, 9):
+                img.set_pixel(x, 4, escuro)
+                img.set_pixel(x, 7, escuro)
+            img.set_pixel(5, 5, claro)
+            img.set_pixel(6, 5, claro)
+            img.set_pixel(5, 6, claro)
+            img.set_pixel(6, 6, claro)
+        "tocha":
+            # Chama + cabo
+            for y in range(6, 11):
+                img.set_pixel(5, y, Color(0.50, 0.34, 0.18))
+                img.set_pixel(6, y, Color(0.42, 0.28, 0.14))
+            for y in range(2, 7):
+                for x in range(4, 8):
+                    img.set_pixel(x, y, cor)
+            img.set_pixel(5, 3, claro)
+            img.set_pixel(6, 4, claro)
+    return ImageTexture.create_from_image(img)
+
+
+static func _gerar_icone_hotbar(id: String, cor: Color) -> ImageTexture:
+    var img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+    img.fill(Color(0, 0, 0, 0))
+    var claro := cor.lightened(0.30)
+    var escuro := cor.darkened(0.35)
+    match id:
+        "pocao":
+            # Frasco de poção
+            for x in range(6, 10):
+                img.set_pixel(x, 2, Color(0.76, 0.62, 0.42))
+                img.set_pixel(x, 3, Color(0.84, 0.88, 0.92))
+                img.set_pixel(x, 4, Color(0.84, 0.88, 0.92))
+            for y in range(5, 13):
+                var rx := 3 if (y == 5 or y == 12) else 4
+                for x in range(8 - rx, 8 + rx):
+                    img.set_pixel(x, y, escuro if y > 10 else cor)
+            img.set_pixel(6, 7, claro)
+            img.set_pixel(6, 8, claro)
+        "giz":
+            # Símbolo X de giz
+            for i in range(3, 13):
+                img.set_pixel(i, i, claro)
+                img.set_pixel(mini(15, i + 1), i, cor)
+                img.set_pixel(15 - i, i, claro)
+                img.set_pixel(maxi(0, 14 - i), i, cor)
+        "acampar":
+            # Fogueira acesa
+            for x in range(3, 13):
+                img.set_pixel(x, 13, Color(0.46, 0.30, 0.16))
+                img.set_pixel(x, 12, Color(0.56, 0.36, 0.18))
+            for y in range(4, 12):
+                var half := maxi(1, floori(float(y - 2) / 2.2))
+                for x in range(8 - half, 8 + half):
+                    img.set_pixel(x, y, cor)
+            for y in range(7, 11):
+                img.set_pixel(7, y, claro)
+                img.set_pixel(8, y, claro)
+        "menu":
+            # Mochila / Grimório
+            for y in range(4, 14):
+                for x in range(3, 13):
+                    img.set_pixel(x, y, escuro if (x == 3 or x == 12 or y == 13) else cor)
+            for x in range(5, 11):
+                img.set_pixel(x, 3, claro)
+                img.set_pixel(x, 8, escuro)
+            img.set_pixel(7, 9, claro)
+            img.set_pixel(8, 9, claro)
+        "encerrar_turno":
+            # Ampulheta / próximo turno
+            for x in range(4, 12):
+                img.set_pixel(x, 2, claro)
+                img.set_pixel(x, 13, claro)
+            for y in range(3, 8):
+                var off := y - 2
+                for x in range(3 + off, 13 - off):
+                    img.set_pixel(x, y, cor)
+            for y in range(8, 13):
+                var off := 13 - y
+                for x in range(3 + off, 13 - off):
+                    img.set_pixel(x, y, claro if y >= 11 else escuro)
+    return ImageTexture.create_from_image(img)

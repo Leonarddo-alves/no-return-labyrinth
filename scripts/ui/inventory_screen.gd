@@ -7,20 +7,25 @@ extends Control
 signal alterado
 signal evento(texto: String)
 signal pedir_pocao
+signal pedir_largar_mochila
+signal tratamento_anatomico(parte_id: String, resultado: Dictionary)
 signal ruido_emitido(metros: float)
 signal equipar_mapa(entrada: Dictionary)
 signal descartar_mapa(entrada: Dictionary)
 
+const CENA_ANATOMIA := preload("res://scenes/ui/anatomy_ui.tscn")
+
 const ABAS := [
-	["equipamento", "Equipamento & Corpo"],
-	["essencias", "Essências & Ancião"],
-	["historico", "Títulos & Histórico"],
-	["guia", "Guia"],
+	["equipamento", "Inventário"],
+	["essencias", "Essências"],
+	["anatomia", "Ficha Anatômica"],
+	["mapa", "Mapa & Guia"],
 ]
 
 var _run
 var _rng := RandomNumberGenerator.new()
 var _aba_atual := "equipamento"
+var _pausou_jogo := false
 
 # Cabeçalho + Seletor de Party + Total Power
 var _lbl_identidade: Label
@@ -46,6 +51,7 @@ var _peso: Label
 var _tocha: Label
 var _estado: Label
 var _btn_auto_comida: Button
+var _btn_largar_mochila: Button
 
 # Aba 2: Essências & Ancião
 var _box_essencias: VBoxContainer
@@ -54,10 +60,14 @@ var _lbl_ess_nota: Label
 var _box_anciao: VBoxContainer
 var _lbl_anciao_status: Label
 
-# Aba 3: Títulos & Histórico
+# Aba 3: Ficha Anatômica detalhada & Histórico
+var _anatomia_detalhada: AnatomyUI
+var _box_partes_anatomia: VBoxContainer
 var _box_historico: VBoxContainer
 
-# Aba 4: Guia (seção dinâmica de preferências e nojos da party)
+# Aba 4: Mapa da Caverna & Guia (com preferências alimentares da party)
+var _mapa_visor: TextureRect
+var _lbl_mapa_status: Label
 var _box_guia_paladar: VBoxContainer
 
 # Tooltip flutuante comparativo
@@ -65,10 +75,19 @@ var _tooltip: ItemTooltipPanel
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_montar()
+
+
+func _exit_tree() -> void:
+	if _pausou_jogo:
+		_pausou_jogo = false
+		var arvore := get_tree()
+		if arvore != null:
+			arvore.paused = false
 
 
 func _montar() -> void:
@@ -110,8 +129,8 @@ func _montar() -> void:
 	badge_pwr.add_child(_lbl_total_power)
 
 	var fechar := Button.new()
-	fechar.text = "Fechar (I / C / Esc)"
-	fechar.custom_minimum_size = Vector2(142, 30)
+	fechar.text = "Fechar (I / TAB / Esc)"
+	fechar.custom_minimum_size = Vector2(158, 30)
 	fechar.add_theme_font_size_override("font_size", 10)
 	fechar.pressed.connect(fechar_tela)
 	cab.add_child(fechar)
@@ -138,7 +157,7 @@ func _montar() -> void:
 		var ba := Button.new()
 		ba.text = anome
 		ba.clip_text = false
-		ba.custom_minimum_size = Vector2(76, 36) if aid == "guia" else Vector2(0, 36)
+		ba.custom_minimum_size = Vector2(96, 36)
 		ba.add_theme_font_size_override("font_size", 11)
 		ba.pressed.connect(func() -> void: selecionar_aba(aid))
 		abas_box.add_child(ba)
@@ -260,10 +279,19 @@ func _montar_aba_equipamento() -> void:
 	_tocha = ThemeFactory.rotulo("", 11, ThemeFactory.COR_TEXTO_FRACO)
 	rodape.add_child(_tocha)
 	_btn_auto_comida = Button.new()
-	_btn_auto_comida.custom_minimum_size = Vector2(204, 26)
+	_btn_auto_comida.custom_minimum_size = Vector2(194, 26)
 	_btn_auto_comida.add_theme_font_size_override("font_size", 10)
 	_btn_auto_comida.pressed.connect(_alternar_auto_comida)
 	rodape.add_child(_btn_auto_comida)
+
+	_btn_largar_mochila = Button.new()
+	_btn_largar_mochila.text = "Largar Mochila [B]"
+	_btn_largar_mochila.custom_minimum_size = Vector2(138, 26)
+	_btn_largar_mochila.add_theme_font_size_override("font_size", 10)
+	_btn_largar_mochila.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.06, 0.05, 0.94), Color(0.68, 0.34, 0.26)))
+	_btn_largar_mochila.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.22, 0.09, 0.07, 0.98), Color(0.92, 0.48, 0.36)))
+	_btn_largar_mochila.pressed.connect(_ao_clicar_largar_mochila)
+	rodape.add_child(_btn_largar_mochila)
 
 	_estado = ThemeFactory.rotulo("", 11, ThemeFactory.COR_ALERTA)
 	raiz.add_child(_estado)
@@ -341,17 +369,54 @@ func _montar_aba_essencias() -> void:
 
 
 func _montar_aba_historico() -> void:
-	var p := PanelContainer.new()
-	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	p.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
-	p.visible = false
-	_container_abas.add_child(p)
-	_painel_aba_hist = p
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.add_theme_constant_override("separation", 14)
+	h.visible = false
+	_container_abas.add_child(h)
+	_painel_aba_hist = h
+
+	# Coluna Esquerda: Ficha Anatômica interativa completa + detalhe das 6 regiões
+	var p_anat := PanelContainer.new()
+	p_anat.custom_minimum_size = Vector2(360, 0)
+	p_anat.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_anat.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	h.add_child(p_anat)
+
+	var col_a := VBoxContainer.new()
+	col_a.add_theme_constant_override("separation", 8)
+	p_anat.add_child(col_a)
+
+	col_a.add_child(ThemeFactory.titulo("ANATOMIA DETALHADA (CLIQUE PARA TRATAR)", 11, ThemeFactory.COR_DESTAQUE, 2))
+	_anatomia_detalhada = CENA_ANATOMIA.instantiate() as AnatomyUI
+	_anatomia_detalhada.configurar_compacto(false)
+	_anatomia_detalhada.tratamento_aplicado.connect(func(parte_id: String, res: Dictionary) -> void:
+		tratamento_anatomico.emit(parte_id, res)
+		_depois()
+	)
+	col_a.add_child(_anatomia_detalhada)
+
+	col_a.add_child(HSeparator.new())
+	var sc_p := ScrollContainer.new()
+	sc_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc_p.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col_a.add_child(sc_p)
+	_box_partes_anatomia = VBoxContainer.new()
+	_box_partes_anatomia.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_partes_anatomia.add_theme_constant_override("separation", 4)
+	sc_p.add_child(_box_partes_anatomia)
+
+	# Coluna Direita: Identidade, Bestiário, Cicatrizes e Histórico
+	var p_hist := PanelContainer.new()
+	p_hist.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_hist.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_hist.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	h.add_child(p_hist)
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	p.add_child(sc)
+	p_hist.add_child(sc)
 
 	_box_historico = VBoxContainer.new()
 	_box_historico.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -360,12 +425,50 @@ func _montar_aba_historico() -> void:
 
 
 func _montar_aba_guia() -> void:
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.add_theme_constant_override("separation", 14)
+	h.visible = false
+	_container_abas.add_child(h)
+	_painel_aba_guia = h
+
+	# Coluna Esquerda: Mapa da Expedição ao vivo
+	var p_mapa := PanelContainer.new()
+	p_mapa.custom_minimum_size = Vector2(360, 0)
+	p_mapa.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p_mapa.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
+	h.add_child(p_mapa)
+
+	var col_m := VBoxContainer.new()
+	col_m.add_theme_constant_override("separation", 8)
+	p_mapa.add_child(col_m)
+
+	col_m.add_child(ThemeFactory.titulo("MAPA DA EXPEDIÇÃO", 12, ThemeFactory.COR_DESTAQUE, 2))
+	_lbl_mapa_status = ThemeFactory.rotulo("Na Cidade — entre no Labirinto para mapear o Andar 1.", 10, ThemeFactory.COR_TEXTO_FRACO)
+	_lbl_mapa_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col_m.add_child(_lbl_mapa_status)
+
+	var moldura_m := PanelContainer.new()
+	moldura_m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	moldura_m.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.018, 0.020, 0.028, 0.96), ThemeFactory.COR_BORDA))
+	col_m.add_child(moldura_m)
+
+	_mapa_visor = TextureRect.new()
+	_mapa_visor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mapa_visor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mapa_visor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	moldura_m.add_child(_mapa_visor)
+
+	var legenda_m := ThemeFactory.rotulo("Dourado: Você · Branco: Giz · Laranja: Fogueira · Cinza: Chão explorado", 9, ThemeFactory.COR_TEXTO_FRACO)
+	legenda_m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col_m.add_child(legenda_m)
+
+	# Coluna Direita: Guia & Preferências Alimentares da Party
 	var p := PanelContainer.new()
-	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	p.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_interno())
-	p.visible = false
-	_container_abas.add_child(p)
-	_painel_aba_guia = p
+	h.add_child(p)
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -425,32 +528,51 @@ func _montar_aba_guia() -> void:
 func _input(ev: InputEvent) -> void:
 	if not visible:
 		return
-	if ev.is_action_pressed("ui_cancel") or ev.is_action_pressed("inventario") or ev.is_action_pressed("ficha"):
+	var eh_tab := ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo and (ev as InputEventKey).keycode == KEY_TAB
+	if ev.is_action_pressed("ui_cancel") or ev.is_action_pressed("inventario") or ev.is_action_pressed("ficha") or eh_tab:
 		fechar_tela()
 		get_viewport().set_input_as_handled()
 
 
+func _normalizar_aba(aba_id: String) -> String:
+	if aba_id == "historico":
+		return "anatomia"
+	if aba_id == "guia":
+		return "mapa"
+	return aba_id
+
+
 func alternar(run, aba_inicial := "equipamento") -> void:
-	if visible and _aba_atual == aba_inicial:
+	var alvo := _normalizar_aba(aba_inicial)
+	if visible and _aba_atual == alvo:
 		fechar_tela()
 	else:
-		abrir(run, aba_inicial)
+		abrir(run, alvo)
 
 
 func abrir(run, aba_inicial := "equipamento") -> void:
 	_run = run
-	_aba_atual = aba_inicial
+	_aba_atual = _normalizar_aba(aba_inicial)
 	visible = true
+	var arvore := get_tree()
+	if arvore != null and not arvore.paused:
+		_pausou_jogo = true
+		arvore.paused = true
 	atualizar()
 
 
 func fechar_tela() -> void:
 	visible = false
 	_ocultar_tooltip()
+	if _pausou_jogo:
+		_pausou_jogo = false
+		var arvore := get_tree()
+		if arvore != null:
+			arvore.paused = false
 
 
 func selecionar_aba(aba_id: String) -> void:
-	_aba_atual = aba_id
+	_aba_atual = _normalizar_aba(aba_id)
 	_ocultar_tooltip()
 	atualizar()
 
@@ -474,17 +596,17 @@ func atualizar() -> void:
 
 	_painel_aba_equip.visible = _aba_atual == "equipamento"
 	_painel_aba_ess.visible = _aba_atual == "essencias"
-	_painel_aba_hist.visible = _aba_atual == "historico"
-	_painel_aba_guia.visible = _aba_atual == "guia"
+	_painel_aba_hist.visible = _aba_atual == "anatomia"
+	_painel_aba_guia.visible = _aba_atual == "mapa"
 
 	match _aba_atual:
 		"equipamento":
 			_atualizar_aba_equipamento(p)
 		"essencias":
 			_atualizar_aba_essencias(p)
-		"historico":
+		"anatomia":
 			_atualizar_aba_historico(p)
-		"guia":
+		"mapa":
 			_atualizar_aba_guia()
 
 
@@ -558,6 +680,7 @@ func _atualizar_botoes_abas() -> void:
 
 
 func _atualizar_aba_guia() -> void:
+	_atualizar_mapa_unificado()
 	if _box_guia_paladar == null or _run == null:
 		return
 	for filho in _box_guia_paladar.get_children():
@@ -625,6 +748,56 @@ func _atualizar_aba_guia() -> void:
 		lbl_nojo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl_nojo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		linha_pref.add_child(lbl_nojo)
+
+
+func _atualizar_mapa_unificado() -> void:
+	if _mapa_visor == null or _lbl_mapa_status == null or _run == null:
+		return
+	var mapa_cav: Caverna = _run.caverna
+	var nevoa: FogOfWar = _run.nevoa
+	if mapa_cav == null or nevoa == null or bool(_run.em_cidade):
+		_mapa_visor.texture = null
+		_lbl_mapa_status.text = "Você está no Refúgio da Cidade. Entre no Labirinto para explorar e mapear o Andar 1."
+		return
+	var w := mapa_cav.largura
+	var h := mapa_cav.altura
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.014, 0.015, 0.022, 1.0))
+	var cont_expl := 0
+	for y in h:
+		for x in w:
+			var cel := Vector2i(x, y)
+			if not nevoa.explorado_em(cel):
+				continue
+			cont_expl += 1
+			var t := mapa_cav.get_celula(cel)
+			if t == Caverna.Celula.ROCHA:
+				img.set_pixel(x, y, Color(0.08, 0.085, 0.10, 1.0))
+			elif t == Caverna.Celula.ESTALAGMITE:
+				img.set_pixel(x, y, Color(0.22, 0.23, 0.27, 1.0))
+			else:
+				img.set_pixel(x, y, Color(0.36, 0.39, 0.45, 1.0))
+	for c_raw in _run.marcas:
+		var cm := Vector2i(c_raw)
+		if cm.x >= 0 and cm.x < w and cm.y >= 0 and cm.y < h:
+			img.set_pixel(cm.x, cm.y, Color(0.95, 0.94, 0.90, 1.0))
+	for fog in _run.fogueiras:
+		var cf := Vector2i(fog.get("celula", Vector2i(-1, -1)))
+		if cf.x >= 0 and cf.x < w and cf.y >= 0 and cf.y < h:
+			img.set_pixel(cf.x, cf.y, Color(1.0, 0.56, 0.18, 1.0))
+	var pos_p: Vector2i = _run.posicao
+	if pos_p.x >= 0 and pos_p.x < w and pos_p.y >= 0 and pos_p.y < h:
+		img.set_pixel(pos_p.x, pos_p.y, Color(1.0, 0.84, 0.34, 1.0))
+	_mapa_visor.texture = ImageTexture.create_from_image(img)
+	var papel_mapa := "Mapa de Giz ao vivo" if _run.eh_patrulheiro() else "Cartografia da Expedição"
+	_lbl_mapa_status.text = "%s · Andar %d (%s) · %d células exploradas · Giz: %d" % [
+		papel_mapa, int(_run.andar), String(_run.local_nome), cont_expl, int(_run.giz_usos)
+	]
+
+
+func _ao_clicar_largar_mochila() -> void:
+	fechar_tela()
+	pedir_largar_mochila.emit()
 
 
 func _atualizar_aba_equipamento(p: PlayerCharacter) -> void:
@@ -700,6 +873,10 @@ func _atualizar_aba_equipamento(p: PlayerCharacter) -> void:
 	var auto_on := bool(_run.comida_automatica)
 	var modo_c := "Arriscada" if bool(_run.comida_auto_arriscada) else "Segura"
 	_btn_auto_comida.text = ("Auto-Comida: ON (≤%d%% · %s)" % [int(_run.limiar_fome_auto), modo_c]) if auto_on else "Auto-Comida: OFF"
+	if _btn_largar_mochila != null:
+		var tem_largada := not Dictionary(_run.mochila_largada).is_empty()
+		_btn_largar_mochila.text = "Recolher Mochila" if tem_largada else "Largar Mochila [B]"
+		_btn_largar_mochila.disabled = bool(_run.em_cidade) or (not tem_largada and inv.mochila.is_empty())
 
 	var avisos: Array[String] = []
 	if p.sobrecarregado():
@@ -731,7 +908,15 @@ func _atualizar_aba_essencias(p: PlayerCharacter) -> void:
 			v.add_child(ThemeFactory.rotulo("Slot %d  ·  Vazio" % (i + 1), 11, ThemeFactory.COR_TEXTO_FRACO))
 		else:
 			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 6)
 			v.add_child(h)
+			var ic_ess := TextureRect.new()
+			ic_ess.texture = EssenceDrop.textura_raridade(EssenceDrop.raridade_por_essencia(eid))
+			ic_ess.custom_minimum_size = Vector2(20, 24)
+			ic_ess.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic_ess.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic_ess.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			h.add_child(ic_ess)
 			var ln := ThemeFactory.rotulo("Slot %d  ·  %s [%s]" % [i + 1, EssenciaDB.nome(eid), EssenciaDB.rank(eid)], 11, EssenciaDB.cor_rank(eid))
 			ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			h.add_child(ln)
@@ -803,6 +988,25 @@ func _atualizar_aba_essencias(p: PlayerCharacter) -> void:
 
 
 func _atualizar_aba_historico(p: PlayerCharacter) -> void:
+	if _anatomia_detalhada != null:
+		_anatomia_detalhada.atualizar(p)
+	if _box_partes_anatomia != null:
+		for filho in _box_partes_anatomia.get_children():
+			_box_partes_anatomia.remove_child(filho)
+			filho.queue_free()
+		for pid_v in PlayerCharacter.PARTES_ANATOMICAS:
+			var pid := String(pid_v)
+			var est := p.estado_anatomico(pid)
+			var nv := String(est.get("nivel", "intacto"))
+			var cor_txt := Color(0.56, 0.84, 0.56)
+			if nv == "amputado" or nv == "critico":
+				cor_txt = Color(0.95, 0.36, 0.32)
+			elif nv == "ferido":
+				cor_txt = Color(0.95, 0.72, 0.28)
+			var l_p := ThemeFactory.rotulo("• " + String(est.get("detalhe", "")), 10, cor_txt)
+			l_p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_box_partes_anatomia.add_child(l_p)
+
 	for filho in _box_historico.get_children():
 		_box_historico.remove_child(filho)
 		filho.queue_free()

@@ -5,10 +5,14 @@ extends Node2D
 
 const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
+const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const LIMITES_SANTUARIO := Rect2(26.0, 26.0, 1388.0, 752.0)
 const POS_INICIAL_JOGADOR := Vector2(720.0, 686.0)
-const BASE_Y_ANCIAO := -18.0
+const BASE_Y_ANCIAO := -26.0
 const ESCALA_ANCIAO := 0.64
+
+## Multiplicador de escala somente para o Ancião (ajuste no Inspetor, ex: 1.75 ou 2.0)
+@export var escala_anciao: float = 1.75
 
 @onready var world: Node2D = $World
 @onready var mapa_santuario: Sprite2D = $World/ChaoLayer/MapaSantuario
@@ -51,6 +55,7 @@ var _modal_retrato: TextureRect
 var _modal_fala: Label
 var _modal_seletor_party: HBoxContainer
 var _modal_conteudo: VBoxContainer
+var _tutorial: TutorialOverlay
 
 
 func _ready() -> void:
@@ -83,8 +88,13 @@ func _ready() -> void:
 
 	anciao_sombra.texture = PixelArt.gerar_sombra()
 	anciao_sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	anciao_sombra.scale = Vector2(1.45, 1.15)
+	var esc_atual := _escala_final_anciao()
+	anciao_sombra.scale = Vector2(1.45, 1.15) * maxf(1.0, escala_anciao * 0.82)
 	anciao_sombra.modulate = Color(1, 1, 1, 0.72)
+	anciao_npc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anciao_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anciao_corpo.scale = Vector2(esc_atual, esc_atual)
+	anciao_corpo.position = Vector2(0.0, BASE_Y_ANCIAO * esc_atual)
 
 	_construir_ui()
 	_conectar_areas()
@@ -95,9 +105,16 @@ func _ready() -> void:
 		String(d.get("titulo", "Santuário")),
 		String(d.get("anciao_nome", "Ancião")),
 	])
+	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
+	add_child(_tutorial)
+	_tutorial.mostrar_etapa_se_pendente(0)
 
 
 # ---------------------------------------------------------------- configuração modular do santuário
+
+func _escala_final_anciao() -> float:
+	return ESCALA_ANCIAO * maxf(0.5, escala_anciao)
+
 
 func _aplicar_classe_santuario(classe_id: String) -> void:
 	_classe_atual = CharacterArt.normalizar_classe(classe_id)
@@ -114,10 +131,11 @@ func _aplicar_classe_santuario(classe_id: String) -> void:
 
 	var tex_elder := ElderArt.textura_anciao(_classe_atual)
 	if tex_elder != null:
+		var esc := _escala_final_anciao()
 		anciao_corpo.texture = tex_elder
 		anciao_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		anciao_corpo.position = Vector2(0.0, BASE_Y_ANCIAO)
-		anciao_corpo.scale = Vector2(ESCALA_ANCIAO, ESCALA_ANCIAO)
+		anciao_corpo.position = Vector2(0.0, BASE_Y_ANCIAO * esc)
+		anciao_corpo.scale = Vector2(esc, esc)
 
 	_reconstruir_fogos_e_placas(d)
 
@@ -158,7 +176,8 @@ func _reconstruir_fogos_e_placas(d: Dictionary) -> void:
 	_luz_altar.shadow_enabled = false
 	world.add_child(_luz_altar)
 
-	_adicionar_placa(Vector2(720.0, 504.0), String(d.get("anciao_nome", "Ancião")), "[E] Caminhos do Ancião", cor_tema)
+	var y_placa_anciao := 568.0 - 58.0 * _escala_final_anciao() - 18.0
+	_adicionar_placa(Vector2(720.0, y_placa_anciao), String(d.get("anciao_nome", "Ancião")), "[E] Caminhos do Ancião", cor_tema)
 	_adicionar_placa(Vector2(720.0, 742.0), "RETORNO À CIDADE", "[E] Voltar à Praça", Color(0.86, 0.88, 0.94))
 
 
@@ -455,6 +474,8 @@ func _mostrar_mensagem(texto: String) -> void:
 # ---------------------------------------------------------------- modal dos Caminhos do Ancião
 
 func abrir_dialogo_anciao() -> void:
+	if _tutorial != null:
+		_tutorial.concluir_etapa(0)
 	_modal_fundo.visible = true
 	_atualizar_prompt()
 	_reconstruir_modal_anciao()
@@ -597,11 +618,12 @@ func _evoluir_caminho(p: PlayerCharacter) -> void:
 
 func _process(delta: float) -> void:
 	_tempo += delta
-	# Respiração idle suave do Ancião
+	# Respiração idle suave do Ancião (respeitando @export escala_anciao)
 	if anciao_corpo != null:
+		var esc := _escala_final_anciao()
 		var resp := sin(_tempo * 2.2)
-		anciao_corpo.position.y = BASE_Y_ANCIAO + resp * 1.15
-		anciao_corpo.scale = Vector2(ESCALA_ANCIAO, ESCALA_ANCIAO * (1.0 + resp * 0.018))
+		anciao_corpo.position.y = BASE_Y_ANCIAO * esc + resp * 1.15
+		anciao_corpo.scale = Vector2(esc, esc * (1.0 + resp * 0.018))
 
 	# Pulso suave nas runas do altar central
 	if _luz_altar != null:
@@ -646,7 +668,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 			retornar_a_cidade()
 		get_viewport().set_input_as_handled()
 		return
-	if evento.is_action_pressed("inventario"):
+	var eh_tab := evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_TAB
+	if evento.is_action_pressed("inventario") or eh_tab:
 		if _modal_fundo.visible:
 			return
 		if ficha.visible:

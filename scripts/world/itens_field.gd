@@ -2,6 +2,8 @@ class_name ItensField
 extends Node2D
 ## Orbes de Essência, saques, mochila largada, Pontos de Interesse (POIs) e vultos alucinatórios.
 
+const CENA_ESSENCE_DROP := preload("res://scenes/world/essence_drop.tscn")
+
 var _mapa: Caverna
 var _run
 var _tempo := 0.0
@@ -43,14 +45,6 @@ func configurar(mapa: Caverna, run) -> void:
 
 func _process(delta: float) -> void:
 	_tempo += delta
-	var pulso := 1.0 + 0.10 * sin(_tempo * 4.4)
-	for no in _orbes.values():
-		if no == null or not is_instance_valid(no):
-			continue
-		var nucleo: Node2D = no.get_node_or_null("Nucleo")
-		if nucleo != null:
-			nucleo.scale = Vector2(pulso, pulso)
-			nucleo.position.y = -4.0 + sin(_tempo * 2.6) * 1.6
 	for idx in _vultos_nos.size():
 		var v := _vultos_nos[idx]
 		if v == null or not is_instance_valid(v):
@@ -118,40 +112,25 @@ func sincronizar(run) -> void:
 
 
 func _criar_orbe(orbe: Dictionary) -> Node2D:
-	var no := Node2D.new()
+	var ess_id := String(orbe.get("id", ""))
+	var rar := EssenceDrop.raridade_por_essencia(ess_id)
+	var no := CENA_ESSENCE_DROP.instantiate() as EssenceDrop
 	no.name = "Orbe"
 	no.z_index = 2
-	var nucleo := Node2D.new()
-	nucleo.name = "Nucleo"
-	no.add_child(nucleo)
-
-	var brilho := Sprite2D.new()
-	brilho.name = "Brilho"
-	brilho.texture = _tex_orbe
-	brilho.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	brilho.scale = Vector2(2.4, 2.4)
-	brilho.modulate = EssenciaDB.cor_rank(String(orbe.get("id", "")))
-	brilho.modulate.a = 0.72
-	nucleo.add_child(brilho)
-
-	var centro := Sprite2D.new()
-	centro.name = "Centro"
-	centro.texture = _tex_orbe
-	centro.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	centro.scale = Vector2(0.85, 0.85)
-	centro.modulate = Color(1.0, 0.97, 0.88, 1.0)
-	nucleo.add_child(centro)
+	no.remover_fundo_preto = true
+	no.definir_raridade(rar)
+	no.definir_escala_sprite(Vector2(0.56, 0.56))
 
 	var contador := Label.new()
 	contador.name = "Contador"
-	contador.text = "20m"
+	contador.text = "60m"
 	contador.add_theme_font_size_override("font_size", 9)
-	contador.add_theme_color_override("font_color", Color(0.93, 0.90, 0.78))
+	contador.add_theme_color_override("font_color", EssenciaDB.cor_rank(ess_id).lightened(0.25))
 	contador.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
 	contador.add_theme_constant_override("outline_size", 4)
 	contador.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	contador.custom_minimum_size = Vector2(64, 0)
-	contador.position = Vector2(-32, -30)
+	contador.position = Vector2(-32, -34)
 	contador.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	no.add_child(contador)
 

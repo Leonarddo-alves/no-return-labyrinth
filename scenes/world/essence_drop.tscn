@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/essence_drop.gd" id="1_drop"]
+
+[sub_resource type="CircleShape2D" id="Shape_Essencia"]
+radius = 16.0
+
+[node name="EssenceDrop" type="Area2D" node_paths=PackedStringArray("sprite_essencia")]
+script = ExtResource("1_drop")
+sprite_essencia = NodePath("SpriteEssencia")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("Shape_Essencia")
+
+[node name="SpriteEssencia" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(0, -6)
+hframes = 5
+vframes = 1

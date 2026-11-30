@@ -8,6 +8,7 @@ signal fechado
 
 var _run
 var _orbe: Dictionary = {}
+var _icone: TextureRect
 var _nome: Label
 var _rank: Label
 var _info: Label
@@ -46,6 +47,14 @@ func _montar() -> void:
     var tit := ThemeFactory.titulo("ESSÊNCIA FLUTUANTE", 13, ThemeFactory.COR_TEXTO_FRACO, 3)
     tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(tit)
+
+    _icone = TextureRect.new()
+    _icone.custom_minimum_size = Vector2(56, 68)
+    _icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    _icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    _icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    _icone.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    col.add_child(_icone)
 
     _nome = ThemeFactory.rotulo("", 21, ThemeFactory.COR_DESTAQUE)
     _nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -117,6 +126,8 @@ func abrir(run, orbe: Dictionary) -> void:
     var p: PlayerCharacter = _run.player
     var id := String(_orbe.get("id", ""))
     var rank := EssenciaDB.rank(id)
+    if _icone != null:
+        _icone.texture = EssenceDrop.textura_raridade(EssenceDrop.raridade_por_essencia(id))
     _nome.text = EssenciaDB.nome(id)
     _nome.add_theme_color_override("font_color", EssenciaDB.cor_rank(id))
     var mins := maxi(0, int(_run.minutos_orbe(_orbe)))

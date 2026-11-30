@@ -1,0 +1,61 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/tutorial_overlay.gd" id="1_tut"]
+
+[node name="TutorialOverlay" type="CanvasLayer"]
+process_mode = 3
+layer = 12
+script = ExtResource("1_tut")
+
+[node name="FundoPausa" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.008, 0.009, 0.015, 0.56)
+
+[node name="PainelDica" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -170.0
+offset_right = 260.0
+offset_bottom = -28.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="PainelDica"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Cabecalho" type="HBoxContainer" parent="PainelDica/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Titulo" type="Label" parent="PainelDica/VBox/Cabecalho"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "1. O Santuário"
+
+[node name="BtnPular" type="Button" parent="PainelDica/VBox/Cabecalho"]
+layout_mode = 2
+text = "Pular Tutorial"
+flat = true
+
+[node name="Texto" type="Label" parent="PainelDica/VBox"]
+layout_mode = 2
+text = "Mova-se até o Ancião Kaelen e pressione [E] para iniciar sua preparação."
+autowrap_mode = 3
+
+[node name="BtnEntendi" type="Button" parent="PainelDica/VBox"]
+visible = false
+custom_minimum_size = Vector2(128, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Entendi"

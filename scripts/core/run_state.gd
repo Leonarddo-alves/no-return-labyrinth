@@ -77,6 +77,10 @@ var bau_cidade: Array[Dictionary] = []
 var santuario_classe_id := "guerreiro"
 var retornando_do_santuario := false
 
+# Estado persistente do Tutorial contextual (4 etapas)
+var tutorial_ativo := true
+var tutorial_etapas_vistas: Dictionary = {}
+
 
 func _ready() -> void:
 	carregar_configuracoes()
@@ -90,6 +94,7 @@ func carregar_configuracoes() -> void:
 	comida_automatica = bool(cfg.get_value("gameplay", "comida_automatica", false))
 	limiar_fome_auto = clampi(int(cfg.get_value("gameplay", "limiar_fome_auto", 35)), 10, 80)
 	comida_auto_arriscada = bool(cfg.get_value("gameplay", "comida_auto_arriscada", false))
+	tutorial_ativo = bool(cfg.get_value("gameplay", "tutorial_ativo", true))
 
 
 func salvar_configuracoes() -> void:
@@ -98,7 +103,21 @@ func salvar_configuracoes() -> void:
 	cfg.set_value("gameplay", "comida_automatica", comida_automatica)
 	cfg.set_value("gameplay", "limiar_fome_auto", clampi(limiar_fome_auto, 10, 80))
 	cfg.set_value("gameplay", "comida_auto_arriscada", comida_auto_arriscada)
+	cfg.set_value("gameplay", "tutorial_ativo", tutorial_ativo)
 	cfg.save(CONFIG_CAMINHO)
+
+
+func tutorial_etapa_pendente(indice: int) -> bool:
+	return tutorial_ativo and not bool(tutorial_etapas_vistas.get(indice, false))
+
+
+func marcar_tutorial_etapa(indice: int) -> void:
+	tutorial_etapas_vistas[indice] = true
+
+
+func desativar_tutorial() -> void:
+	tutorial_ativo = false
+	salvar_configuracoes()
 
 
 func iniciar_run() -> void:

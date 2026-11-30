@@ -7,11 +7,13 @@ extends PanelContainer
 signal tratamento_aplicado(parte_id: String, resultado: Dictionary)
 
 @export var modo_compacto: bool = false
+@export var modo_miniatura: bool = false
 
 var _player: PlayerCharacter = null
 var _hover_parte: String = ""
 var _classe_retrato: String = ""
 
+var _cabecalho_box: HBoxContainer
 var _retrato: TextureRect
 var _lbl_cabecalho: Label
 var _lbl_classe: Label
@@ -30,9 +32,42 @@ func _ready() -> void:
 
 func configurar_compacto(ativo: bool) -> void:
 	modo_compacto = ativo
+	modo_miniatura = false
+	_aplicar_dimensoes_modo()
+
+
+func configurar_miniatura(ativo: bool) -> void:
+	modo_miniatura = ativo
+	if ativo:
+		modo_compacto = true
+	_aplicar_dimensoes_modo()
+
+
+func _aplicar_dimensoes_modo() -> void:
+	if _cabecalho_box != null:
+		_cabecalho_box.visible = not modo_miniatura
+	if _lbl_dica != null:
+		_lbl_dica.visible = not modo_miniatura
+	if modo_miniatura:
+		var est_min := StyleBoxFlat.new()
+		est_min.bg_color = Color(0.032, 0.034, 0.044, 0.90)
+		est_min.border_color = Color(0.42, 0.34, 0.22, 0.80)
+		est_min.set_border_width_all(1)
+		est_min.set_corner_radius_all(3)
+		est_min.content_margin_left = 3
+		est_min.content_margin_right = 3
+		est_min.content_margin_top = 3
+		est_min.content_margin_bottom = 3
+		add_theme_stylebox_override("panel", est_min)
+		if _canvas != null:
+			_canvas.custom_minimum_size = Vector2(68, 84)
+		custom_minimum_size = Vector2(74, 90)
+	else:
+		if _canvas != null:
+			_canvas.custom_minimum_size = Vector2(184, 118) if modo_compacto else Vector2(204, 140)
+		custom_minimum_size = Vector2(206, 172) if modo_compacto else Vector2(224, 196)
 	if _canvas != null:
-		_canvas.custom_minimum_size = Vector2(184, 118) if modo_compacto else Vector2(204, 140)
-	custom_minimum_size = Vector2(206, 172) if modo_compacto else Vector2(224, 196)
+		_canvas.queue_redraw()
 
 
 func _construir_layout() -> void:
@@ -56,6 +91,7 @@ func _construir_layout() -> void:
 	# Cabeçalho: Retrato + Nome & Classe ativa + contador de Bandagens
 	var cab := HBoxContainer.new()
 	cab.add_theme_constant_override("separation", 6)
+	_cabecalho_box = cab
 	col.add_child(cab)
 
 	_retrato = TextureRect.new()
@@ -138,7 +174,7 @@ func _construir_layout() -> void:
 	_tooltip_acao.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb_tip.add_child(_tooltip_acao)
 
-	configurar_compacto(modo_compacto)
+	_aplicar_dimensoes_modo()
 
 
 func atualizar(p: PlayerCharacter) -> void:
@@ -188,11 +224,12 @@ func atualizar(p: PlayerCharacter) -> void:
 # ---------------------------------------------------------------- geometria das 6 partes
 
 func _retangulos_partes() -> Dictionary:
-	var tam := _canvas.size if _canvas != null and _canvas.size.x > 20.0 else Vector2(184.0, 118.0)
+	var padrao := Vector2(68.0, 84.0) if modo_miniatura else Vector2(184.0, 118.0)
+	var tam := _canvas.size if _canvas != null and _canvas.size.x > 20.0 else padrao
 	var cx := tam.x * 0.5
 	var h := tam.y
-	var s := clampf(h / 128.0, 0.78, 1.22)
-	var top_y := (h - 116.0 * s) * 0.5 + 4.0
+	var s := clampf(h / 128.0, 0.56, 1.22)
+	var top_y := (h - 116.0 * s) * 0.5 + 2.0
 
 	return {
 		"cabeca": Rect2(cx - 12.0 * s, top_y, 24.0 * s, 23.0 * s),
@@ -277,9 +314,9 @@ func _desenhar_silhueta() -> void:
 			var cor_gota := Color(1.0, 0.32, 0.26, 0.92) if nivel == "critico" else Color(1.0, 0.86, 0.42, 0.90)
 			_canvas.draw_circle(pt, 2.6, cor_gota)
 
-	# Rótulos laterais D / E sutis para clareza anatômica
+	# Rótulos laterais D / E sutis para clareza anatômica (ocultos na versão miniatura)
 	var fnt := ThemeDB.fallback_font
-	if fnt != null:
+	if fnt != null and not modo_miniatura:
 		_canvas.draw_string(fnt, Vector2(6.0, cy + 4.0), "DIR", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.56, 0.46, 0.72))
 		_canvas.draw_string(fnt, Vector2(tam.x - 26.0, cy + 4.0), "ESQ", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.56, 0.46, 0.72))
 

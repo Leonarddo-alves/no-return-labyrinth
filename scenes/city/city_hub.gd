@@ -7,6 +7,7 @@ const CENA_EXPEDICAO := "res://game.tscn"
 const CENA_MENU := "res://main.tscn"
 const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
+const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const LIMITES_CIDADE := Rect2(26.0, 26.0, 1388.0, 752.0)
 
 const CATALOGO_LOJA := [
@@ -70,6 +71,7 @@ var _modal_titulo: Label
 var _modal_subtitulo: Label
 var _modal_conteudo: VBoxContainer
 var _mapa_overlay: Control
+var _tutorial: TutorialOverlay
 
 
 func _ready() -> void:
@@ -98,6 +100,8 @@ func _ready() -> void:
 	_sincronizar_seguidores(true)
 	_atualizar_hud()
 	_mostrar_mensagem("Bem-vindo ao Refúgio. Explore a cidade ou pressione M para o Mapa Rápido.")
+	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
+	add_child(_tutorial)
 
 
 # ---------------------------------------------------------------- cenário fiel (city_hub_ref) + fogo animado + placas legíveis
@@ -596,7 +600,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		_mapa_overlay.visible = not _mapa_overlay.visible
 		get_viewport().set_input_as_handled()
 		return
-	if evento.is_action_pressed("inventario"):
+	var eh_tab := evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_TAB
+	if evento.is_action_pressed("inventario") or eh_tab:
 		if _modal_fundo.visible or _mapa_overlay.visible:
 			return
 		if ficha.visible:
@@ -628,6 +633,8 @@ func abrir_ponto(ponto_id: String) -> void:
 	_painel_aberto = ponto_id
 	_modal_fundo.visible = true
 	_reconstruir_modal()
+	if ponto_id == "taverna" and _tutorial != null:
+		_tutorial.mostrar_etapa_se_pendente(1)
 
 
 func _entrar_santuario() -> void:

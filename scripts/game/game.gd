@@ -3,6 +3,7 @@ extends Node2D
 ## O mapa é gerado uma única vez por run e nunca é regenerado durante a semana.
 
 const CENA_MENU := "res://main.tscn"
+const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const ZOOM_CAMERA := 1.4
 const REPETICAO_DELAY_INICIAL := 0.18
 const REPETICAO_INTERVALO := 0.11
@@ -63,6 +64,7 @@ var _inimigo_visivel_antes := false
 var _alerta_cansaco_dado := false
 var _alerta_fome_dado := false
 var _alerta_tocha_dado := false
+var _tutorial: TutorialOverlay
 
 
 func _ready() -> void:
@@ -103,6 +105,8 @@ func _ready() -> void:
 	inventario_tela.alterado.connect(_atualizar_tudo)
 	inventario_tela.evento.connect(_registrar_evento_ui)
 	inventario_tela.pedir_pocao.connect(_beber_pocao_pela_mochila)
+	inventario_tela.pedir_largar_mochila.connect(_largar_mochila)
+	inventario_tela.tratamento_anatomico.connect(_ao_tratar_anatomia_hud)
 	inventario_tela.ruido_emitido.connect(_emitir_ruido_jogador)
 	inventario_tela.equipar_mapa.connect(func(e: Dictionary): _equipar_mapa_cadaver(e, true))
 	inventario_tela.descartar_mapa.connect(_descartar_mapa_cadaver)
@@ -112,9 +116,12 @@ func _ready() -> void:
 	ficha.atributo_alterado.connect(_atualizar_tudo)
 	hud.integrante_selecionado.connect(_selecionar_integrante_party)
 	hud.tratamento_anatomico.connect(_ao_tratar_anatomia_hud)
+	hud.acao_hotbar.connect(_ao_acao_hotbar)
 	fade.visible = false
 
 	_atualizar_tudo()
+	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
+	add_child(_tutorial)
 	hud.registrar_evento("Você desperta sobre um portal apagado. A tocha é tudo que resta.")
 	hud.registrar_evento("Túneis e salas se abrem na escuridão à sua volta.")
 	_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
@@ -260,7 +267,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	if batalha.visible:
 		return
-	if evento.is_action_pressed("inventario"):
+	var eh_tab := evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_TAB
+	if evento.is_action_pressed("inventario") or eh_tab:
 		if ficha.visible:
 			ficha.fechar()
 		inventario_tela.abrir(RunState, "equipamento")
@@ -286,10 +294,11 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	if _bloqueado():
 		return
+	var eh_giz_x := evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_X
 	if evento.is_action_pressed("interagir"):
 		_interagir()
 		get_viewport().set_input_as_handled()
-	elif evento.is_action_pressed("giz"):
+	elif evento.is_action_pressed("giz") or eh_giz_x:
 		_marcar_giz(evento is InputEventKey and evento.shift_pressed)
 		get_viewport().set_input_as_handled()
 	elif evento.is_action_pressed("minimapa"):
@@ -305,7 +314,7 @@ func _unhandled_input(evento: InputEvent) -> void:
 		_largar_mochila()
 		get_viewport().set_input_as_handled()
 	elif evento.is_action_pressed("fogueira"):
-		_iniciar_montar_fogueira()
+		_abrir_menu_acampar()
 		get_viewport().set_input_as_handled()
 	elif evento is InputEventKey and evento.pressed and not evento.echo and evento.keycode >= KEY_1 and evento.keycode <= KEY_4:
 		var idx_p := int(evento.keycode - KEY_1)
@@ -802,6 +811,10 @@ func _roolar_drops(inimigo: Inimigo) -> void:
 	if chance > 0.0 and _rng.randf() < chance:
 		var ess_id := EssenciaDB.do_variante(inimigo.variante)
 		RunState.adicionar_orbe(ess_id, inimigo.celula, batalha.visible)
+		if itens != null:
+			itens.sincronizar(RunState)
+		if _tutorial != null:
+			_tutorial.mostrar_etapa_se_pendente(3)
 		hud.registrar_evento("Uma orbe luminosa flutua sobre o cadáver: %s [%s]." % [EssenciaDB.nome(ess_id), EssenciaDB.rank(ess_id)])
 		hud.registrar_evento("Ela permanecerá %d minutos (%d turnos). Pressione E ao pisar ou ficar ao lado." % [RunState.ORBE_TURNOS * Consts.MINUTOS_POR_TURNO, RunState.ORBE_TURNOS])
 	var itens_saque := ItemDB.gerar_saque_inimigo(inimigo.variante, _rng)
@@ -832,6 +845,8 @@ func _abrir_essencia() -> void:
 	var orbe := RunState.orbe_adjacente(RunState.posicao)
 	if orbe.is_empty():
 		return
+	if _tutorial != null:
+		_tutorial.concluir_etapa(3)
 	_ocupado = true
 	essencia_painel.abrir(RunState, orbe)
 	_atualizar_prompt()
@@ -1055,6 +1070,8 @@ func _iniciar_batalha(inimigo: Inimigo, iniciativa_jogador: bool) -> void:
 	batalha.abrir(_batalha_estado)
 	hud.registrar_evento(_batalha_estado.iniciativa_texto)
 	hud.atualizar(RunState)
+	if _tutorial != null:
+		_tutorial.mostrar_etapa_se_pendente(2)
 
 
 func _registrar_morte_batalha(inimigo: Inimigo) -> void:
@@ -1853,7 +1870,51 @@ func _poi_escolha_feita(poi: Dictionary, acao: String) -> void:
 		"fogueira_tocha":
 			_acender_fogueira(Vector2i(poi.get("celula", RunState.posicao)), bool(poi.get("em_acampamento", false)), "tocha")
 			return
+		"acampar_fogueira":
+			var fog_adj := RunState.fogueira_acesa_adjacente(RunState.posicao)
+			if not fog_adj.is_empty():
+				_abrir_fogueira()
+			else:
+				_iniciar_montar_fogueira()
+			return
+		"acampar_dormir":
+			_dormir()
+			return
 	_atualizar_tudo()
+
+
+func _ao_acao_hotbar(acao_id: String) -> void:
+	if _bloqueado():
+		return
+	match acao_id:
+		"pocao":
+			_beber_pocao()
+		"giz":
+			_marcar_giz(false)
+		"acampar":
+			_abrir_menu_acampar()
+		"menu":
+			if ficha.visible:
+				ficha.fechar()
+			inventario_tela.abrir(RunState, "equipamento")
+			_atualizar_prompt()
+		"encerrar_turno":
+			_encerrar_turno(true)
+
+
+func _abrir_menu_acampar() -> void:
+	if _bloqueado() or _poi_modal == null:
+		return
+	var fog_adj := RunState.fogueira_acesa_adjacente(RunState.posicao)
+	var rot_fog := "Usar Fogueira Acesa (Assar / Apagar)" if not fog_adj.is_empty() else "Acender Fogueira (Óleo ou Tocha)"
+	var desc := "Escolha como preparar seu acampamento neste ponto do labirinto:\n• Fogueira: aquece o grupo, ilumina túneis e permite assar carne com segurança.\n• Descansar / Dormir: recupera cansaço e vigor (6 horas)."
+	var opcoes: Array[Dictionary] = [
+		{"acao": "acampar_fogueira", "rotulo": rot_fog, "destaque": true},
+		{"acao": "acampar_dormir", "rotulo": "Descansar / Dormir (6h)"},
+		{"acao": "fechar", "rotulo": "Cancelar"},
+	]
+	_poi_modal.abrir({"tipo": "menu_acampar"}, "ACAMPAR & DESCANSAR [F]", desc, opcoes)
+	_atualizar_prompt()
 
 
 # ---------------------------------------------------------------- fogueira, preparo e cheiro
