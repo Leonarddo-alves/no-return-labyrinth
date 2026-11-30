@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bnf2rjg4k85gf"
-path="res://.godot/imported/elder_warrior.jpg-dca01a01004eed7c192622d552ad1db1.ctex"
+uid="uid://b3pysqe6t7248"
+path="res://.godot/imported/elder_warrior.png-7420014527af94f07d534cd1f21e29cf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/elder_warrior.jpg"
-dest_files=["res://.godot/imported/elder_warrior.jpg-dca01a01004eed7c192622d552ad1db1.ctex"]
+source_file="res://sprites/elders/elder_warrior.png"
+dest_files=["res://.godot/imported/elder_warrior.png-7420014527af94f07d534cd1f21e29cf.ctex"]
 
 [params]
 

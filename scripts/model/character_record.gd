@@ -44,6 +44,7 @@ var cargo_igreja: String = "Clérigo Reconhecido"
 var prestigio_igreja: int = 100
 
 var cicatrizes: Array[String] = []
+var cicatrizes_membros: Dictionary = {}
 var historico: Array[String] = []
 var reputacao: int = 0
 var dias_sobrevividos: int = 0
@@ -134,6 +135,7 @@ func to_dict() -> Dictionary:
 		"cargo_igreja": cargo_igreja,
 		"prestigio_igreja": prestigio_igreja,
 		"cicatrizes": cicatrizes.duplicate(),
+		"cicatrizes_membros": cicatrizes_membros.duplicate(true),
 		"historico": historico.duplicate(),
 		"reputacao": reputacao,
 		"dias_sobrevividos": dias_sobrevividos,
@@ -185,6 +187,7 @@ static func from_dict(d: Dictionary) -> CharacterRecord:
 	rec.cicatrizes = []
 	for c in d.get("cicatrizes", []):
 		rec.cicatrizes.append(String(c))
+	rec.cicatrizes_membros = Dictionary(d.get("cicatrizes_membros", {})).duplicate(true)
 	rec.historico = []
 	for h in d.get("historico", []):
 		rec.historico.append(String(h))

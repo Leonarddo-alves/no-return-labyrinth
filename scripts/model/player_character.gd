@@ -73,11 +73,39 @@ var membros_intactos: Dictionary = {
 	"perna_esq": true,
 	"perna_dir": true,
 }
+var integridade_membros: Dictionary = {
+	"cabeca": 1.0,
+	"tronco": 1.0,
+	"braco_esq": 1.0,
+	"braco_dir": 1.0,
+	"perna_esq": 1.0,
+	"perna_dir": 1.0,
+}
+var ferimentos_por_membro: Dictionary = {}
+var cicatrizes_membros: Dictionary = {}
 var trauma_mutilacao: bool = false
 var panico_party_aura: bool = false
 var sangramento_grave: bool = false
 
+const PARTES_ANATOMICAS := [
+	"cabeca",
+	"tronco",
+	"braco_esq",
+	"braco_dir",
+	"perna_esq",
+	"perna_dir",
+]
+
 const NOMES_MEMBROS := {
+	"braco_esq": "Braço Esquerdo",
+	"braco_dir": "Braço Direito",
+	"perna_esq": "Perna Esquerda",
+	"perna_dir": "Perna Direita",
+}
+
+const NOMES_ANATOMIA := {
+	"cabeca": "Cabeça",
+	"tronco": "Tronco",
 	"braco_esq": "Braço Esquerdo",
 	"braco_dir": "Braço Direito",
 	"perna_esq": "Perna Esquerda",
@@ -117,11 +145,15 @@ static func criar_de_record(rec: CharacterRecord, _rng_ref: RandomNumberGenerato
 	p.bonus_alcance_essencia = rec.bonus_alcance_essencia
 	p.bonus_alcance_bosses = rec.bonus_alcance_bosses.duplicate(true)
 	p.membros_intactos = rec.membros_intactos.duplicate(true)
+	for mid in ["braco_esq", "braco_dir", "perna_esq", "perna_dir"]:
+		if not bool(p.membros_intactos.get(mid, true)):
+			p.integridade_membros[mid] = 0.0
 	p.corrupcao_fe = rec.corrupcao_fe
 	p.estagio_corrupcao = rec.estagio_corrupcao
 	p.cargo_igreja = rec.cargo_igreja
 	p.prestigio_igreja = rec.prestigio_igreja
 	p.cicatrizes = rec.cicatrizes.duplicate()
+	p.cicatrizes_membros = rec.cicatrizes_membros.duplicate(true)
 	p.reputacao = rec.reputacao
 	p.paladar_gostos = rec.paladar_gostos.duplicate()
 	p.paladar_nojos = rec.paladar_nojos.duplicate()
@@ -163,6 +195,7 @@ func sincronizar_para_record(dia_atual := 1, local := "Cavernas dos Goblins") ->
 	record.cargo_igreja = cargo_igreja
 	record.prestigio_igreja = prestigio_igreja
 	record.cicatrizes = cicatrizes.duplicate()
+	record.cicatrizes_membros = cicatrizes_membros.duplicate(true)
 	record.reputacao = reputacao
 	record.dias_sobrevividos = maxi(record.dias_sobrevividos, dia_atual)
 	if hp_atual <= 0.0:
@@ -549,10 +582,12 @@ func amputar_membro(membro_id: String) -> bool:
 	if not membros_intactos.has(membro_id) or not membro_intacto(membro_id):
 		return false
 	membros_intactos[membro_id] = false
+	integridade_membros[membro_id] = 0.0
+	ferimentos_por_membro.erase(membro_id)
 	trauma_mutilacao = true
 	panico_party_aura = true
 	sangramento_grave = true
-	aplicar_ferimento("sangramento", 12)
+	aplicar_ferimento("sangramento", 12, "tronco")
 	if inventario != null:
 		if membro_id == "braco_dir":
 			if not inventario.entrada_equipada("mao_principal").is_empty():
@@ -850,23 +885,57 @@ func gastar_ponto(chave: String) -> bool:
 	return true
 
 
-# ---------------------------------------------------------------- ferimentos
+# ---------------------------------------------------------------- ferimentos e anatomia (6 regiões)
 
 func tem_ferimento(fer_id: String) -> bool:
 	return ferimentos.has(fer_id)
 
 
-func aplicar_ferimento(fer_id: String, turnos := 4) -> void:
+func aplicar_ferimento(fer_id: String, turnos := 4, parte_id := "") -> void:
+	var alvo := parte_id
+	if alvo == "" or not PARTES_ANATOMICAS.has(alvo):
+		if fer_id == "fratura":
+			alvo = "perna_dir" if membro_intacto("perna_dir") else "tronco"
+		else:
+			alvo = "tronco"
 	if fer_id == "sangramento":
 		ferimentos["sangramento"] = maxi(int(ferimentos.get("sangramento", 0)), turnos)
+		if not membros_intactos.has(alvo) or membro_intacto(alvo):
+			var atual_m: Dictionary = ferimentos_por_membro.get(alvo, {})
+			ferimentos_por_membro[alvo] = {"tipo": "sangramento", "turnos": maxi(int(atual_m.get("turnos", 0)), turnos)}
+			integridade_membros[alvo] = minf(float(integridade_membros.get(alvo, 1.0)), 0.68)
 	elif fer_id == "fratura":
 		ferimentos["fratura"] = true
 		reducao_movimento = 1
+		if not membros_intactos.has(alvo) or membro_intacto(alvo):
+			ferimentos_por_membro[alvo] = {"tipo": "fratura", "turnos": 0}
+			integridade_membros[alvo] = minf(float(integridade_membros.get(alvo, 1.0)), 0.34)
 	elif fer_id == "infeccao":
 		ferimentos["infeccao"] = true
+		if not membros_intactos.has(alvo) or membro_intacto(alvo):
+			ferimentos_por_membro[alvo] = {"tipo": "infeccao", "turnos": 0}
+			integridade_membros[alvo] = minf(float(integridade_membros.get(alvo, 1.0)), 0.58)
+
+
+func registrar_dano_membro(parte_id: String, fracao_dano: float, ferimento_tipo := "", turnos := 4) -> void:
+	var alvo := parte_id if PARTES_ANATOMICAS.has(parte_id) else "tronco"
+	if membros_intactos.has(alvo) and not membro_intacto(alvo):
+		alvo = "tronco"
+	var atual := float(integridade_membros.get(alvo, 1.0))
+	var novo := clampf(atual - clampf(fracao_dano, 0.05, 0.85), 0.10, 1.0)
+	integridade_membros[alvo] = novo
+	if ferimento_tipo != "":
+		aplicar_ferimento(ferimento_tipo, turnos, alvo)
 
 
 func curar_ferimento(fer_id: String) -> bool:
+	var chaves_limpar: Array[String] = []
+	for k in ferimentos_por_membro:
+		var info: Dictionary = ferimentos_por_membro[k]
+		if String(info.get("tipo", "")) == fer_id:
+			chaves_limpar.append(String(k))
+	for k in chaves_limpar:
+		ferimentos_por_membro.erase(k)
 	if fer_id == "fratura":
 		if not ferimentos.has("fratura"):
 			return false
@@ -882,7 +951,7 @@ func curar_ferimento(fer_id: String) -> bool:
 func curar_ferimento_leve() -> String:
 	for fid in ["sangramento", "infeccao"]:
 		if ferimentos.has(fid):
-			ferimentos.erase(fid)
+			curar_ferimento(fid)
 			return fid
 	return ""
 
@@ -896,3 +965,175 @@ func ferimentos_texto() -> String:
 	if ferimentos.has("infeccao"):
 		nomes.append("Infecção")
 	return "Nenhum" if nomes.is_empty() else ", ".join(nomes)
+
+
+func contar_item_mochila(item_id: String) -> int:
+	if inventario == null:
+		return 0
+	return inventario.contar(item_id)
+
+
+func estado_anatomico(parte_id: String) -> Dictionary:
+	var pid := parte_id if PARTES_ANATOMICAS.has(parte_id) else "tronco"
+	var nome_p := String(NOMES_ANATOMIA.get(pid, pid))
+	if membros_intactos.has(pid) and not membro_intacto(pid):
+		var penalidade := ""
+		if pid == "braco_dir":
+			penalidade = " (Slot de Mão Principal bloqueado)"
+		elif pid == "braco_esq":
+			penalidade = " (Slot de Mão Secundária bloqueado)"
+		elif pid == "perna_esq" or pid == "perna_dir":
+			penalidade = " (Incapaz de usar botas/equipamentos de pé; -2m movimento)"
+		return {
+			"parte_id": pid,
+			"nome": nome_p,
+			"nivel": "amputado",
+			"integridade": 0.0,
+			"cor": Color(0.14, 0.14, 0.17, 0.96),
+			"status_curto": "Amputado",
+			"detalhe": "%s: Amputado%s" % [nome_p, penalidade],
+			"pode_tratar": false,
+			"ferimento": "",
+			"turnos": 0,
+			"cicatriz": "",
+		}
+
+	var integ := clampf(float(integridade_membros.get(pid, 1.0)), 0.0, 1.0)
+	var fer_m: Dictionary = ferimentos_por_membro.get(pid, {})
+	var tipo_fer := String(fer_m.get("tipo", ""))
+	var turnos_fer := int(fer_m.get("turnos", 0))
+	var cicatriz := String(cicatrizes_membros.get(pid, ""))
+	var hp_ratio := hp_atual / maxf(1.0, hp_maximo())
+
+	# Sincroniza ferimentos globais no tronco caso ainda não mapeados em membro específico
+	if pid == "tronco" and tipo_fer == "":
+		if ferimentos.has("sangramento"):
+			tipo_fer = "sangramento"
+			turnos_fer = int(ferimentos.get("sangramento", 0))
+		elif ferimentos.has("infeccao"):
+			tipo_fer = "infeccao"
+
+	var nivel_estado := "intacto"
+	var cor := Color(0.28, 0.66, 0.38, 0.94)
+	var status_curto := "Intacto"
+	var detalhes: Array[String] = []
+
+	if tipo_fer == "sangramento":
+		detalhes.append("Sangrando (%d turnos)" % maxi(1, turnos_fer))
+	elif tipo_fer == "fratura":
+		detalhes.append("Fraturado (-1m movimento)")
+	elif tipo_fer == "infeccao":
+		detalhes.append("Infectado")
+	if cicatriz != "":
+		detalhes.append("Cicatriz antiga: %s" % cicatriz)
+
+	var eh_critico := integ <= 0.38 or tipo_fer == "fratura" or cicatriz != "" or (pid == "tronco" and (hp_ratio <= 0.30 or sangramento_grave))
+	var eh_ferido := integ < 0.85 or tipo_fer != "" or (pid == "tronco" and hp_ratio < 0.72)
+
+	if eh_critico:
+		nivel_estado = "critico"
+		cor = Color(0.84, 0.20, 0.18, 0.96)
+		status_curto = "Crítico"
+	elif eh_ferido:
+		nivel_estado = "ferido"
+		cor = Color(0.90, 0.60, 0.18, 0.96)
+		status_curto = "Sangrando" if tipo_fer == "sangramento" else "Ferido"
+
+	var pct := roundi(integ * 100.0)
+	var detalhe_txt := ""
+	if detalhes.is_empty():
+		if nivel_estado == "intacto":
+			detalhe_txt = "%s: Intacto (%d%% integridade)" % [nome_p, pct]
+		else:
+			detalhe_txt = "%s: %s (%d%% integridade)" % [nome_p, status_curto, pct]
+	else:
+		detalhe_txt = "%s: %s (%d%%)" % [nome_p, " · ".join(detalhes), pct]
+
+	var pode_tratar := nivel_estado != "intacto"
+	return {
+		"parte_id": pid,
+		"nome": nome_p,
+		"nivel": nivel_estado,
+		"integridade": integ,
+		"cor": cor,
+		"status_curto": status_curto,
+		"detalhe": detalhe_txt,
+		"pode_tratar": pode_tratar,
+		"ferimento": tipo_fer,
+		"turnos": turnos_fer,
+		"cicatriz": cicatriz,
+	}
+
+
+func resumo_anatomia() -> Dictionary:
+	var res := {}
+	for pid in PARTES_ANATOMICAS:
+		res[pid] = estado_anatomico(pid)
+	return res
+
+
+func aplicar_consumivel_no_membro(item_id: String, parte_id: String) -> Dictionary:
+	if not PARTES_ANATOMICAS.has(parte_id):
+		return {"ok": false, "texto": "Parte do corpo inválida."}
+	var nome_p := String(NOMES_ANATOMIA.get(parte_id, parte_id))
+	if membros_intactos.has(parte_id) and not membro_intacto(parte_id):
+		return {"ok": false, "texto": "%s foi amputado — consumíveis não restauram membros decepados." % nome_p}
+
+	var est := estado_anatomico(parte_id)
+	if not bool(est.get("pode_tratar", false)):
+		return {"ok": false, "texto": "%s já está intacto." % nome_p}
+
+	if item_id == "bandagem":
+		if inventario == null or inventario.contar("bandagem") <= 0:
+			return {"ok": false, "texto": "Sem Bandagem Limpa na mochila."}
+		inventario.remover("bandagem", 1)
+		atualizar_peso()
+		var fer_antigo: Dictionary = ferimentos_por_membro.get(parte_id, {})
+		var tipo_antigo := String(fer_antigo.get("tipo", ""))
+		ferimentos_por_membro.erase(parte_id)
+		# Atualiza mapa global de ferimentos caso nenhum outro membro mantenha o mesmo ferimento
+		if tipo_antigo != "":
+			var ainda_tem := false
+			for k in ferimentos_por_membro:
+				if String(ferimentos_por_membro[k].get("tipo", "")) == tipo_antigo:
+					ainda_tem = true
+					break
+			if not ainda_tem:
+				curar_ferimento(tipo_antigo)
+		elif parte_id == "tronco" and ferimentos.has("sangramento"):
+			curar_ferimento("sangramento")
+		estabilizar_trauma()
+		integridade_membros[parte_id] = clampf(float(integridade_membros.get(parte_id, 1.0)) + 0.48, 0.0, 1.0)
+		var cura_hp := minf(8.0, hp_maximo() - hp_atual)
+		hp_atual = minf(hp_maximo(), hp_atual + cura_hp)
+		var extra := " (sangramento estancado)" if tipo_antigo == "sangramento" else ""
+		return {
+			"ok": true,
+			"item": "bandagem",
+			"parte": parte_id,
+			"texto": "%s aplicou Bandagem em %s%s (+%d Vida)." % [nome, nome_p, extra, roundi(cura_hp)],
+		}
+
+	if item_id == "pocao":
+		if em_combate:
+			return {"ok": false, "texto": "Poções só podem ser usadas fora de combate. Use Bandagem no membro!"}
+		if pocoes <= 0:
+			return {"ok": false, "texto": "Sem Poções de Cura disponíveis."}
+		pocoes -= 1
+		var cura := roundf(hp_maximo() * 0.40)
+		hp_atual = minf(hp_maximo(), hp_atual + cura)
+		ferimentos_por_membro.erase(parte_id)
+		integridade_membros[parte_id] = 1.0
+		for pid in PARTES_ANATOMICAS:
+			if not membros_intactos.has(pid) or membro_intacto(pid):
+				integridade_membros[pid] = clampf(float(integridade_membros.get(pid, 1.0)) + 0.30, 0.0, 1.0)
+		curar_ferimento_leve()
+		estabilizar_trauma()
+		return {
+			"ok": true,
+			"item": "pocao",
+			"parte": parte_id,
+			"texto": "%s usou Poção de Cura em %s (+%d Vida)." % [nome, nome_p, roundi(cura)],
+		}
+
+	return {"ok": false, "texto": "Consumível incompatível para tratamento anatômico."}

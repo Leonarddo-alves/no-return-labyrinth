@@ -253,8 +253,9 @@ func estancar_sangramento(p: PlayerCharacter) -> void:
 	if p == null:
 		return
 	sangramento_por_id[p.id] = 0
-	p.ferimentos.erase("sangramento")
+	p.curar_ferimento("sangramento")
 	p.sangramento_grave = false
+	p.estabilizar_trauma()
 
 
 func registrar_amputacao(p: PlayerCharacter, membro: String) -> void:
@@ -384,6 +385,7 @@ func estado_integrante(p: PlayerCharacter) -> Dictionary:
 		"sangramento_grave": p.sangramento_grave,
 		"amputacoes_run": amps,
 		"membros_intactos": p.membros_intactos.duplicate(true),
+		"anatomia": p.resumo_anatomia(),
 		"modo_auto": modo_auto(p),
 	}
 

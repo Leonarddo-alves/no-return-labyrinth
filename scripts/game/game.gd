@@ -111,12 +111,23 @@ func _ready() -> void:
 	essencia_painel.fechado.connect(_essencia_fechada)
 	ficha.atributo_alterado.connect(_atualizar_tudo)
 	hud.integrante_selecionado.connect(_selecionar_integrante_party)
+	hud.tratamento_anatomico.connect(_ao_tratar_anatomia_hud)
 	fade.visible = false
 
 	_atualizar_tudo()
 	hud.registrar_evento("Você desperta sobre um portal apagado. A tocha é tudo que resta.")
 	hud.registrar_evento("Túneis e salas se abrem na escuridão à sua volta.")
 	_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
+
+
+func _ao_tratar_anatomia_hud(_parte_id: String, res: Dictionary) -> void:
+	var texto := String(res.get("texto", ""))
+	if texto != "":
+		hud.registrar_evento(texto)
+	if bool(res.get("ok", false)) and RunState.player != null and RunState.expedition != null:
+		if not RunState.player.ferimentos.has("sangramento"):
+			RunState.expedition.estancar_sangramento(RunState.player)
+	_atualizar_tudo()
 
 
 func _iniciar_caverna() -> void:

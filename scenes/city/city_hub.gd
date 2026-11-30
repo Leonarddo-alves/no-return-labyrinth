@@ -5,11 +5,13 @@ extends Node2D
 
 const CENA_EXPEDICAO := "res://game.tscn"
 const CENA_MENU := "res://main.tscn"
+const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const LIMITES_CIDADE := Rect2(26.0, 26.0, 1388.0, 752.0)
 
 const CATALOGO_LOJA := [
 	{"id": "pocao", "nome": "Poção de Cura", "preco": 35, "dica": "Recupera 40% Vida e +12 Sanidade fora de combate."},
+	{"id": "bandagem", "nome": "Bandagem Limpa", "preco": 18, "dica": "Estanca sangramento e trata ferimentos direto no membro clicado."},
 	{"id": "racao_militar", "nome": "Ração Militar", "preco": 22, "dica": "Comida média de alta validade (+38% Fome)."},
 	{"id": "oleo_tocha", "nome": "Óleo de Tocha", "preco": 14, "dica": "Recarrega tocha ou acende fogueira (F)."},
 	{"id": "armadura_couro", "nome": "Armadura de Couro", "preco": 65, "dica": "+1 VIT · 12% redução de dano."},
@@ -30,10 +32,12 @@ const CATALOGO_LOJA := [
 @onready var marker_mercador: Marker2D = $World/PontosInteracao/Marker_Mercador
 @onready var marker_cemiterio: Marker2D = $World/PontosInteracao/Marker_Cemiterio
 @onready var marker_portao: Marker2D = $World/PontosInteracao/Marker_Portao
+@onready var marker_santuario: Marker2D = $World/PontosInteracao/Marker_Santuario
 @onready var area_taverna: Area2D = $World/PontosInteracao/Marker_Taverna/Area_Taverna
 @onready var area_mercador: Area2D = $World/PontosInteracao/Marker_Mercador/Area_Mercador
 @onready var area_cemiterio: Area2D = $World/PontosInteracao/Marker_Cemiterio/Area_Cemiterio
 @onready var area_portao: Area2D = $World/PontosInteracao/Marker_Portao/Area_Portao
+@onready var area_santuario: Area2D = $World/PontosInteracao/Marker_Santuario/Area_Santuario
 @onready var ui_layer: CanvasLayer = $UILayer
 @onready var ficha: CharacterSheet = $UILayer/Ficha
 @onready var inventario_tela: InventoryScreen = $UILayer/Inventario
@@ -82,7 +86,11 @@ func _ready() -> void:
 	var prot: PlayerCharacter = RunState.protagonista()
 	player_actor.definir_classe(prot.classe_id if prot != null else RunState.classe_id)
 	player_actor.definir_modo_cidade(true, LIMITES_CIDADE)
-	player_actor.teletransportar_cidade(Vector2(722.0, 470.0))
+	if RunState.retornando_do_santuario:
+		RunState.retornando_do_santuario = false
+		player_actor.teletransportar_cidade(Vector2(720.0, 128.0))
+	else:
+		player_actor.teletransportar_cidade(Vector2(722.0, 470.0))
 
 	_construir_cenario_cidade()
 	_conectar_areas()
@@ -131,11 +139,12 @@ func _construir_cenario_cidade() -> void:
 	_nevoa_cemiterio_2.light_mask = 0
 	atmosfera_layer.add_child(_nevoa_cemiterio_2)
 
-	# 4. Placas flutuantes góticas de alto contraste nas 4 áreas interativas
+	# 4. Placas flutuantes góticas de alto contraste nas 4 áreas interativas + Trilha Norte dos Anciões
 	_adicionar_placa_area(Vector2(410.0, 174.0), "TAVERNA", "Recrutamento de Aliados", Color(1.0, 0.82, 0.44))
 	_adicionar_placa_area(Vector2(1062.0, 198.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.96, 0.86, 0.50))
 	_adicionar_placa_area(Vector2(372.0, 524.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.76, 0.90, 1.0))
 	_adicionar_placa_area(Vector2(1208.0, 520.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1)", Color(1.0, 0.78, 0.36))
+	_adicionar_placa_area(Vector2(720.0, 44.0), "CAMINHO DOS ANCIÕES", "Santuário de Classe", Color(0.98, 0.86, 0.46))
 
 
 func _instanciar_fogo(pos: Vector2, estilo: String, energia: float, escala_luz: float, fase: float) -> AnimatedFire:
@@ -223,6 +232,8 @@ func _conectar_areas() -> void:
 	area_cemiterio.area_exited.connect(func(a: Area2D) -> void: _ao_sair_area("cemiterio", a))
 	area_portao.area_entered.connect(func(a: Area2D) -> void: _ao_entrar_area("portao", a))
 	area_portao.area_exited.connect(func(a: Area2D) -> void: _ao_sair_area("portao", a))
+	area_santuario.area_entered.connect(func(a: Area2D) -> void: _ao_entrar_area("santuario", a))
+	area_santuario.area_exited.connect(func(a: Area2D) -> void: _ao_sair_area("santuario", a))
 
 
 func _ao_entrar_area(id: String, outra: Area2D) -> void:
@@ -250,6 +261,8 @@ func _detectar_ponto_proximo() -> String:
 		return "cemiterio"
 	if pos.distance_to(marker_portao.position) <= 84.0:
 		return "portao"
+	if pos.distance_to(marker_santuario.position) <= 80.0:
+		return "santuario"
 	return ""
 
 
@@ -444,40 +457,42 @@ func _construir_mapa_rapido() -> void:
 	col.add_child(carta)
 
 	var mapa_canvas := Control.new()
-	mapa_canvas.custom_minimum_size = Vector2(500, 228)
+	mapa_canvas.custom_minimum_size = Vector2(500, 268)
 	carta.add_child(mapa_canvas)
 
-	# Estradas de tinta no pergaminho ligando a Praça Central aos 4 marcos
+	# Estradas de tinta no pergaminho ligando a Praça Central aos marcos + Trilha Norte
 	var linha_h := ColorRect.new()
-	linha_h.position = Vector2(76, 111)
+	linha_h.position = Vector2(76, 151)
 	linha_h.size = Vector2(348, 4)
 	linha_h.color = Color(0.42, 0.31, 0.20, 0.65)
 	mapa_canvas.add_child(linha_h)
 
 	var linha_v := ColorRect.new()
-	linha_v.position = Vector2(248, 44)
-	linha_v.size = Vector2(4, 140)
+	linha_v.position = Vector2(248, 46)
+	linha_v.size = Vector2(4, 178)
 	linha_v.color = Color(0.42, 0.31, 0.20, 0.65)
 	mapa_canvas.add_child(linha_v)
 
 	var praca_lbl := ThemeFactory.rotulo("✦ PRAÇA", 9, cor_tinta_suave)
 	praca_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	praca_lbl.position = Vector2(210, 104)
+	praca_lbl.position = Vector2(210, 144)
 	praca_lbl.custom_minimum_size = Vector2(80, 18)
 	mapa_canvas.add_child(praca_lbl)
 
 	var destinos := [
-		["TAVERNA", "Recrutamento", marker_taverna, "taverna", Vector2(26, 22), CityArt.gerar_taverna()],
-		["MERCADOR & BAÚ", "Loja · Reparo · Baú", marker_mercador, "mercador", Vector2(292, 22), CityArt.gerar_mercador()],
-		["CEMITÉRIO", "Memorial dos Caídos", marker_cemiterio, "cemiterio", Vector2(26, 142), CityArt.gerar_cemiterio()],
-		["PORTÃO", "Entrada do Labirinto", marker_portao, "portao", Vector2(292, 142), CityArt.gerar_portao_labirinto()],
+		["CAMINHO DOS ANCIÕES", "Santuário de Classe", marker_santuario, "santuario", Vector2(146, 8), ElderArt.textura_anciao("guerreiro"), Vector2(208, 48)],
+		["TAVERNA", "Recrutamento", marker_taverna, "taverna", Vector2(26, 70), CityArt.gerar_taverna(), Vector2(184, 62)],
+		["MERCADOR & BAÚ", "Loja · Reparo · Baú", marker_mercador, "mercador", Vector2(292, 70), CityArt.gerar_mercador(), Vector2(184, 62)],
+		["CEMITÉRIO", "Memorial dos Caídos", marker_cemiterio, "cemiterio", Vector2(26, 188), CityArt.gerar_cemiterio(), Vector2(184, 62)],
+		["PORTÃO", "Entrada do Labirinto", marker_portao, "portao", Vector2(292, 188), CityArt.gerar_portao_labirinto(), Vector2(184, 62)],
 	]
 	for item in destinos:
 		var b := Button.new()
 		b.text = ""
 		b.position = item[4]
-		b.custom_minimum_size = Vector2(184, 62)
-		b.size = Vector2(184, 62)
+		var tam_b: Vector2 = item[6]
+		b.custom_minimum_size = tam_b
+		b.size = tam_b
 		b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.71, 0.62, 0.45, 0.95), Color(0.30, 0.21, 0.13)))
 		b.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.84, 0.74, 0.54, 0.98), Color(0.55, 0.34, 0.12)))
 		var hb_m := HBoxContainer.new()
@@ -607,9 +622,18 @@ func _unhandled_input(evento: InputEvent) -> void:
 # ---------------------------------------------------------------- abertura dos 4 pontos
 
 func abrir_ponto(ponto_id: String) -> void:
+	if ponto_id == "santuario":
+		_entrar_santuario()
+		return
 	_painel_aberto = ponto_id
 	_modal_fundo.visible = true
 	_reconstruir_modal()
+
+
+func _entrar_santuario() -> void:
+	var alvo: PlayerCharacter = RunState.player if RunState.player != null else RunState.protagonista()
+	RunState.santuario_classe_id = alvo.classe_id if alvo != null else RunState.classe_id
+	get_tree().change_scene_to_file(CENA_SANTUARIO)
 
 
 func _fechar_modal() -> void:
@@ -999,7 +1023,10 @@ func _atualizar_prompt() -> void:
 	if _ponto_atual == "" or _esta_bloqueado():
 		_prompt_box.visible = false
 		return
-	_prompt.text = "[E] Interagir  —  %s" % _nome_ponto(_ponto_atual)
+	if _ponto_atual == "santuario":
+		_prompt.text = "[E] Entrar no Santuário  —  Caminho dos Anciões"
+	else:
+		_prompt.text = "[E] Interagir  —  %s" % _nome_ponto(_ponto_atual)
 	_prompt_box.visible = true
 
 
@@ -1018,5 +1045,7 @@ static func _nome_ponto(id: String) -> String:
 			return "Cemitério (Memorial)"
 		"portao":
 			return "Portão do Labirinto"
+		"santuario":
+			return "Caminho dos Anciões (Santuário)"
 		_:
 			return ""

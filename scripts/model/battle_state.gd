@@ -1024,6 +1024,15 @@ func _aliado_para_buff(xama: Inimigo) -> Inimigo:
     return melhor
 
 
+func _sortear_parte_anatomica_viva(p: PlayerCharacter) -> String:
+    var candidatas: Array[String] = ["cabeca", "tronco"]
+    if p != null:
+        for mid in ["braco_esq", "braco_dir", "perna_esq", "perna_dir"]:
+            if p.membro_intacto(mid):
+                candidatas.append(mid)
+    return candidatas[rng.randi_range(0, candidatas.size() - 1)]
+
+
 func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
     var tipo := String(acao.get("tipo", ""))
     var e: Inimigo = acao.get("e")
@@ -1066,19 +1075,24 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             info["sanidade"] = san
         "maldicao":
             var dano_m := float(acao.get("dano", 0.0)) * mult_tanque * mult_def
-            p.hp_atual = maxf(0.0, p.hp_atual - roundf(dano_m))
+            var real_m := roundf(dano_m)
+            p.hp_atual = maxf(0.0, p.hp_atual - real_m)
+            if real_m > 0.0:
+                p.registrar_dano_membro("cabeca", real_m / maxf(1.0, p.hp_maximo()) * 1.25)
             var san_m := float(acao.get("sanidade", 0.0))
             if surv_p != null:
                 surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_m)
-            info["dano"] = roundf(dano_m)
+            info["dano"] = real_m
             info["sanidade"] = san_m
         "mutilacao":
             var dano := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
-            p.hp_atual = maxf(0.0, p.hp_atual - roundf(dano))
-            info["dano"] = roundf(dano)
+            var real_mut := roundf(dano)
+            p.hp_atual = maxf(0.0, p.hp_atual - real_mut)
+            info["dano"] = real_mut
             _desgastar_equipamento("armadura", 1, 3)
             _desgastar_equipamento("mao_secundaria", 1, 2)
             if bool(acao.get("defendido", false)) or def_p:
+                p.registrar_dano_membro("braco_esq", real_mut / maxf(1.0, p.hp_maximo()) * 1.15)
                 registrar("%s bloqueia a mutilação com a guarda erguida!" % p.nome)
             else:
                 var membro := String(acao.get("amputar", ""))
@@ -1109,7 +1123,8 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 var real_v := roundf(dano_v)
                 p.hp_atual = maxf(0.0, p.hp_atual - real_v)
                 p.estamina_atual = maxf(0.0, p.estamina_atual - 6.0)
-                p.aplicar_ferimento("infeccao")
+                var parte_v := _sortear_parte_anatomica_viva(p)
+                p.registrar_dano_membro(parte_v, real_v / maxf(1.0, p.hp_maximo()) * 1.35, "infeccao", 0)
                 _desgastar_equipamento("armadura", 1, 2)
                 info["dano"] = real_v
         "olhar_abissal":
@@ -1128,12 +1143,15 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 _desgastar_equipamento("armadura", 1, 3)
                 _desgastar_equipamento("mao_secundaria", 1, 2)
                 info["dano"] = real
+                var parte_hit := _sortear_parte_anatomica_viva(p)
                 var ferimento := String(acao.get("ferimento", ""))
+                var aplicou_fer := ""
                 if ferimento != "" and not def_p and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
-                    p.aplicar_ferimento(ferimento, 4)
+                    aplicou_fer = ferimento
                     if ferimento == "sangramento" and run.expedition != null:
                         run.expedition.registrar_sangramento(p, 4, false)
                     info["ferimento"] = ferimento
+                p.registrar_dano_membro(parte_hit, real / maxf(1.0, p.hp_maximo()) * 1.45, aplicou_fer, 4)
     if p != null and p.hp_atual <= 0.0:
         var causa_m := "abatido por %s" % (e.nome if e != null else "inimigo")
         _registrar_morte_combatente(p, causa_m)

@@ -158,6 +158,10 @@ const DEFS := {
         "descricao": "Troféu raro de três presas gigantes. Vale uma fortuna na cidade.",
     },
     # Consumíveis e tesouros
+    "bandagem": {
+        "nome": "Bandagem Limpa", "tipo": "bandagem", "peso": 0.2, "empilhavel": true, "usa": true, "valor_ouro": 18,
+        "descricao": "Estanca sangramento e trata um membro ferido (pode ser aplicada clicando direto na silhueta anatômica).",
+    },
     "oleo_tocha": {
         "nome": "Óleo de Tocha", "tipo": "oleo", "peso": 0.6, "empilhavel": true, "usa": true, "valor_ouro": 14,
         "descricao": "Recarrega o combustível da tocha ou acende uma fogueira (F).",
@@ -348,6 +352,8 @@ static func sigla_item(id: String) -> String:
             return "TOC"
         "oleo":
             return "OLE"
+        "bandagem":
+            return "BND"
         "mapa":
             return "MAP"
         "tesouro":
@@ -473,6 +479,7 @@ static func kit_inicial(classe_id: String) -> Dictionary:
         mochila.append(criar_equipamento_com_durabilidade(String(id), 1.0))
     for comida in FoodDB.entradas_iniciais(classe_id):
         mochila.append(comida)
+    mochila.append({"id": "bandagem", "qtd": 2, "identificado": true, "amaldicoado": false})
     mochila.append({"id": "oleo_tocha", "qtd": 2, "identificado": true, "amaldicoado": false})
     mochila.append({"id": "pedra_magica", "qtd": 2, "identificado": true, "amaldicoado": false})
     return {"equipados": equipados, "mochila": mochila}

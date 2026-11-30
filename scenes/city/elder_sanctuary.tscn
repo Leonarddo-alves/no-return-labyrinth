@@ -1,0 +1,199 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scenes/city/elder_sanctuary.gd" id="1_sanct"]
+[ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="3_ficha"]
+[ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
+[ext_resource type="Texture2D" path="res://sprites/sanctuaries/sanctuary_warrior.jpg" id="5_mapa"]
+
+[sub_resource type="CircleShape2D" id="Shape_Anciao"]
+radius = 74.0
+
+[sub_resource type="CircleShape2D" id="Shape_Saida"]
+radius = 62.0
+
+[sub_resource type="CircleShape2D" id="Shape_Jogador"]
+radius = 18.0
+
+[node name="ElderSanctuary" type="Node2D"]
+script = ExtResource("1_sanct")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="ChaoLayer" type="Node2D" parent="World"]
+z_index = -5
+
+[node name="MapaSantuario" type="Sprite2D" parent="World/ChaoLayer"]
+texture_filter = 1
+scale = Vector2(0.523256, 0.523438)
+texture = ExtResource("5_mapa")
+centered = false
+
+[node name="ColisoesSantuario" type="Node2D" parent="World"]
+
+[node name="ColisaoMuroOeste" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoMuroOeste"]
+polygon = PackedVector2Array(0, 0, 560, 0, 560, 128, 462, 148, 356, 206, 266, 294, 224, 412, 224, 540, 274, 650, 372, 710, 594, 710, 594, 804, 0, 804)
+
+[node name="ColisaoMuroLeste" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoMuroLeste"]
+polygon = PackedVector2Array(880, 0, 1440, 0, 1440, 804, 846, 804, 846, 710, 1068, 710, 1166, 650, 1216, 540, 1216, 412, 1174, 294, 1084, 206, 978, 148, 880, 128)
+
+[node name="ColisaoPortaNorte" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoPortaNorte"]
+polygon = PackedVector2Array(560, 0, 880, 0, 880, 144, 560, 144)
+
+[node name="ColisaoAltarCentral" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoAltarCentral"]
+polygon = PackedVector2Array(576, 412, 864, 412, 864, 502, 812, 502, 812, 538, 628, 538, 628, 502, 576, 502)
+
+[node name="ColisaoEstatuaNO" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoEstatuaNO"]
+polygon = PackedVector2Array(454, 246, 540, 246, 540, 312, 454, 312)
+
+[node name="ColisaoEstatuaNE" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoEstatuaNE"]
+polygon = PackedVector2Array(900, 246, 986, 246, 986, 312, 900, 312)
+
+[node name="ColisaoEstatuaSO" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoEstatuaSO"]
+polygon = PackedVector2Array(272, 434, 358, 434, 358, 500, 272, 500)
+
+[node name="ColisaoEstatuaSE" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoEstatuaSE"]
+polygon = PackedVector2Array(1082, 434, 1168, 434, 1168, 500, 1082, 500)
+
+[node name="ColisaoArmeiroEsq" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoArmeiroEsq"]
+polygon = PackedVector2Array(362, 312, 454, 312, 454, 372, 362, 372)
+
+[node name="ColisaoArmeiroDir" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoArmeiroDir"]
+polygon = PackedVector2Array(986, 312, 1078, 312, 1078, 372, 986, 372)
+
+[node name="ColisaoBonecoNO" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoBonecoNO"]
+polygon = PackedVector2Array(392, 458, 424, 458, 424, 490, 392, 490)
+
+[node name="ColisaoBonecoSO" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoBonecoSO"]
+polygon = PackedVector2Array(392, 594, 424, 594, 424, 626, 392, 626)
+
+[node name="ColisaoBonecoNE" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoBonecoNE"]
+polygon = PackedVector2Array(1016, 458, 1048, 458, 1048, 490, 1016, 490)
+
+[node name="ColisaoBonecoSE" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoBonecoSE"]
+polygon = PackedVector2Array(1016, 594, 1048, 594, 1048, 626, 1016, 626)
+
+[node name="ColisaoAnciao" type="StaticBody2D" parent="World/ColisoesSantuario"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesSantuario/ColisaoAnciao"]
+polygon = PackedVector2Array(704, 560, 736, 560, 736, 582, 704, 582)
+
+[node name="PontosInteracao" type="Node2D" parent="World"]
+z_index = -1
+
+[node name="Marker_Anciao" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(720, 568)
+
+[node name="Area_Anciao" type="Area2D" parent="World/PontosInteracao/Marker_Anciao"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Anciao/Area_Anciao"]
+shape = SubResource("Shape_Anciao")
+
+[node name="Marker_SaidaSul" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(720, 774)
+
+[node name="Area_SaidaSul" type="Area2D" parent="World/PontosInteracao/Marker_SaidaSul"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_SaidaSul/Area_SaidaSul"]
+shape = SubResource("Shape_Saida")
+
+[node name="YSortArea" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="AnciaoNPC" type="Node2D" parent="World/YSortArea"]
+position = Vector2(720, 568)
+
+[node name="Sombra" type="Sprite2D" parent="World/YSortArea/AnciaoNPC"]
+position = Vector2(0, 6)
+
+[node name="Corpo" type="Sprite2D" parent="World/YSortArea/AnciaoNPC"]
+texture_filter = 1
+position = Vector2(0, -18)
+scale = Vector2(0.64, 0.64)
+
+[node name="Player" type="Node2D" parent="World/YSortArea"]
+position = Vector2(720, 686)
+script = ExtResource("2_player")
+is_in_city = true
+
+[node name="Sombra" type="Sprite2D" parent="World/YSortArea/Player"]
+
+[node name="Corpo" type="AnimatedSprite2D" parent="World/YSortArea/Player"]
+
+[node name="Tocha" type="PointLight2D" parent="World/YSortArea/Player"]
+position = Vector2(6, -6)
+
+[node name="AreaJogador" type="Area2D" parent="World/YSortArea/Player"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/YSortArea/Player/AreaJogador"]
+shape = SubResource("Shape_Jogador")
+
+[node name="Camera2D" type="Camera2D" parent="World/YSortArea/Player"]
+zoom = Vector2(1.15, 1.15)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+limit_left = 0
+limit_top = 0
+limit_right = 1440
+limit_bottom = 804
+
+[node name="AtmosferaLayer" type="Node2D" parent="World"]
+z_index = 6
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.75, 0.77, 0.84, 1)
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="Ficha" type="Control" parent="UILayer"]
+z_index = 40
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_ficha")
+
+[node name="Inventario" type="Control" parent="UILayer"]
+z_index = 38
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_inv")

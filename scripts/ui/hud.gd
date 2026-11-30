@@ -3,6 +3,9 @@ extends Control
 ## HUD de jogo: barras de sobrevivência, party (até 4), relógio, local, movimento e dificuldade.
 
 signal integrante_selecionado(idx: int)
+signal tratamento_anatomico(parte_id: String, resultado: Dictionary)
+
+const CENA_ANATOMIA := preload("res://scenes/ui/anatomy_ui.tscn")
 
 const CORES_BARRAS := {
     "hp": Color(0.630, 0.200, 0.200),
@@ -33,7 +36,7 @@ var _tempo := 0.0
 var _giz: Label
 var _pocoes: Label
 var _ferimentos: Label
-var _membros: Label
+var _anatomia: AnatomyUI
 var _ess_mochila: Label
 var _combate: Label
 var _cerco: Label
@@ -159,17 +162,13 @@ func _montar() -> void:
     _ferimentos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     linha_ferimentos.add_child(_ferimentos)
 
-    var linha_membros := HBoxContainer.new()
-    linha_membros.add_theme_constant_override("separation", 8)
-    col.add_child(linha_membros)
-    var rot_membros := ThemeFactory.rotulo("MEMBROS", 11, ThemeFactory.COR_TEXTO_FRACO)
-    rot_membros.custom_minimum_size = Vector2(72, 0)
-    linha_membros.add_child(rot_membros)
-    _membros = ThemeFactory.rotulo("Todos intactos", 10, Color(0.560, 0.700, 0.520))
-    _membros.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _membros.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    _membros.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    linha_membros.add_child(_membros)
+    _anatomia = CENA_ANATOMIA.instantiate() as AnatomyUI
+    _anatomia.name = "AnatomyUI"
+    _anatomia.configurar_compacto(true)
+    _anatomia.tratamento_aplicado.connect(func(parte_id: String, res: Dictionary) -> void:
+        tratamento_anatomico.emit(parte_id, res)
+    )
+    col.add_child(_anatomia)
 
     var linha_ess := HBoxContainer.new()
     linha_ess.add_theme_constant_override("separation", 8)
@@ -383,8 +382,8 @@ func atualizar(run) -> void:
     _giz.text = "Giz: %d  [%s]" % [run.giz_usos, run.NOMES_GIZ[estilo]]
     _pocoes.text = "%d  [Q]" % p.pocoes
     _ferimentos.text = p.ferimentos_texto()
-    _membros.text = p.membros_texto()
-    _membros.add_theme_color_override("font_color", Color(0.560, 0.700, 0.520) if p.membros_perdidos() == 0 else Color(0.930, 0.330, 0.280))
+    if _anatomia != null:
+        _anatomia.atualizar(p)
     var texto_ess := "%d/%d  ·  Mochila %.1f/%d kg" % [p.essencias_preenchidas(), p.essencias_slots_max, p.peso_mochila(), roundi(p.capacidade_peso())]
     if p.sobrecarregado():
         texto_ess += "  ·  SOBRECARREGADO"

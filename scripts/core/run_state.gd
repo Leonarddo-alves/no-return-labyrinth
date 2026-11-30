@@ -74,6 +74,8 @@ var em_cidade := false
 var party_pronta_da_cidade := false
 var ouro: int = 120
 var bau_cidade: Array[Dictionary] = []
+var santuario_classe_id := "guerreiro"
+var retornando_do_santuario := false
 
 
 func _ready() -> void:

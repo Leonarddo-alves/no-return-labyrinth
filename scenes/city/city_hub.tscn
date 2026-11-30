@@ -99,6 +99,16 @@ monitorable = true
 [node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Portao/Area_Portao"]
 shape = SubResource("Shape_Portao")
 
+[node name="Marker_Santuario" type="Marker2D" parent="World/PontosInteracao"]
+position = Vector2(720, 68)
+
+[node name="Area_Santuario" type="Area2D" parent="World/PontosInteracao/Marker_Santuario"]
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/PontosInteracao/Marker_Santuario/Area_Santuario"]
+shape = SubResource("Shape_Interacao")
+
 [node name="YSortArea" type="Node2D" parent="World"]
 y_sort_enabled = true
 

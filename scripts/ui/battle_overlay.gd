@@ -11,6 +11,7 @@ const MARGEM := 16.0
 const TOPO := 58.0
 const ALTURA_RODAPE := 150.0
 const ALTURA_HABILIDADES := 200.0
+const CENA_ANATOMIA := preload("res://scenes/ui/anatomy_ui.tscn")
 
 const NOMES_CURTOS := {
     "braco_adaga": "Braço Adaga",
@@ -65,7 +66,7 @@ var _est: ProgressBar
 var _est_txt: Label
 var _san: ProgressBar
 var _san_txt: Label
-var _membros_labels := {}
+var _anatomia: AnatomyUI
 var _status: Label
 var _retrato: TextureRect
 var _retrato_classe_id := ""
@@ -262,13 +263,11 @@ func _montar_jogador(pai: PanelContainer) -> void:
 
     col.add_child(HSeparator.new())
 
-    var titulo_membros := ThemeFactory.rotulo("MEMBROS", 9, ThemeFactory.COR_TEXTO_FRACO)
-    col.add_child(titulo_membros)
-    for id in ["braco_esq", "braco_dir", "perna_esq", "perna_dir"]:
-        var l := ThemeFactory.rotulo("", 10, ThemeFactory.COR_TEXTO)
-        l.clip_text = true
-        col.add_child(l)
-        _membros_labels[id] = l
+    _anatomia = CENA_ANATOMIA.instantiate() as AnatomyUI
+    _anatomia.name = "AnatomyUI"
+    _anatomia.configurar_compacto(true)
+    _anatomia.tratamento_aplicado.connect(_ao_tratar_anatomia)
+    col.add_child(_anatomia)
 
     col.add_child(HSeparator.new())
 
@@ -986,11 +985,8 @@ func _atualizar() -> void:
     _definir_barra(_san, _san_txt, s.sanidade, 100.0, txt_san)
     _san_txt.add_theme_color_override("font_color", s.cor_faixa_sanidade() if nome_san != "" else ThemeFactory.COR_TEXTO)
 
-    for id in _membros_labels:
-        var label: Label = _membros_labels[id]
-        var intacto := p.membro_intacto(id)
-        label.text = "%s: %s" % [NOMES_MEMBROS_CURTOS[id], "Intacto" if intacto else "AMPUTADO"]
-        label.add_theme_color_override("font_color", Color(0.560, 0.700, 0.520) if intacto else Color(0.930, 0.330, 0.280))
+    if _anatomia != null:
+        _anatomia.atualizar(p)
 
     var estados: Array[String] = []
     var cerco := _estado.status_cerco()
@@ -1014,6 +1010,19 @@ func _atualizar() -> void:
     _atualizar_botoes()
     _sincronizar_log()
     estado_atualizado.emit()
+
+
+func _ao_tratar_anatomia(_parte_id: String, res: Dictionary) -> void:
+    if _estado == null:
+        return
+    var texto := String(res.get("texto", ""))
+    if texto != "":
+        _estado.registrar(texto)
+    if bool(res.get("ok", false)) and _estado.run != null:
+        var p: PlayerCharacter = _estado.run.player
+        if p != null and not p.ferimentos.has("sangramento") and _estado.run.expedition != null:
+            _estado.run.expedition.estancar_sangramento(p)
+    _atualizar()
 
 
 func _atualizar_lista_aliados() -> void:

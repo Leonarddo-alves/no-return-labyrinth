@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bogeoevdlox1r"
-path="res://.godot/imported/sanctuary_warrior.jpg-81a6329cd3eaad5bde567d93b2bdca1a.ctex"
+uid="uid://d18ifh33tkgit"
+path="res://.godot/imported/sanctuary_warrior.jpg-c87e94ff1ebd77d7d1eb97e8316c7710.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/sanctuary_warrior.jpg"
-dest_files=["res://.godot/imported/sanctuary_warrior.jpg-81a6329cd3eaad5bde567d93b2bdca1a.ctex"]
+source_file="res://sprites/sanctuaries/sanctuary_warrior.jpg"
+dest_files=["res://.godot/imported/sanctuary_warrior.jpg-c87e94ff1ebd77d7d1eb97e8316c7710.ctex"]
 
 [params]
 
