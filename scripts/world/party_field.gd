@@ -157,13 +157,14 @@ func sincronizar(run, animar := true) -> void:
 		if cel_nova != cel_ant:
 			var delta_c := cel_nova - cel_ant
 			u["celula"] = cel_nova
-			if delta_c.x != 0:
-				corpo.flip_h = CharacterArt.flip_h_para_direcao(m.classe_id, delta_c.x)
 			var dir_nome := "baixo"
-			if absf(float(delta_c.x)) >= absf(float(delta_c.y)):
+			if absf(float(delta_c.x)) > absf(float(delta_c.y)):
 				dir_nome = "direita" if delta_c.x > 0 else "esquerda"
+				corpo.flip_h = CharacterArt.flip_h_para_direcao(m.classe_id, delta_c.x)
 			else:
 				dir_nome = "baixo" if delta_c.y > 0 else "cima"
+				if dir_nome == "cima":
+					corpo.flip_h = false
 			var tw_ant = u["tween"]
 			if tw_ant != null and tw_ant is Tween and (tw_ant as Tween).is_valid():
 				(tw_ant as Tween).kill()

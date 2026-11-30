@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b40otwxa2gyam"
-path="res://.godot/imported/ranger_back.jpg-8cd55cfb61e3da48aa552d1f744626e7.ctex"
+uid="uid://bytt13h7lsv0v"
+path="res://.godot/imported/goblin_common_back.png-aa8562cad74bbf243694652d6986513f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/characters/ranger_back.jpg"
-dest_files=["res://.godot/imported/ranger_back.jpg-8cd55cfb61e3da48aa552d1f744626e7.ctex"]
+source_file="res://sprites/enemies/goblin_common_back.png"
+dest_files=["res://.godot/imported/goblin_common_back.png-aa8562cad74bbf243694652d6986513f.ctex"]
 
 [params]
 

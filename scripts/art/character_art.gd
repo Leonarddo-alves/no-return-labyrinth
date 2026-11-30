@@ -10,6 +10,13 @@ const CAMINHOS_CLASSE := {
 	"sacerdote": "res://sprites/characters/priest.png",
 }
 
+const CAMINHOS_CLASSE_COSTAS := {
+	"guerreiro": "res://sprites/characters/warrior_back.png",
+	"ladino": "res://sprites/characters/rogue_back.png",
+	"patrulheiro": "res://sprites/characters/ranger_back.png",
+	"sacerdote": "res://sprites/characters/priest_back.png",
+}
+
 ## Orientação natural do PNG original de cada classe:
 ## true = sprite original já aponta/olha para a esquerda; false = aponta/olha para a direita.
 const OLHA_ESQUERDA_PADRAO := {
@@ -20,7 +27,9 @@ const OLHA_ESQUERDA_PADRAO := {
 }
 
 static var _cache_texturas: Dictionary = {}
+static var _cache_texturas_costas: Dictionary = {}
 static var _cache_imagens: Dictionary = {}
+static var _cache_imagens_costas: Dictionary = {}
 static var _cache_frames: Dictionary = {}
 static var _cache_cadaver: ImageTexture
 static var _cache_anel_turno: ImageTexture
@@ -61,11 +70,19 @@ static func textura_classe(classe_id: String) -> Texture2D:
 	return PixelArt.gerar_emblema(cid)
 
 
-static func _imagem_classe(classe_id: String) -> Image:
+static func textura_classe_costas(classe_id: String) -> Texture2D:
 	var cid := normalizar_classe(classe_id)
-	if _cache_imagens.has(cid):
-		return _cache_imagens[cid] as Image
-	var caminho := String(CAMINHOS_CLASSE[cid])
+	if _cache_texturas_costas.has(cid):
+		return _cache_texturas_costas[cid] as Texture2D
+	var img := _imagem_classe_costas(cid)
+	if img != null:
+		var tex := ImageTexture.create_from_image(img)
+		_cache_texturas_costas[cid] = tex
+		return tex
+	return textura_classe(cid)
+
+
+static func _carregar_imagem_arquivo(caminho: String) -> Image:
 	var img: Image = null
 	if ResourceLoader.exists(caminho):
 		var res := ResourceLoader.load(caminho)
@@ -84,7 +101,26 @@ static func _imagem_classe(classe_id: String) -> Image:
 			img.decompress()
 		if img.get_format() != Image.FORMAT_RGBA8:
 			img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+static func _imagem_classe(classe_id: String) -> Image:
+	var cid := normalizar_classe(classe_id)
+	if _cache_imagens.has(cid):
+		return _cache_imagens[cid] as Image
+	var img := _carregar_imagem_arquivo(String(CAMINHOS_CLASSE[cid]))
+	if img != null:
 		_cache_imagens[cid] = img
+	return img
+
+
+static func _imagem_classe_costas(classe_id: String) -> Image:
+	var cid := normalizar_classe(classe_id)
+	if _cache_imagens_costas.has(cid):
+		return _cache_imagens_costas[cid] as Image
+	var img := _carregar_imagem_arquivo(String(CAMINHOS_CLASSE_COSTAS[cid]))
+	if img != null:
+		_cache_imagens_costas[cid] = img
 	return img
 
 
@@ -103,21 +139,37 @@ static func frames_classe(classe_id: String) -> SpriteFrames:
 
 	var img_base := base_img.duplicate() as Image
 	var passo_base := _deslocar_y(img_base, -2)
-
 	var tex_parado := ImageTexture.create_from_image(img_base)
 	var tex_passo := ImageTexture.create_from_image(passo_base)
 
-	# A orientação horizontal é controlada exclusivamente via flip_h do nó visual
-	# (usando flip_h_para_direcao) para respeitar a orientação original de cada PNG.
-	for nome_dir in ["baixo", "cima", "direita", "esquerda"]:
+	var costas_img := _imagem_classe_costas(cid)
+	var tex_costas_parado: Texture2D = tex_parado
+	var tex_costas_passo: Texture2D = tex_passo
+	if costas_img != null:
+		var img_c := costas_img.duplicate() as Image
+		var passo_c := _deslocar_y(img_c, -2)
+		tex_costas_parado = ImageTexture.create_from_image(img_c)
+		tex_costas_passo = ImageTexture.create_from_image(passo_c)
+
+	# Cima usa o sprite _back.png; baixo e laterais usam o sprite frontal com flip_h no nó visual.
+	var pares_dir := {
+		"baixo": [tex_parado, tex_passo],
+		"cima": [tex_costas_parado, tex_costas_passo],
+		"direita": [tex_parado, tex_passo],
+		"esquerda": [tex_parado, tex_passo],
+	}
+	for nome_dir in pares_dir:
+		var par: Array = pares_dir[nome_dir]
+		var t_parado: Texture2D = par[0]
+		var t_passo: Texture2D = par[1]
 		frames.add_animation("parado_" + String(nome_dir))
-		frames.add_frame("parado_" + String(nome_dir), tex_parado)
+		frames.add_frame("parado_" + String(nome_dir), t_parado)
 		frames.set_animation_speed("parado_" + String(nome_dir), 1.0)
 		frames.set_animation_loop("parado_" + String(nome_dir), false)
 
 		frames.add_animation("andar_" + String(nome_dir))
-		frames.add_frame("andar_" + String(nome_dir), tex_passo)
-		frames.add_frame("andar_" + String(nome_dir), tex_parado)
+		frames.add_frame("andar_" + String(nome_dir), t_passo)
+		frames.add_frame("andar_" + String(nome_dir), t_parado)
 		frames.set_animation_speed("andar_" + String(nome_dir), 8.0)
 		frames.set_animation_loop("andar_" + String(nome_dir), true)
 

@@ -29,6 +29,7 @@ var _tween_passo: Tween
 var limites_cidade := Rect2(80.0, 80.0, 1120.0, 640.0)
 var bloqueio_movimento_cidade := false
 var obstaculos_cidade: Array[Rect2] = []
+var _shape_pe_cidade: CircleShape2D = null
 var _indicador_turno: Node2D
 var _cadaver_spr: Sprite2D
 var _turno_ativo := false
@@ -126,6 +127,21 @@ func _colide_cidade(p: Vector2) -> bool:
 	for obs in obstaculos_cidade:
 		if obs.intersects(caixa):
 			return true
+	var mundo := get_world_2d()
+	if mundo != null and mundo.direct_space_state != null:
+		if _shape_pe_cidade == null:
+			_shape_pe_cidade = CircleShape2D.new()
+			_shape_pe_cidade.radius = 9.0
+		var query := PhysicsShapeQueryParameters2D.new()
+		query.shape = _shape_pe_cidade
+		var pai_2d := get_parent() as Node2D
+		var pos_global: Vector2 = pai_2d.to_global(p) if pai_2d != null else p
+		query.transform = Transform2D(0.0, pos_global)
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		var hits := mundo.direct_space_state.intersect_shape(query, 1)
+		if not hits.is_empty():
+			return true
 	return false
 
 
@@ -156,8 +172,8 @@ func definir_modo_cidade(ativo: bool, limites := Rect2(80.0, 80.0, 1120.0, 640.0
 	if tocha != null:
 		if ativo:
 			tocha.shadow_enabled = false
-			tocha.texture_scale = 2.8
-			_energia_base = 0.72
+			tocha.texture_scale = 2.2
+			_energia_base = 0.45
 			tocha.color = Color(1.0, 0.84, 0.62, 1.0)
 		else:
 			tocha.shadow_enabled = true
@@ -250,14 +266,15 @@ func _processar_movimento_livre_cidade(delta: float) -> void:
 		if not _colide_cidade(cand_y):
 			pos_final.y = ny
 		position = pos_final
-		if eixo.x < -0.01:
-			_aplicar_orientacao_horizontal(-1)
-		elif eixo.x > 0.01:
-			_aplicar_orientacao_horizontal(1)
-		if absf(eixo.x) >= absf(eixo.y):
+		if absf(eixo.x) > absf(eixo.y):
 			_direcao = Vector2i.RIGHT if eixo.x > 0.0 else Vector2i.LEFT
+			_aplicar_orientacao_horizontal(1 if eixo.x > 0.0 else -1)
 		else:
 			_direcao = Vector2i.DOWN if eixo.y > 0.0 else Vector2i.UP
+			if _direcao == Vector2i.UP and corpo != null:
+				corpo.flip_h = false
+			elif _direcao == Vector2i.DOWN:
+				_aplicar_orientacao_horizontal(_olhando_x)
 		_tocar("andar_" + _nome_direcao(_direcao))
 	else:
 		_tocar("parado_" + _nome_direcao(_direcao))
@@ -276,8 +293,12 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 	corpo.position = Vector2(0, CORPO_Y_BASE)
 	_movendo = true
 	_direcao = dir
-	if dir.x != 0:
+	if dir == Vector2i.UP and corpo != null:
+		corpo.flip_h = false
+	elif dir.x != 0:
 		_aplicar_orientacao_horizontal(dir.x)
+	elif dir == Vector2i.DOWN:
+		_aplicar_orientacao_horizontal(_olhando_x)
 	_tocar("andar_" + _nome_direcao(dir))
 	var alvo := _mapa.celula_para_mundo(celula)
 	var tw := create_tween()
@@ -301,8 +322,12 @@ func bater(dir: Vector2i) -> void:
 		return
 	_movendo = true
 	_direcao = dir
-	if dir.x != 0:
+	if dir == Vector2i.UP and corpo != null:
+		corpo.flip_h = false
+	elif dir.x != 0:
 		_aplicar_orientacao_horizontal(dir.x)
+	elif dir == Vector2i.DOWN:
+		_aplicar_orientacao_horizontal(_olhando_x)
 	_tocar("parado_" + _nome_direcao(dir))
 	var inicio := position
 	var tw := create_tween()

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://26hxv1vbgs3v"
-path="res://.godot/imported/rogue_back.jpg-5e372d192ec96afe340b167beaec91d4.ctex"
+uid="uid://bh57gvax5ls2f"
+path="res://.godot/imported/goblin_archer_back.png-b6cddfe7f9e984c3b0f95945cc157542.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/characters/rogue_back.jpg"
-dest_files=["res://.godot/imported/rogue_back.jpg-5e372d192ec96afe340b167beaec91d4.ctex"]
+source_file="res://sprites/enemies/goblin_archer_back.png"
+dest_files=["res://.godot/imported/goblin_archer_back.png-b6cddfe7f9e984c3b0f95945cc157542.ctex"]
 
 [params]
 

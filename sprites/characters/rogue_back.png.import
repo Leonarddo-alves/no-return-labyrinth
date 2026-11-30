@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djvbajabo5adb"
-path="res://.godot/imported/warrior_back.jpg-ab98b06f955c9fe29ce1278bc802dfc3.ctex"
+uid="uid://krbwpfh6ktmh"
+path="res://.godot/imported/rogue_back.png-47fc56583c26589f7d610373363203a2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/characters/warrior_back.jpg"
-dest_files=["res://.godot/imported/warrior_back.jpg-ab98b06f955c9fe29ce1278bc802dfc3.ctex"]
+source_file="res://sprites/characters/rogue_back.png"
+dest_files=["res://.godot/imported/rogue_back.png-47fc56583c26589f7d610373363203a2.ctex"]
 
 [params]
 

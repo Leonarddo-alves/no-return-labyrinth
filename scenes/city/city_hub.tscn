@@ -1,15 +1,16 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scenes/city/city_hub.gd" id="1_city"]
 [ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
 [ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="3_ficha"]
 [ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
+[ext_resource type="Texture2D" path="res://sprites/environment/city_hub_ref.jpg" id="5_mapa"]
 
 [sub_resource type="CircleShape2D" id="Shape_Interacao"]
-radius = 68.0
+radius = 70.0
 
 [sub_resource type="CircleShape2D" id="Shape_Portao"]
-radius = 76.0
+radius = 80.0
 
 [sub_resource type="CircleShape2D" id="Shape_Jogador"]
 radius = 18.0
@@ -22,11 +23,44 @@ script = ExtResource("1_city")
 [node name="ChaoLayer" type="Node2D" parent="World"]
 z_index = -5
 
+[node name="MapaCidade" type="Sprite2D" parent="World/ChaoLayer"]
+texture_filter = 1
+scale = Vector2(0.523256, 0.523438)
+texture = ExtResource("5_mapa")
+centered = false
+
+[node name="ColisoesCidade" type="Node2D" parent="World"]
+
+[node name="ColisaoTaverna" type="StaticBody2D" parent="World/ColisoesCidade"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesCidade/ColisaoTaverna"]
+polygon = PackedVector2Array(0, 0, 580, 0, 580, 124, 496, 176, 452, 204, 404, 228, 336, 286, 236, 322, 96, 334, 0, 334)
+
+[node name="ColisaoMercador" type="StaticBody2D" parent="World/ColisoesCidade"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesCidade/ColisaoMercador"]
+polygon = PackedVector2Array(856, 0, 1440, 0, 1440, 344, 1340, 344, 1264, 286, 1184, 246, 1054, 224, 934, 218, 868, 176, 856, 110)
+
+[node name="ColisaoCemiterio" type="StaticBody2D" parent="World/ColisoesCidade"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesCidade/ColisaoCemiterio"]
+polygon = PackedVector2Array(0, 444, 286, 456, 364, 498, 276, 524, 228, 614, 162, 686, 412, 742, 576, 738, 576, 804, 0, 804)
+
+[node name="ColisaoPortao" type="StaticBody2D" parent="World/ColisoesCidade"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesCidade/ColisaoPortao"]
+polygon = PackedVector2Array(1118, 446, 1440, 434, 1440, 804, 1336, 804, 1336, 672, 1274, 610, 1212, 570, 1136, 554, 1052, 534, 1068, 476)
+
+[node name="ColisaoFogueiraCentral" type="StaticBody2D" parent="World/ColisoesCidade"]
+
+[node name="Poligono" type="CollisionPolygon2D" parent="World/ColisoesCidade/ColisaoFogueiraCentral"]
+polygon = PackedVector2Array(688, 376, 756, 376, 764, 404, 748, 424, 696, 424, 680, 404)
+
 [node name="PontosInteracao" type="Node2D" parent="World"]
 z_index = -1
 
 [node name="Marker_Taverna" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(296, 266)
+position = Vector2(442, 266)
 
 [node name="Area_Taverna" type="Area2D" parent="World/PontosInteracao/Marker_Taverna"]
 monitoring = true
@@ -36,7 +70,7 @@ monitorable = true
 shape = SubResource("Shape_Interacao")
 
 [node name="Marker_Mercador" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(972, 272)
+position = Vector2(1062, 304)
 
 [node name="Area_Mercador" type="Area2D" parent="World/PontosInteracao/Marker_Mercador"]
 monitoring = true
@@ -46,7 +80,7 @@ monitorable = true
 shape = SubResource("Shape_Interacao")
 
 [node name="Marker_Cemiterio" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(276, 592)
+position = Vector2(382, 600)
 
 [node name="Area_Cemiterio" type="Area2D" parent="World/PontosInteracao/Marker_Cemiterio"]
 monitoring = true
@@ -56,7 +90,7 @@ monitorable = true
 shape = SubResource("Shape_Interacao")
 
 [node name="Marker_Portao" type="Marker2D" parent="World/PontosInteracao"]
-position = Vector2(986, 598)
+position = Vector2(1176, 646)
 
 [node name="Area_Portao" type="Area2D" parent="World/PontosInteracao/Marker_Portao"]
 monitoring = true
@@ -69,7 +103,7 @@ shape = SubResource("Shape_Portao")
 y_sort_enabled = true
 
 [node name="Player" type="Node2D" parent="World/YSortArea"]
-position = Vector2(640, 474)
+position = Vector2(722, 470)
 script = ExtResource("2_player")
 is_in_city = true
 
@@ -93,14 +127,14 @@ position_smoothing_enabled = true
 position_smoothing_speed = 7.0
 limit_left = 0
 limit_top = 0
-limit_right = 1280
-limit_bottom = 820
+limit_right = 1440
+limit_bottom = 804
 
 [node name="AtmosferaLayer" type="Node2D" parent="World"]
 z_index = 6
 
 [node name="CanvasModulate" type="CanvasModulate" parent="."]
-color = Color(0.24, 0.27, 0.36, 1)
+color = Color(0.76, 0.78, 0.84, 1)
 
 [node name="UILayer" type="CanvasLayer" parent="."]
 layer = 2

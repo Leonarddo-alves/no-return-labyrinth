@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhjwvbtq71f4v"
-path="res://.godot/imported/priest_back.jpg-c8878233f3d6ca11920226e3dee21468.ctex"
+uid="uid://r4k6cqcm81kt"
+path="res://.godot/imported/goblin_hunter_back.png-6505e9cdd32fe057d3b1d41c64e6f4c0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/characters/priest_back.jpg"
-dest_files=["res://.godot/imported/priest_back.jpg-c8878233f3d6ca11920226e3dee21468.ctex"]
+source_file="res://sprites/enemies/goblin_hunter_back.png"
+dest_files=["res://.godot/imported/goblin_hunter_back.png-6505e9cdd32fe057d3b1d41c64e6f4c0.ctex"]
 
 [params]
 

@@ -6,6 +6,7 @@ var _mapa: Caverna
 var _combate: CombatState
 var _atores := {}
 var _armadilhas := {}
+var _celulas_visuais := {}
 
 
 func construir(mapa: Caverna, combate: CombatState) -> void:
@@ -15,6 +16,7 @@ func construir(mapa: Caverna, combate: CombatState) -> void:
         filho.queue_free()
     _atores.clear()
     _armadilhas.clear()
+    _celulas_visuais.clear()
     if mapa == null or combate == null:
         return
     for inimigo in combate.inimigos:
@@ -31,6 +33,7 @@ func adicionar_inimigo(inimigo: Inimigo) -> void:
     novo_ator.position = _mapa.celula_para_mundo(inimigo.celula)
     add_child(novo_ator)
     _atores[inimigo] = novo_ator
+    _celulas_visuais[inimigo] = inimigo.celula
 
 
 func _criar_sprite_armadilha(armadilha: Armadilha) -> void:
@@ -74,7 +77,10 @@ func mover(inimigo: Inimigo, destino: Vector2i) -> void:
     var no_ator: EnemyActor = _atores.get(inimigo)
     if no_ator == null or _mapa == null:
         return
-    no_ator.mover_para(_mapa.celula_para_mundo(destino))
+    var anterior: Vector2i = _celulas_visuais.get(inimigo, destino)
+    var dir_grid := destino - anterior
+    _celulas_visuais[inimigo] = destino
+    no_ator.mover_para(_mapa.celula_para_mundo(destino), dir_grid)
 
 
 func flutuar(inimigo: Inimigo, texto: String, cor: Color) -> void:
@@ -100,6 +106,8 @@ func sincronizar(run) -> void:
         if no_ator == null:
             continue
         no_ator.visible = inimigo.vivo and nevoa.visivel_em(inimigo.celula)
+        if no_ator.visible and inimigo.alertado and not no_ator._movendo:
+            no_ator.atualizar_direcao(run.posicao - inimigo.celula)
         no_ator.atualizar()
     for armadilha in _combate.armadilhas:
         var sprite: Sprite2D = _armadilhas.get(armadilha)

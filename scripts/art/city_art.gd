@@ -184,7 +184,8 @@ static func gerar_frames_fogo(estilo := "fogueira") -> SpriteFrames:
 
 
 static func _imagem_fogo_frame(estilo: String, quadro: int) -> Image:
-	var eh_fog := estilo == "fogueira"
+	var eh_overlay := estilo.begins_with("chama_")
+	var eh_fog := estilo == "fogueira" or estilo == "chama_fogueira"
 	var w := 34 if eh_fog else 22
 	var h := 32 if eh_fog else 28
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
@@ -192,7 +193,11 @@ static func _imagem_fogo_frame(estilo: String, quadro: int) -> Image:
 	var cx := floori(float(w) * 0.5)
 	var base_y := h - 6
 
-	if eh_fog:
+	if eh_overlay:
+		# Modo sobreposto para usar sobre fogueira/braseiro já desenhados no mapa:
+		# apenas núcleo de brasas + chamas animadas em 6 frames (sem pedras/tripé duplicados).
+		PixelArt._elipse(img, cx, base_y, 7.0 if eh_fog else 4.5, 2.4 if eh_fog else 1.8, Color(0.92, 0.34, 0.08, 0.85))
+	elif eh_fog:
 		# Sombra suave
 		PixelArt._elipse(img, cx, base_y + 2, 14.0, 5.2, Color(0.02, 0.02, 0.03, 0.55))
 		# Anel de pedras da fogueira

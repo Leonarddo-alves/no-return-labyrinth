@@ -1,6 +1,35 @@
 class_name GoblinArt
 extends RefCounted
-## Pixel art da Familia Goblin: 16x16 por metro de arte (escala 2x na cena).
+## Pixel art da Familia Goblin: sprites PNG transparentes (frente e costas) com filtro Nearest
+## e fallback procedural + armadilha.
+
+const CAMINHOS_FRENTE := {
+    "comum": "res://sprites/enemies/goblin_common.png",
+    "arqueiro": "res://sprites/enemies/goblin_archer.png",
+    "cacador": "res://sprites/enemies/goblin_hunter.png",
+    "xama": "res://sprites/enemies/goblin_shaman.png",
+    "hobgoblin": "res://sprites/enemies/hobgoblin_legendary.png",
+}
+
+const CAMINHOS_COSTAS := {
+    "comum": "res://sprites/enemies/goblin_common_back.png",
+    "arqueiro": "res://sprites/enemies/goblin_archer_back.png",
+    "cacador": "res://sprites/enemies/goblin_hunter_back.png",
+    "xama": "res://sprites/enemies/goblin_shaman_back.png",
+    "hobgoblin": "res://sprites/enemies/hobgoblin_legendary_back.png",
+}
+
+## true = arte frontal original olha/aponta para a esquerda; false = para a direita.
+const OLHA_ESQUERDA_PADRAO := {
+    "comum": true,
+    "arqueiro": false,
+    "cacador": true,
+    "xama": true,
+    "hobgoblin": true,
+}
+
+static var _cache_frente: Dictionary = {}
+static var _cache_costas: Dictionary = {}
 
 const C_PELE := Color(0.380, 0.520, 0.300)
 const C_PELE_ESCURA := Color(0.235, 0.335, 0.190)
@@ -17,7 +46,69 @@ const C_FERRO := Color(0.420, 0.240, 0.200)
 const C_SANGUE := Color(0.420, 0.120, 0.110)
 
 
+static func normalizar_variante(variante: String) -> String:
+    var v := variante.to_lower()
+    if CAMINHOS_FRENTE.has(v):
+        return v
+    return "comum"
+
+
+static func flip_h_para_direcao(variante: String, dir_x: int) -> bool:
+    var v := normalizar_variante(variante)
+    var olha_esq := bool(OLHA_ESQUERDA_PADRAO.get(v, true))
+    if dir_x < 0:
+        return not olha_esq
+    if dir_x > 0:
+        return olha_esq
+    return false
+
+
+static func _carregar_textura(caminho: String) -> ImageTexture:
+    var img: Image = null
+    if ResourceLoader.exists(caminho):
+        var res := ResourceLoader.load(caminho)
+        if res is Texture2D:
+            var t_img := (res as Texture2D).get_image()
+            if t_img != null and not t_img.is_empty():
+                img = t_img
+    if img == null:
+        var abs_path := ProjectSettings.globalize_path(caminho)
+        if FileAccess.file_exists(abs_path):
+            var loaded := Image.load_from_file(abs_path)
+            if loaded != null and not loaded.is_empty():
+                img = loaded
+    if img == null:
+        return null
+    if img.is_compressed():
+        img.decompress()
+    if img.get_format() != Image.FORMAT_RGBA8:
+        img.convert(Image.FORMAT_RGBA8)
+    return ImageTexture.create_from_image(img)
+
+
 static func gerar(variante: String) -> ImageTexture:
+    var v := normalizar_variante(variante)
+    if _cache_frente.has(v):
+        return _cache_frente[v] as ImageTexture
+    var tex := _carregar_textura(String(CAMINHOS_FRENTE[v]))
+    if tex != null:
+        _cache_frente[v] = tex
+        return tex
+    return _gerar_procedural(v)
+
+
+static func gerar_costas(variante: String) -> ImageTexture:
+    var v := normalizar_variante(variante)
+    if _cache_costas.has(v):
+        return _cache_costas[v] as ImageTexture
+    var tex := _carregar_textura(String(CAMINHOS_COSTAS[v]))
+    if tex != null:
+        _cache_costas[v] = tex
+        return tex
+    return gerar(v)
+
+
+static func _gerar_procedural(variante: String) -> ImageTexture:
     var img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
     img.fill(Color(0, 0, 0, 0))
     match variante:

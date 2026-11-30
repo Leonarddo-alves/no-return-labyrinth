@@ -1,18 +1,21 @@
 class_name AnimatedFire
 extends Node2D
-## Cena reutilizável de fogo animado em pixel art 16-bit:
-## AnimatedSprite2D (6 frames) + CPUParticles2D (faíscas e fumaça) + PointLight2D com flicker orgânico.
+## Efeito orgânico de fogo para fogueira central e braseiros sem formas sólidas/triangulares:
+## partículas aditivas suaves (CanvasItemMaterial Add) + faíscas/brasas + fumaça leve + PointLight2D com flicker.
 
-@export_enum("fogueira", "braseiro") var estilo := "fogueira"
-@export var energia_base := 1.45
-@export var escala_luz := 4.8
+@export_enum("fogueira", "braseiro", "chama_fogueira", "chama_braseiro") var estilo := "chama_fogueira"
+@export var energia_base := 1.40
+@export var escala_luz := 4.6
 @export var cor_luz := Color(1.0, 0.64, 0.26, 1.0)
 @export var fase_flicker := 0.0
 
-@onready var chama: AnimatedSprite2D = $Chama
+@onready var chamas_aditivas: CPUParticles2D = $ChamasAditivas
 @onready var faiscas: CPUParticles2D = $Faiscas
 @onready var fumaca: CPUParticles2D = $Fumaca
 @onready var luz: PointLight2D = $LuzFogo
+
+static var _mat_aditivo: CanvasItemMaterial
+static var _tex_glow_suave: ImageTexture
 
 var _tempo := 0.0
 
@@ -31,51 +34,114 @@ func configurar(p_estilo: String, p_energia: float, p_escala_luz: float, p_fase:
 		_aplicar_visual()
 
 
+static func _material_aditivo() -> CanvasItemMaterial:
+	if _mat_aditivo == null:
+		_mat_aditivo = CanvasItemMaterial.new()
+		_mat_aditivo.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_mat_aditivo.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _mat_aditivo
+
+
+static func _textura_glow() -> ImageTexture:
+	if _tex_glow_suave == null:
+		_tex_glow_suave = PixelArt.gerar_textura_luz(24)
+	return _tex_glow_suave
+
+
 func _aplicar_visual() -> void:
-	var eh_fog := estilo == "fogueira"
-	if chama != null:
-		chama.sprite_frames = CityArt.gerar_frames_fogo(estilo)
-		chama.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		chama.scale = Vector2(2.0, 2.0)
-		chama.position = Vector2(0, -14 if eh_fog else -16)
-		chama.play("queimar")
-		chama.frame = int(absf(fase_flicker) * 2.0) % 6
+	var eh_fog := estilo == "fogueira" or estilo == "chama_fogueira"
+	var mat_add := _material_aditivo()
+	var tex_glow := _textura_glow()
+
+	# 1. Luz dinâmica quente com flicker suave no chão ao redor
 	if luz != null:
 		luz.texture = PixelArt.gerar_textura_luz(96)
 		luz.color = cor_luz
 		luz.energy = energia_base
 		luz.texture_scale = escala_luz
 		luz.shadow_enabled = false
-		luz.position = Vector2(0, -10)
+		luz.position = Vector2(0, -6)
+
+	# 2. Camada sutil de partículas de chama com brilho aditivo (Add) dançando na base
+	if chamas_aditivas != null:
+		chamas_aditivas.material = mat_add
+		chamas_aditivas.texture = tex_glow
+		chamas_aditivas.position = Vector2(0, -4 if eh_fog else -3)
+		chamas_aditivas.amount = 18 if eh_fog else 11
+		chamas_aditivas.lifetime = 0.65 if eh_fog else 0.52
+		chamas_aditivas.preprocess = 0.4
+		chamas_aditivas.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+		chamas_aditivas.emission_sphere_radius = 10.0 if eh_fog else 5.5
+		chamas_aditivas.direction = Vector2(0.0, -1.0)
+		chamas_aditivas.spread = 22.0
+		chamas_aditivas.gravity = Vector2(0.0, -26.0)
+		chamas_aditivas.initial_velocity_min = 10.0 if eh_fog else 7.0
+		chamas_aditivas.initial_velocity_max = 26.0 if eh_fog else 18.0
+		chamas_aditivas.scale_amount_min = 0.75 if eh_fog else 0.45
+		chamas_aditivas.scale_amount_max = 1.45 if eh_fog else 0.90
+		var grad_chama := Gradient.new()
+		grad_chama.offsets = PackedFloat32Array([0.0, 0.25, 0.65, 1.0])
+		grad_chama.colors = PackedColorArray([
+			Color(1.0, 0.90, 0.48, 0.0),
+			Color(1.0, 0.72, 0.26, 0.36),
+			Color(0.98, 0.38, 0.08, 0.22),
+			Color(0.80, 0.16, 0.03, 0.0),
+		])
+		chamas_aditivas.color_ramp = grad_chama
+		chamas_aditivas.emitting = true
+
+	# 3. Brasas e faíscas pequenas subindo em amarelo-quente e laranja com fade suave
 	if faiscas != null:
-		faiscas.position = Vector2(0, -12 if eh_fog else -16)
-		faiscas.amount = 14 if eh_fog else 8
-		faiscas.lifetime = 1.15 if eh_fog else 0.9
+		faiscas.material = mat_add
+		faiscas.position = Vector2(0, -8 if eh_fog else -6)
+		faiscas.amount = 18 if eh_fog else 10
+		faiscas.lifetime = 1.35 if eh_fog else 1.05
+		faiscas.preprocess = 0.5
 		faiscas.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-		faiscas.emission_rect_extents = Vector2(10.0 if eh_fog else 5.0, 3.0)
+		faiscas.emission_rect_extents = Vector2(12.0 if eh_fog else 6.0, 4.0)
 		faiscas.direction = Vector2(0.0, -1.0)
-		faiscas.spread = 28.0
+		faiscas.spread = 32.0
 		faiscas.gravity = Vector2(0.0, -14.0)
 		faiscas.initial_velocity_min = 12.0
-		faiscas.initial_velocity_max = 30.0
-		faiscas.scale_amount_min = 1.5
-		faiscas.scale_amount_max = 2.6
-		faiscas.color = Color(1.0, 0.76, 0.30, 0.95)
+		faiscas.initial_velocity_max = 32.0
+		faiscas.damping_min = 4.0
+		faiscas.damping_max = 10.0
+		faiscas.scale_amount_min = 1.6
+		faiscas.scale_amount_max = 2.8
+		var grad_faisca := Gradient.new()
+		grad_faisca.offsets = PackedFloat32Array([0.0, 0.35, 0.75, 1.0])
+		grad_faisca.colors = PackedColorArray([
+			Color(1.0, 0.95, 0.62, 1.0),
+			Color(1.0, 0.72, 0.24, 0.92),
+			Color(0.96, 0.38, 0.10, 0.55),
+			Color(0.85, 0.18, 0.04, 0.0),
+		])
+		faiscas.color_ramp = grad_faisca
 		faiscas.emitting = true
+
+	# 4. Fumaça leve e suave subindo acima das chamas
 	if fumaca != null:
-		fumaca.position = Vector2(0, -22 if eh_fog else -24)
-		fumaca.amount = 8 if eh_fog else 5
-		fumaca.lifetime = 1.9
+		fumaca.texture = tex_glow
+		fumaca.position = Vector2(0, -18 if eh_fog else -14)
+		fumaca.amount = 7 if eh_fog else 4
+		fumaca.lifetime = 2.1
 		fumaca.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 		fumaca.emission_rect_extents = Vector2(7.0 if eh_fog else 4.0, 2.0)
-		fumaca.direction = Vector2(0.12, -1.0).normalized()
-		fumaca.spread = 18.0
-		fumaca.gravity = Vector2(2.0, -6.0)
-		fumaca.initial_velocity_min = 7.0
-		fumaca.initial_velocity_max = 15.0
-		fumaca.scale_amount_min = 3.0
-		fumaca.scale_amount_max = 5.5
-		fumaca.color = Color(0.28, 0.27, 0.30, 0.24)
+		fumaca.direction = Vector2(0.10, -1.0).normalized()
+		fumaca.spread = 16.0
+		fumaca.gravity = Vector2(1.5, -5.0)
+		fumaca.initial_velocity_min = 6.0
+		fumaca.initial_velocity_max = 13.0
+		fumaca.scale_amount_min = 0.65 if eh_fog else 0.45
+		fumaca.scale_amount_max = 1.25 if eh_fog else 0.85
+		var grad_fum := Gradient.new()
+		grad_fum.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+		grad_fum.colors = PackedColorArray([
+			Color(0.32, 0.30, 0.34, 0.0),
+			Color(0.30, 0.28, 0.32, 0.15),
+			Color(0.24, 0.23, 0.26, 0.0),
+		])
+		fumaca.color_ramp = grad_fum
 		fumaca.emitting = true
 
 

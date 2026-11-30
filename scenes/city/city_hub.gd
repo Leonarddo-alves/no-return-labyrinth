@@ -6,7 +6,7 @@ extends Node2D
 const CENA_EXPEDICAO := "res://game.tscn"
 const CENA_MENU := "res://main.tscn"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
-const LIMITES_CIDADE := Rect2(56.0, 82.0, 1168.0, 678.0)
+const LIMITES_CIDADE := Rect2(26.0, 26.0, 1388.0, 752.0)
 
 const CATALOGO_LOJA := [
 	{"id": "pocao", "nome": "Poção de Cura", "preco": 35, "dica": "Recupera 40% Vida e +12 Sanidade fora de combate."},
@@ -82,7 +82,7 @@ func _ready() -> void:
 	var prot: PlayerCharacter = RunState.protagonista()
 	player_actor.definir_classe(prot.classe_id if prot != null else RunState.classe_id)
 	player_actor.definir_modo_cidade(true, LIMITES_CIDADE)
-	player_actor.teletransportar_cidade(Vector2(640.0, 474.0))
+	player_actor.teletransportar_cidade(Vector2(722.0, 470.0))
 
 	_construir_cenario_cidade()
 	_conectar_areas()
@@ -92,67 +92,31 @@ func _ready() -> void:
 	_mostrar_mensagem("Bem-vindo ao Refúgio. Explore a cidade ou pressione M para o Mapa Rápido.")
 
 
-# ---------------------------------------------------------------- cenário modular Y-Sort
+# ---------------------------------------------------------------- cenário fiel (city_hub_ref) + fogo animado + placas legíveis
 
 func _construir_cenario_cidade() -> void:
 	_luzes_flicker.clear()
 	_fogos_animados.clear()
-	var obstaculos: Array[Rect2] = []
+	_runas_portao = null
+	player_actor.definir_obstaculos_cidade([])
 
-	# 1. Piso detalhado em pixel art (terra, grama sombria, praça circular concêntrica e trilhas radiais)
-	var sprite_piso := Sprite2D.new()
-	sprite_piso.name = "PisoCidade"
-	sprite_piso.texture = CityArt.gerar_piso_cidade()
-	sprite_piso.centered = false
-	sprite_piso.position = Vector2.ZERO
-	sprite_piso.scale = Vector2(2.0, 2.0)
-	sprite_piso.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	chao_layer.add_child(sprite_piso)
+	# 1. Fogo animado real posicionado exatamente sobre a fogueira central e os 2 braseiros do Portão
+	_instanciar_fogo(Vector2(722.0, 398.0), "chama_fogueira", 1.38, 4.6, 0.0)
+	_instanciar_fogo(Vector2(1127.0, 638.0), "chama_braseiro", 1.12, 3.2, 1.9)
+	_instanciar_fogo(Vector2(1286.0, 718.0), "chama_braseiro", 1.12, 3.2, 4.1)
 
-	# 2. Praça Central: Fogueira Animada Real + bancos, mesa e lenha com Y-Sort
-	_instanciar_fogo(Vector2(640.0, 410.0), "fogueira", 1.65, 5.4, 0.0)
-	obstaculos.append(Rect2(Vector2(616.0, 396.0), Vector2(48.0, 26.0)))
-	_adicionar_prop_ysort(CityArt.gerar_banco_tronco(), Vector2(558.0, 372.0), obstaculos, Vector2(54.0, 14.0))
-	_adicionar_prop_ysort(CityArt.gerar_banco_tronco(), Vector2(562.0, 456.0), obstaculos, Vector2(54.0, 14.0))
-	_adicionar_prop_ysort(CityArt.gerar_mesa_praca(), Vector2(722.0, 374.0), obstaculos, Vector2(68.0, 18.0))
-	_adicionar_prop_ysort(CityArt.gerar_pilha_lenha(), Vector2(726.0, 456.0), obstaculos, Vector2(44.0, 16.0))
+	# 2. Luzes atmosféricas sutis nos 4 cantos (somando ao mapa base noturno)
+	_adicionar_luz_ambiente(Vector2(414.0, 238.0), Color(1.0, 0.68, 0.28), 0.92, 3.6, 1.1) # Taverna
+	_adicionar_luz_ambiente(Vector2(1062.0, 260.0), Color(1.0, 0.76, 0.36), 0.85, 3.4, 2.4) # Mercador & Baús
+	_adicionar_luz_ambiente(Vector2(356.0, 608.0), Color(0.45, 0.78, 0.94), 0.78, 3.8, 3.8) # Cemitério (luz fria)
+	_luz_runas = _adicionar_luz_ambiente(Vector2(1218.0, 594.0), Color(1.0, 0.66, 0.22), 0.95, 3.4, 5.2) # Runas do Portão
 
-	# 3. Topo Esquerdo — TAVERNA (casa de enxaimel, carroça, barris, luz âmbar quente)
-	_adicionar_prop_ysort(CityArt.gerar_taverna(), Vector2(252.0, 232.0), obstaculos, Vector2(188.0, 62.0))
-	_adicionar_prop_ysort(CityArt.gerar_carroca(), Vector2(126.0, 276.0), obstaculos, Vector2(74.0, 24.0))
-	_adicionar_prop_ysort(CityArt.gerar_barris_caixotes(), Vector2(402.0, 226.0), obstaculos, Vector2(56.0, 20.0))
-	_adicionar_rotulo_area(Vector2(252.0, 232.0), "TAVERNA", "Recrutamento de Aliados", Color(0.98, 0.78, 0.40), -188.0, 56.0)
-	_adicionar_luz_ambiente(Vector2(288.0, 214.0), Color(1.0, 0.68, 0.30), 1.35, 4.6, 1.1)
-
-	# 4. Topo Direito — MERCADOR & BAÚ (tenda de lona, banca, 2 baús dourados, barris)
-	_adicionar_prop_ysort(CityArt.gerar_tenda_mercador(), Vector2(1056.0, 232.0), obstaculos, Vector2(156.0, 52.0))
-	_adicionar_prop_ysort(CityArt.gerar_banca_mercador(), Vector2(898.0, 234.0), obstaculos, Vector2(88.0, 32.0))
-	_adicionar_prop_ysort(CityArt.gerar_bau_dourado(), Vector2(962.0, 260.0), obstaculos, Vector2(42.0, 18.0))
-	_adicionar_prop_ysort(CityArt.gerar_bau_dourado(), Vector2(1042.0, 276.0), obstaculos, Vector2(42.0, 18.0))
-	_adicionar_prop_ysort(CityArt.gerar_barris_caixotes(), Vector2(818.0, 232.0), obstaculos, Vector2(54.0, 20.0))
-	_adicionar_prop_ysort(CityArt.gerar_barris_caixotes(), Vector2(1148.0, 272.0), obstaculos, Vector2(54.0, 20.0))
-	_adicionar_rotulo_area(Vector2(986.0, 236.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.92, 0.84, 0.48), -162.0, 62.0)
-	_adicionar_luz_ambiente(Vector2(944.0, 238.0), Color(1.0, 0.76, 0.38), 1.20, 4.2, 2.4)
-
-	# 5. Canto Inferior Esquerdo — CEMITÉRIO (cripta, lápides, cercas, árvores secas, névoa, luz fria)
-	_adicionar_prop_ysort(CityArt.gerar_cerca_ferro(), Vector2(186.0, 496.0), obstaculos, Vector2(118.0, 10.0))
-	_adicionar_prop_ysort(CityArt.gerar_cerca_ferro(), Vector2(316.0, 508.0), obstaculos, Vector2(118.0, 10.0))
-	_adicionar_prop_ysort(CityArt.gerar_cripta(), Vector2(168.0, 578.0), obstaculos, Vector2(88.0, 42.0))
-	_adicionar_prop_ysort(CityArt.gerar_lapide(0), Vector2(252.0, 548.0), obstaculos, Vector2(24.0, 12.0))
-	_adicionar_prop_ysort(CityArt.gerar_lapide(1), Vector2(328.0, 558.0), obstaculos, Vector2(24.0, 12.0))
-	_adicionar_prop_ysort(CityArt.gerar_lapide(0), Vector2(218.0, 646.0), obstaculos, Vector2(24.0, 12.0))
-	_adicionar_prop_ysort(CityArt.gerar_lapide(1), Vector2(362.0, 624.0), obstaculos, Vector2(24.0, 12.0))
-	_adicionar_prop_ysort(CityArt.gerar_arvore_seca(), Vector2(104.0, 526.0), obstaculos, Vector2(28.0, 14.0))
-	_adicionar_prop_ysort(CityArt.gerar_arvore_seca(), Vector2(310.0, 688.0), obstaculos, Vector2(28.0, 14.0))
-	_adicionar_rotulo_area(Vector2(268.0, 588.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.68, 0.84, 0.94), -120.0, 66.0)
-	_adicionar_luz_ambiente(Vector2(272.0, 588.0), Color(0.42, 0.74, 0.90), 1.05, 4.4, 3.8)
-
-	# 2 camadas sutis de névoa deslizando lentamente sobre o Cemitério
+	# 3. 2 camadas sutis de névoa deslizando lentamente sobre o Cemitério
 	_nevoa_cemiterio = Sprite2D.new()
 	_nevoa_cemiterio.name = "NevoaCemiterio"
 	_nevoa_cemiterio.texture = CityArt.gerar_nevoa_cemiterio()
-	_nevoa_cemiterio.position = Vector2(246.0, 594.0)
-	_nevoa_cemiterio.scale = Vector2(2.4, 2.0)
+	_nevoa_cemiterio.position = Vector2(316.0, 604.0)
+	_nevoa_cemiterio.scale = Vector2(2.6, 2.0)
 	_nevoa_cemiterio.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_nevoa_cemiterio.light_mask = 0
 	atmosfera_layer.add_child(_nevoa_cemiterio)
@@ -160,65 +124,18 @@ func _construir_cenario_cidade() -> void:
 	_nevoa_cemiterio_2 = Sprite2D.new()
 	_nevoa_cemiterio_2.name = "NevoaCemiterioCamada2"
 	_nevoa_cemiterio_2.texture = CityArt.gerar_nevoa_cemiterio()
-	_nevoa_cemiterio_2.position = Vector2(292.0, 622.0)
-	_nevoa_cemiterio_2.scale = Vector2(2.0, 1.7)
+	_nevoa_cemiterio_2.position = Vector2(376.0, 648.0)
+	_nevoa_cemiterio_2.scale = Vector2(2.1, 1.7)
 	_nevoa_cemiterio_2.flip_h = true
 	_nevoa_cemiterio_2.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_nevoa_cemiterio_2.light_mask = 0
 	atmosfera_layer.add_child(_nevoa_cemiterio_2)
 
-	# 6. Canto Inferior Direito — PORTÃO DO LABIRINTO (arco rochoso, runas pulsantes, 2 braseiros animados)
-	var no_portao := _adicionar_prop_ysort(CityArt.gerar_portao_labirinto(), Vector2(1062.0, 582.0), obstaculos, Vector2(204.0, 66.0))
-	_runas_portao = Sprite2D.new()
-	_runas_portao.name = "RunasPortao"
-	_runas_portao.texture = CityArt.gerar_runas_portao()
-	_runas_portao.centered = false
-	_runas_portao.offset = Vector2(-66.0, -92.0)
-	_runas_portao.scale = Vector2(2.0, 2.0)
-	_runas_portao.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_runas_portao.light_mask = 0
-	no_portao.add_child(_runas_portao)
-
-	_adicionar_prop_ysort(CityArt.gerar_pilar_pedra(), Vector2(886.0, 616.0), obstaculos, Vector2(28.0, 14.0))
-	_adicionar_prop_ysort(CityArt.gerar_pilar_pedra(), Vector2(1022.0, 686.0), obstaculos, Vector2(28.0, 14.0))
-	# Dois braseiros com fogo animado real flanqueando a entrada do Portão
-	_instanciar_fogo(Vector2(944.0, 608.0), "braseiro", 1.22, 3.6, 1.9)
-	_instanciar_fogo(Vector2(1086.0, 650.0), "braseiro", 1.22, 3.6, 4.1)
-	obstaculos.append(Rect2(Vector2(932.0, 598.0), Vector2(24.0, 16.0)))
-	obstaculos.append(Rect2(Vector2(1074.0, 640.0), Vector2(24.0, 16.0)))
-
-	_adicionar_rotulo_area(Vector2(1042.0, 582.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1)", Color(1.0, 0.76, 0.34), -190.0, 88.0)
-	_luz_runas = _adicionar_luz_ambiente(Vector2(1062.0, 530.0), Color(1.0, 0.68, 0.24), 1.15, 3.8, 5.2)
-
-	# 7. Entorno (pinheiros sombrios e rochedos emoldurando as bordas com Y-Sort)
-	for pos_p in [
-		Vector2(66.0, 148.0), Vector2(468.0, 118.0), Vector2(782.0, 112.0),
-		Vector2(1196.0, 168.0), Vector2(1224.0, 290.0), Vector2(64.0, 396.0),
-		Vector2(64.0, 696.0), Vector2(122.0, 748.0), Vector2(1204.0, 464.0),
-	]:
-		_adicionar_prop_ysort(CityArt.gerar_pinheiro_sombrio(), pos_p, obstaculos, Vector2(28.0, 14.0))
-	for pos_r in [
-		Vector2(834.0, 128.0), Vector2(1196.0, 366.0), Vector2(886.0, 526.0),
-	]:
-		_adicionar_prop_ysort(CityArt.gerar_rochedo(), pos_r, obstaculos, Vector2(56.0, 22.0))
-
-	player_actor.definir_obstaculos_cidade(obstaculos)
-
-
-func _adicionar_prop_ysort(tex: Texture2D, pos_base: Vector2, obstaculos: Array[Rect2], tam_colisao := Vector2.ZERO) -> Node2D:
-	var no := Node2D.new()
-	no.position = pos_base
-	ysort_area.add_child(no)
-	var spr := Sprite2D.new()
-	spr.texture = tex
-	spr.centered = false
-	spr.offset = Vector2(-float(tex.get_width()) * 0.5, -float(tex.get_height()) + 4.0)
-	spr.scale = Vector2(2.0, 2.0)
-	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	no.add_child(spr)
-	if tam_colisao.x > 0.0 and tam_colisao.y > 0.0:
-		obstaculos.append(Rect2(pos_base - Vector2(tam_colisao.x * 0.5, tam_colisao.y * 0.7), tam_colisao))
-	return no
+	# 4. Placas flutuantes góticas de alto contraste nas 4 áreas interativas
+	_adicionar_placa_area(Vector2(410.0, 174.0), "TAVERNA", "Recrutamento de Aliados", Color(1.0, 0.82, 0.44))
+	_adicionar_placa_area(Vector2(1062.0, 198.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.96, 0.86, 0.50))
+	_adicionar_placa_area(Vector2(372.0, 524.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.76, 0.90, 1.0))
+	_adicionar_placa_area(Vector2(1208.0, 520.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1)", Color(1.0, 0.78, 0.36))
 
 
 func _instanciar_fogo(pos: Vector2, estilo: String, energia: float, escala_luz: float, fase: float) -> AnimatedFire:
@@ -243,35 +160,56 @@ func _adicionar_luz_ambiente(pos: Vector2, cor: Color, energia: float, escala_lu
 	return luz
 
 
-func _adicionar_rotulo_area(pos: Vector2, titulo: String, subtitulo: String, cor_detalhe: Color, y_titulo: float, y_sub: float) -> void:
-	var bloco := Node2D.new()
-	bloco.position = pos
-	bloco.z_index = 8
-	world.add_child(bloco)
+func _adicionar_placa_area(pos: Vector2, titulo: String, subtitulo: String, cor_detalhe: Color) -> void:
+	var ancora := Node2D.new()
+	ancora.name = "Placa_" + titulo.replace(" ", "_")
+	ancora.position = pos
+	ancora.z_index = 12
+	world.add_child(ancora)
+
+	var placa := PanelContainer.new()
+	placa.light_mask = 0
+	placa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.035, 0.038, 0.052, 0.88)
+	estilo.border_color = Color(cor_detalhe.r, cor_detalhe.g, cor_detalhe.b, 0.82)
+	estilo.set_border_width_all(1)
+	estilo.set_corner_radius_all(3)
+	estilo.content_margin_left = 10
+	estilo.content_margin_right = 10
+	estilo.content_margin_top = 4
+	estilo.content_margin_bottom = 4
+	placa.add_theme_stylebox_override("panel", estilo)
+	placa.custom_minimum_size = Vector2(188, 0)
+	placa.position = Vector2(-94, -22)
+	ancora.add_child(placa)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	placa.add_child(vb)
 
 	var rot_t := Label.new()
 	rot_t.text = titulo
 	rot_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rot_t.custom_minimum_size = Vector2(240, 0)
-	rot_t.position = Vector2(-120, y_titulo)
 	rot_t.light_mask = 0
+	rot_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rot_t.add_theme_font_size_override("font_size", 11)
 	rot_t.add_theme_color_override("font_color", cor_detalhe)
-	rot_t.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	rot_t.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.98))
 	rot_t.add_theme_constant_override("outline_size", 4)
-	bloco.add_child(rot_t)
+	vb.add_child(rot_t)
 
 	var rot_s := Label.new()
 	rot_s.text = subtitulo
 	rot_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rot_s.custom_minimum_size = Vector2(240, 0)
-	rot_s.position = Vector2(-120, y_sub)
 	rot_s.light_mask = 0
+	rot_s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rot_s.add_theme_font_size_override("font_size", 9)
-	rot_s.add_theme_color_override("font_color", Color(0.82, 0.79, 0.72))
+	rot_s.add_theme_color_override("font_color", Color(0.92, 0.89, 0.82))
 	rot_s.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
 	rot_s.add_theme_constant_override("outline_size", 3)
-	bloco.add_child(rot_s)
+	vb.add_child(rot_s)
 
 
 # ---------------------------------------------------------------- áreas de interação
@@ -595,18 +533,16 @@ func _process(delta: float) -> void:
 		luz.energy = base * onda
 		luz.texture_scale = escala_b * (0.97 + 0.03 * sin(_tempo_cidade * 3.6 + fase))
 	# Brilho pulsante nas runas do Portão do Labirinto
-	if _runas_portao != null:
+	if _luz_runas != null:
 		var pulso_r := 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo_cidade * 2.8))
-		_runas_portao.modulate = Color(1.0, 0.88 + 0.12 * pulso_r, 0.70 + 0.25 * pulso_r, pulso_r)
-		if _luz_runas != null:
-			_luz_runas.energy = 0.85 + 0.55 * pulso_r
+		_luz_runas.energy = 0.72 + 0.48 * pulso_r
 	# Névoa sutil em 2 camadas deslizando lentamente sobre o Cemitério
 	if _nevoa_cemiterio != null:
-		_nevoa_cemiterio.position = Vector2(246.0 + sin(_tempo_cidade * 0.36) * 20.0, 594.0 + cos(_tempo_cidade * 0.28) * 6.0)
-		_nevoa_cemiterio.modulate.a = 0.72 + 0.20 * sin(_tempo_cidade * 0.55)
+		_nevoa_cemiterio.position = Vector2(316.0 + sin(_tempo_cidade * 0.36) * 20.0, 604.0 + cos(_tempo_cidade * 0.28) * 6.0)
+		_nevoa_cemiterio.modulate.a = 0.64 + 0.18 * sin(_tempo_cidade * 0.55)
 	if _nevoa_cemiterio_2 != null:
-		_nevoa_cemiterio_2.position = Vector2(292.0 + cos(_tempo_cidade * 0.31) * 18.0, 622.0 + sin(_tempo_cidade * 0.24) * 5.0)
-		_nevoa_cemiterio_2.modulate.a = 0.58 + 0.20 * cos(_tempo_cidade * 0.48)
+		_nevoa_cemiterio_2.position = Vector2(376.0 + cos(_tempo_cidade * 0.31) * 18.0, 648.0 + sin(_tempo_cidade * 0.24) * 5.0)
+		_nevoa_cemiterio_2.modulate.a = 0.50 + 0.18 * cos(_tempo_cidade * 0.48)
 
 	var bloqueado := _esta_bloqueado()
 	player_actor.bloqueio_movimento_cidade = bloqueado
