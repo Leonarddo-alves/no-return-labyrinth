@@ -3,10 +3,15 @@ extends Node2D
 ## O mapa é gerado uma única vez por run e nunca é regenerado durante a semana.
 
 const CENA_MENU := "res://main.tscn"
+const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
+const CENA_ANDAR_1 := "res://game.tscn"
+const CENA_ANDAR_2 := "res://andar_2_floresta.tscn"
 const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const ZOOM_CAMERA := 1.4
 const REPETICAO_DELAY_INICIAL := 0.18
 const REPETICAO_INTERVALO := 0.11
+
+@export var andar_cena: int = 1
 
 const SUSSURROS_PARANOIA := [
 	"Você jura ter ouvido passos atrás de você...",
@@ -65,10 +70,19 @@ var _alerta_cansaco_dado := false
 var _alerta_fome_dado := false
 var _alerta_tocha_dado := false
 var _tutorial: TutorialOverlay
+var _canvas_modulate: CanvasModulate = null
+var _neblina_rect: ColorRect = null
+var _pedestal_modal: Control = null
+var _portal_modal: Control = null
+var _tema_ui: Theme = null
+var _era_noite_floresta := false
 
 
 func _ready() -> void:
 	var tema := ThemeFactory.criar_tema()
+	_tema_ui = tema
+	_canvas_modulate = get_node_or_null("CanvasModulate") as CanvasModulate
+	_neblina_rect = get_node_or_null("NeblinaLayer/NeblinaMatinal") as ColorRect
 	hud.theme = tema
 	ficha.theme = tema
 	tela_fim.theme = tema
@@ -87,9 +101,14 @@ func _ready() -> void:
 
 	_rng.randomize()
 	if RunState.party_pronta_da_cidade:
-		RunState.iniciar_expedicao_da_cidade()
+		RunState.iniciar_expedicao_da_cidade(andar_cena)
 	else:
 		RunState.iniciar_run()
+		if andar_cena == 2:
+			RunState.andar = 2
+			RunState.local_nome = "Floresta Sombria"
+			if RunState.clock != null:
+				RunState.clock.turno = 12 # 06:00 — Neblina Matinal
 	_iniciar_caverna()
 	hud.configurar_minimapa(mapa, RunState)
 
@@ -125,12 +144,17 @@ func _ready() -> void:
 	_tutorial.passo_pratico_concluido.connect(func(_pid: String) -> void:
 		call_deferred("_avancar_tutorial_caverna")
 	)
-	# Tutorial obrigatório estilo Undertale na Caverna (apenas se o jogador fez o tutorial da superfície)
-	if RunState.tutorial_superficie_realizado and RunState.tutorial_ativo:
+	# Tutorial obrigatório estilo Undertale na Caverna (apenas se o jogador fez o tutorial da superfície e está no Andar 1)
+	if andar_cena == 1 and RunState.tutorial_superficie_realizado and RunState.tutorial_ativo:
 		call_deferred("_avancar_tutorial_caverna")
-	hud.registrar_evento("Você desperta sobre um portal apagado. A tocha é tudo que resta.")
-	hud.registrar_evento("Túneis e salas se abrem na escuridão à sua volta.")
-	_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
+	if andar_cena == 2:
+		hud.registrar_evento("Você emerge sob a copa escura da Floresta Sombria. Trilhas convergem para o Pedestal Central.")
+		hud.registrar_evento("Atenção ao relógio: Neblina (06:00–09:00), Dia Limpo (09:00–17:30), Crepúsculo (17:30–18:30) e Noite (18:30–05:30).")
+		_mostrar_banner("ANDAR 2 — FLORESTA SOMBRIA", "Encontre o Pedestal Central, sobreviva ao ciclo de dia e noite e desperte o Wyvern.", 3.6)
+	else:
+		hud.registrar_evento("Você desperta sobre um portal apagado. A tocha é tudo que resta.")
+		hud.registrar_evento("Túneis e salas se abrem na escuridão à sua volta.")
+		_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
 
 
 func _avancar_tutorial_caverna() -> void:
@@ -165,7 +189,15 @@ func _ao_tratar_anatomia_hud(_parte_id: String, res: Dictionary) -> void:
 func _iniciar_caverna() -> void:
 	var semente := int(_rng.randi())
 	RunState.semente_caverna = semente
-	mapa = Caverna.criar(semente)
+	var eh_floresta := andar_cena == 2 or RunState.andar == 2
+	if eh_floresta:
+		RunState.andar = 2
+		RunState.local_nome = "Floresta Sombria"
+		mapa = Caverna.criar_floresta(semente)
+	else:
+		RunState.andar = 1
+		RunState.local_nome = "Cavernas dos Goblins"
+		mapa = Caverna.criar(semente)
 	RunState.caverna = mapa
 	var nev := FogOfWar.new()
 	nev.configurar(mapa)
@@ -177,19 +209,31 @@ func _iniciar_caverna() -> void:
 		RunState.expedition.iniciar_formacao(mapa.spawn, mapa)
 	RunState.metros_restantes = RunState.player.movimento_maximo_turno()
 	RunState.combate = CombatState.new()
-	var povoamento := GoblinDB.povoar(mapa, _rng, RunState.dificuldade_id)
-	var lista: Array[Inimigo] = povoamento.get("inimigos", [])
-	var armadilhas: Array[Armadilha] = povoamento.get("armadilhas", [])
-	RunState.combate.inimigos = lista
-	RunState.combate.armadilhas = armadilhas
-	RunState.pois = PoiDB.gerar_pois(mapa, _rng)
+	if eh_floresta:
+		_era_noite_floresta = RunState.eh_noite_floresta()
+		var pov_f := FlorestaDB.povoar_floresta(mapa, _rng, RunState.dificuldade_id, _era_noite_floresta)
+		var lista_f: Array[Inimigo] = pov_f.get("inimigos", [])
+		var arms_f: Array[Armadilha] = pov_f.get("armadilhas", [])
+		RunState.combate.inimigos = lista_f
+		RunState.combate.armadilhas = arms_f
+		RunState.pois = PoiDB.gerar_pois_floresta(mapa, _rng)
+		RunState.fenda_ativa = false
+		RunState.fenda_turno_agendado = -1
+		RunState.fenda_turno_abertura = -1
+	else:
+		var povoamento := GoblinDB.povoar(mapa, _rng, RunState.dificuldade_id)
+		var lista: Array[Inimigo] = povoamento.get("inimigos", [])
+		var armadilhas: Array[Armadilha] = povoamento.get("armadilhas", [])
+		RunState.combate.inimigos = lista
+		RunState.combate.armadilhas = armadilhas
+		RunState.pois = PoiDB.gerar_pois(mapa, _rng)
+		RunState.fenda_ativa = false
+		# Abre entre o início do Dia 2 e o fim do Dia 6 (duração de 6 horas = FENDA_DURACAO turnos).
+		RunState.fenda_turno_agendado = _rng.randi_range(Consts.TURNOS_POR_DIA, Consts.TURNOS_POR_DIA * 6 - RunState.FENDA_DURACAO)
+		RunState.fenda_turno_abertura = RunState.fenda_turno_agendado
 	var logs_boatos := RumorDB.aplicar_boatos_na_caverna(RunState, mapa)
 	for msg_b in logs_boatos:
 		hud.registrar_evento(msg_b)
-	RunState.fenda_ativa = false
-	# Abre entre o início do Dia 2 e o fim do Dia 6 (duração de 6 horas = FENDA_DURACAO turnos).
-	RunState.fenda_turno_agendado = _rng.randi_range(Consts.TURNOS_POR_DIA, Consts.TURNOS_POR_DIA * 6 - RunState.FENDA_DURACAO)
-	RunState.fenda_turno_abertura = RunState.fenda_turno_agendado
 
 	cave_view.construir(mapa, nev)
 	var prot: PlayerCharacter = RunState.protagonista()
@@ -382,7 +426,8 @@ func _bloqueado() -> bool:
 	return (_fim or _ocupado or ficha.visible or dialogo.visible or transicao.visible
 		or batalha.visible or inventario_tela.visible or essencia_painel.visible
 		or (_pausa != null and _pausa.visible) or (_saque_painel != null and _saque_painel.visible)
-		or (_poi_modal != null and _poi_modal.visible) or (_fogueira_modal != null and _fogueira_modal.visible))
+		or (_poi_modal != null and _poi_modal.visible) or (_fogueira_modal != null and _fogueira_modal.visible)
+		or (_pedestal_modal != null and _pedestal_modal.visible) or (_portal_modal != null and _portal_modal.visible))
 
 
 func _passo(direcao: Vector2i, continuo := false) -> void:
@@ -531,10 +576,19 @@ func _encerrar_turno(manual: bool) -> void:
 	var andou_todos := RunState.metros_restantes <= 0
 	if manual and RunState.metros_restantes > 0:
 		RunState.survival.recuperar_estamina_fim_turno(RunState.player)
+	if manual:
+		AudioManager.tocar_fim_turno()
 	var em_luz_fog := RunState.iluminado_por_fogueira(RunState.posicao)
 	var em_luz_nat := RunState.iluminado_naturalmente(RunState.posicao)
 	var perto_fog := not RunState.fogueira_acesa_perto(RunState.posicao, 2).is_empty()
-	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog)
+	var mult_tocha := 1.0
+	var mult_san := 1.0
+	if mapa != null and mapa.bioma == "floresta":
+		var fase_f: Dictionary = RunState.fase_dia_floresta()
+		mult_tocha = float(fase_f.get("mult_tocha", 1.0))
+		mult_san = float(fase_f.get("mult_sanidade", 1.0))
+		em_luz_nat = String(fase_f.get("id", "")) == "dia" or String(fase_f.get("id", "")) == "neblina"
+	var eventos := RunState.survival.processar_turno(RunState.player, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog, mult_tocha, mult_san)
 	RunState.sincronizar_tocha_grupo(RunState.survival.tocha)
 	for aliado in RunState.party_vivos():
 		if aliado == RunState.player:
@@ -542,7 +596,7 @@ func _encerrar_turno(manual: bool) -> void:
 		var s_ali := RunState.survival_de(aliado)
 		if s_ali != null:
 			var cansaco_antes := s_ali.cansaco
-			s_ali.processar_turno(aliado, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog)
+			s_ali.processar_turno(aliado, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog, mult_tocha, mult_san)
 			s_ali.tocha = RunState.survival.tocha
 			if manual and RunState.metros_restantes > 0:
 				s_ali.recuperar_estamina_fim_turno(aliado)
@@ -704,6 +758,7 @@ func _derrota() -> void:
 
 
 func _atualizar_tudo() -> void:
+	_atualizar_ciclo_floresta(true)
 	_verificar_fenda()
 	_atualizar_visao()
 	_atualizar_combate()
@@ -728,6 +783,17 @@ func _atualizar_visao() -> void:
 	if mapa == null or RunState.nevoa == null or RunState.survival == null:
 		return
 	var raio := RunState.raio_visao()
+	if mapa.bioma == "floresta":
+		var fase_v: Dictionary = RunState.fase_dia_floresta()
+		var fid_v := String(fase_v.get("id", "dia"))
+		if fid_v == "dia":
+			raio = maxf(10.5, raio * float(fase_v.get("mult_visao", 1.55)))
+		elif fid_v == "neblina":
+			raio = clampf(raio * float(fase_v.get("mult_visao", 0.62)), 3.2, 5.2)
+		elif fid_v == "crepusculo":
+			raio = maxf(6.5, raio * float(fase_v.get("mult_visao", 1.05)))
+		else:
+			raio = maxf(2.0, raio * float(fase_v.get("mult_visao", 0.85)))
 	RunState.nevoa.atualizar(RunState.posicao, mapa, raio)
 	if RunState.expedition != null:
 		for aliado in RunState.party_vivos():
@@ -913,6 +979,7 @@ func _absorver_essencia(orbe: Dictionary) -> void:
 		_atualizar_tudo()
 		return
 	RunState.remover_orbe(orbe)
+	AudioManager.play_sfx("essencia", true, -3.0)
 	if itens != null:
 		itens.sincronizar(RunState)
 	hud.registrar_evento("%s Slots: %d/%d." % [String(resultado.get("texto", "")), p.essencias_preenchidas(), p.essencias_slots_max])
@@ -1083,6 +1150,7 @@ func _turno_dos_inimigos() -> bool:
 				encontro = inimigo
 				break
 	if encontro != null:
+		inimigos.atacar(encontro, player_actor.position)
 		_iniciar_batalha(encontro, false)
 		return true
 	await get_tree().create_timer(0.26).timeout
@@ -1106,6 +1174,8 @@ func _iniciar_batalha(inimigo: Inimigo, iniciativa_jogador: bool) -> void:
 		e.alerta_turnos = maxi(e.alerta_turnos, 8)
 		e.alvo_som = RunState.posicao
 		e.tem_alvo_som = true
+	if iniciativa_jogador and mapa != null:
+		player_actor.atacar_em(mapa.celula_para_mundo(inimigo.celula))
 	RunState.combate.emitir_ruido(RunState.posicao, 8.0)
 	if RunState.expedition != null:
 		var ocup_inimigos := {}
@@ -1158,6 +1228,12 @@ func _registrar_morte_batalha(inimigo: Inimigo) -> void:
 		RunState.player.possui_chave_fenda = true
 		hud.registrar_evento("O Cérbero tomba e deixa um Catalisador de Fenda e seus despojos no chão.")
 		_mostrar_banner("O CÉRBERO TOMBA", "O uivo triplo morre. A caverna inteira parece respirar de novo.", 3.2)
+	if inimigo.variante == "wyvern_noturno":
+		RunState.wyvern_morto = true
+		RunState.player.possui_chave_fenda = true
+		RunState.salvar_run()
+		hud.registrar_evento("O WYVERN NOTURNO TOMBA! Recolha o Sangue do Wyvern na clareira e retorne à Cidade pelo Portal!")
+		_mostrar_banner("WYVERN NOTURNO DERROTADO!", "Colete a Essência Sangue do Wyvern e volte à Cidade pelo Portal!", 4.2)
 	_roolar_drops(inimigo)
 	hud.atualizar(RunState)
 
@@ -1279,13 +1355,23 @@ func _verificar_armadilha(celula: Vector2i) -> Inimigo:
 	armadilha.ativa = false
 	armadilha.revelada = true
 	RunState.combate.armadilhas_disparadas += 1
-	var dano := float(_rng.randi_range(4, 8)) * RunState.escala_inimigos()
+	var dano := armadilha.dano_base if armadilha.dano_base > 0.0 else float(_rng.randi_range(4, 8)) * RunState.escala_inimigos()
 	RunState.player.hp_atual = maxf(0.0, RunState.player.hp_atual - roundf(dano))
-	RunState.player.aplicar_ferimento(armadilha.tipo, 4)
-	_flutuar("-%d  %s" % [roundi(dano), "Sangramento" if armadilha.tipo == "sangramento" else "Fratura"], Color(0.88, 0.36, 0.30))
+	var fer_id := "fratura" if armadilha.tipo == "urso" else armadilha.tipo
+	RunState.player.aplicar_ferimento(fer_id, 4)
+	if armadilha.tipo == "urso":
+		var perna_alvo := "perna_esq" if RunState.player.membro_intacto("perna_esq") else ("perna_dir" if RunState.player.membro_intacto("perna_dir") else "")
+		if perna_alvo != "":
+			RunState.player.registrar_dano_membro(perna_alvo, 0.35, "fratura", 4)
+			var chance_mut := 0.35 * (1.0 - RunState.player.resistencia_mutilacao_racial())
+			if _rng.randf() < chance_mut:
+				if RunState.player.amputar_membro(perna_alvo):
+					hud.registrar_evento("⚠ A Armadilha de Urso estraçalhou sua %s!" % String(PlayerCharacter.NOMES_MEMBROS.get(perna_alvo, "perna")))
+					_flutuar("PERNA MUTILADA!", Color(1.0, 0.22, 0.22))
+	_flutuar("-%d  %s" % [roundi(dano), "Sangramento" if fer_id == "sangramento" else "Fratura"], Color(0.88, 0.36, 0.30))
 	_tremer(5.0)
 	hud.registrar_evento("%s dispara sob seus pés (-%d)." % [armadilha.descricao(), roundi(dano)])
-	hud.registrar_evento(_texto_ferimento(armadilha.tipo))
+	hud.registrar_evento(_texto_ferimento(fer_id))
 	inimigos.esconder_armadilha(armadilha)
 	var proximo := RunState.combate.inimigo_mais_proximo(celula, 3.0)
 	if proximo != null:
@@ -1295,9 +1381,18 @@ func _verificar_armadilha(celula: Vector2i) -> Inimigo:
 
 func _revelar_armadilhas() -> void:
 	var eh_anao := RunState.tem_raca_na_party("anao")
-	var percebe := RunState.player.atributo_efetivo("PER") >= 6 or RunState.eh_ladino() or RunState.eh_patrulheiro() or eh_anao
+	var tem_patrulheiro_party := RunState.eh_patrulheiro()
+	var maior_per := RunState.player.atributo_efetivo("PER")
 	var raio_item := RunState.player.revela_armadilhas()
-	var alcance_max := 3 if eh_anao else 2
+	for m in RunState.party_vivos():
+		if m == null:
+			continue
+		if m.classe_id == "patrulheiro":
+			tem_patrulheiro_party = true
+		maior_per = maxi(maior_per, m.atributo_efetivo("PER"))
+		raio_item = maxf(raio_item, m.revela_armadilhas())
+	var percebe := maior_per >= 6 or RunState.eh_ladino() or tem_patrulheiro_party or eh_anao
+	var alcance_max := maxi(3 if (eh_anao or tem_patrulheiro_party or maior_per >= 8) else 2, int(ceilf(raio_item)))
 	if not percebe and raio_item <= 0.0:
 		return
 	for armadilha in RunState.combate.armadilhas:
@@ -1309,10 +1404,13 @@ func _revelar_armadilhas() -> void:
 		var por_item := raio_item > 0.0 and float(d) <= raio_item
 		if not por_item and not percebe:
 			continue
-		if not por_item and not RunState.nevoa.visivel_em(armadilha.celula):
+		if not por_item and not tem_patrulheiro_party and not RunState.nevoa.visivel_em(armadilha.celula):
 			continue
 		inimigos.revelar_armadilha(armadilha)
-		hud.registrar_evento("Você nota uma armadilha escondida no chão." if d > 1 else "Uma armadilha range ao seu lado.")
+		if armadilha.tipo == "urso":
+			hud.registrar_evento("Patrulheiro/Percepção detecta uma Armadilha de Urso oculta na trilha!")
+		else:
+			hud.registrar_evento("Você nota uma armadilha escondida no chão." if d > 1 else "Uma armadilha range ao seu lado.")
 
 
 func _beber_pocao_pela_mochila() -> void:
@@ -1331,6 +1429,7 @@ func _beber_pocao(ignorar_bloqueio := false) -> void:
 		hud.registrar_evento("Você não tem mais poções de cura.")
 		return
 	p.pocoes -= 1
+	AudioManager.tocar_pocao()
 	var antes := p.hp_atual
 	p.hp_atual = minf(p.hp_maximo(), p.hp_atual + CombatRules.dano_cura_pocao(p))
 	var ganho := p.hp_atual - antes
@@ -1504,12 +1603,22 @@ func _atualizar_prompt() -> void:
 						_prompt.text = "E  ·  acender Fogueira no Acampamento (F)"
 					else:
 						_prompt.text = "E  ·  vasculhar Acampamento Abandonado"
+				"pedestal":
+					_prompt.text = "E  ·  examinar Pedestal Antigo (Ritual do Wyvern)"
+				"fogueira_floresta":
+					_prompt.text = "E / F  ·  acampar na Fogueira Segura da Clareira"
+				"carcaca_wyvern":
+					_prompt.text = "E  ·  vasculhar Carcaça deixada pelo Wyvern"
+				"fonte_descanso":
+					_prompt.text = "E  ·  beber na Fonte de Descanso (uso único)"
+				"esqueleto_aventureiro":
+					_prompt.text = "E  ·  vasculhar Esqueleto de Aventureiro"
 				_:
 					_prompt.text = "E  ·  examinar"
 		"azul":
-			_prompt.text = "E  ·  entrar no Portal Azul"
+			_prompt.text = "E  ·  ativar Portal Azul (Escolher Andar 1, Andar 2 ou Cidade)"
 		"vermelho":
-			_prompt.text = "E  ·  arriscar o Portal de Anomalia"
+			_prompt.text = "E  ·  ativar Portal Vermelho (Escolher Andar 1, Andar 2 ou Cidade)"
 		"fenda":
 			_prompt.text = "E  ·  tocar a Fenda Oculta"
 		"desarmar":
@@ -1523,20 +1632,7 @@ func _abrir_dialogo_portal(tipo: String) -> void:
 	if _bloqueado():
 		return
 	_portal_pendente = tipo
-	_ocupado = true
-	_atualizar_prompt()
-	if tipo == "azul":
-		dialogo.mostrar(
-			"PORTAL AZUL",
-			"Atenção: Uma vez que descer para o Andar 2, não há retorno até o final do 7º dia. Deseja entrar?",
-            "DESCER PARA O ANDAR 2"
-		)
-	else:
-		dialogo.mostrar(
-			"PORTAL DE ANOMALIA",
-			"Portal de Anomalia: Atalho aleatório e extremamente hostil (pode levar direto até o Andar 3). Sem retorno. Deseja arriscar?",
-            "ARRISCAR"
-		)
+	_abrir_modal_portal(tipo)
 
 
 func _dialogo_confirmado() -> void:
@@ -1638,9 +1734,34 @@ func _marcar_giz(ciclar := false) -> void:
 		hud.registrar_evento("Seu giz está gasto. Nenhuma marca é possível.")
 		return
 
+	# Andar 2: inscrições cardeais ao redor do Pedestal Antigo (N, S, L, O)
+	if mapa != null and mapa.bioma == "floresta" and not mapa.pedestal_cardeais.is_empty():
+		var dir_encontrada := ""
+		for dir_k in ["N", "S", "L", "O"]:
+			var cel_k := Vector2i(mapa.pedestal_cardeais.get(dir_k, Vector2i(-99, -99)))
+			if cel_k == RunState.posicao or cel_k == frente:
+				dir_encontrada = dir_k
+				alvo = cel_k
+				break
+		if dir_encontrada != "":
+			RunState.giz_usos -= 1
+			RunState.marcas[alvo] = RunState.giz_estilo
+			cave_view.adicionar_marca(alvo, RunState.giz_estilo)
+			if not RunState.pedestal_ordem_giz.has(dir_encontrada):
+				RunState.pedestal_ordem_giz.append(dir_encontrada)
+			cave_view.atualizar_runas_pedestal(RunState.pedestal_ordem_giz)
+			AudioManager.tocar("giz", -5.0, 0.08)
+			hud.registrar_evento("Runa cardeal [%s] inscrita no Pedestal! Sequência atual: %s (%d/4)." % [
+				dir_encontrada, " → ".join(RunState.pedestal_ordem_giz), RunState.pedestal_ordem_giz.size()
+			])
+			_flutuar("Runa %s (%d/4)" % [dir_encontrada, RunState.pedestal_ordem_giz.size()], Color(0.84, 0.56, 1.0))
+			hud.atualizar(RunState)
+			return
+
 	RunState.giz_usos -= 1
 	RunState.marcas[alvo] = RunState.giz_estilo
 	cave_view.adicionar_marca(alvo, RunState.giz_estilo)
+	AudioManager.tocar("giz", -5.0, 0.08)
 	hud.registrar_evento("Você marcou a rocha com giz.")
 	if _tutorial != null:
 		_tutorial.notificar_acao("caverna_giz")
@@ -1977,6 +2098,7 @@ func _ao_acao_hotbar(acao_id: String) -> void:
 func _abrir_menu_acampar() -> void:
 	if _bloqueado() or _poi_modal == null:
 		return
+	AudioManager.play_sfx("fogueira", true, -4.0)
 	if _tutorial != null:
 		_tutorial.notificar_acao("caverna_acampar")
 	var fog_adj := RunState.fogueira_acesa_adjacente(RunState.posicao)

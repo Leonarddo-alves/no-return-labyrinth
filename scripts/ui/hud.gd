@@ -21,6 +21,9 @@ var _stat_icones := {}
 var _stat_labels := {}
 var _stat_caixas := {}
 var _relogio: Label
+var _clima_box: HBoxContainer
+var _clima_icone: TextureRect
+var _clima_nome: Label
 var _local: Label
 var _mov: Label
 var _dificuldade: Label
@@ -216,9 +219,33 @@ func _montar() -> void:
     col_dir.add_theme_constant_override("separation", 1)
     painel_dir.add_child(col_dir)
 
+    var linha_relogio := HBoxContainer.new()
+    linha_relogio.alignment = BoxContainer.ALIGNMENT_END
+    linha_relogio.add_theme_constant_override("separation", 6)
+    col_dir.add_child(linha_relogio)
+
+    _clima_box = HBoxContainer.new()
+    _clima_box.name = "IndicadorClima"
+    _clima_box.add_theme_constant_override("separation", 3)
+    _clima_box.visible = false
+    linha_relogio.add_child(_clima_box)
+
+    _clima_icone = TextureRect.new()
+    _clima_icone.name = "IconeClima"
+    _clima_icone.custom_minimum_size = Vector2(16, 16)
+    _clima_icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    _clima_icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    _clima_icone.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    _clima_icone.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    _clima_box.add_child(_clima_icone)
+
+    _clima_nome = ThemeFactory.rotulo("", 9, Color(0.84, 0.90, 0.96))
+    _clima_nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    _clima_box.add_child(_clima_nome)
+
     _relogio = ThemeFactory.rotulo("Dia 1/7 - 00:00", 15, ThemeFactory.COR_DESTAQUE)
     _relogio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    col_dir.add_child(_relogio)
+    linha_relogio.add_child(_relogio)
 
     _local = ThemeFactory.rotulo("Andar 1: Cavernas dos Goblins", 10, ThemeFactory.COR_TEXTO)
     _local.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -495,6 +522,18 @@ func atualizar(run) -> void:
     _atualizar_party_strip(run)
 
     _relogio.text = run.clock.texto_relogio()
+    if _clima_box != null:
+        if run.andar == 2:
+            var fase: Dictionary = run.fase_dia_floresta()
+            var fid := String(fase.get("id", "dia"))
+            _clima_box.visible = true
+            if _clima_icone != null:
+                _clima_icone.texture = FlorestaArt.icone_horario(fid)
+            if _clima_nome != null:
+                _clima_nome.text = String(fase.get("nome", ""))
+                _clima_nome.add_theme_color_override("font_color", Color(fase.get("cor_hud", Color(0.92, 0.90, 0.78))))
+        else:
+            _clima_box.visible = false
     _local.text = "Andar %d: %s" % [run.andar, run.local_nome]
     _mov.text = "Mov: %d/%dm" % [run.metros_restantes, p.movimento_maximo_turno()]
     _dificuldade.text = run.nome_dificuldade()

@@ -22,6 +22,8 @@ var _corpo: AnimatedSprite2D
 var _sombra: Sprite2D
 var _rotulo: Label
 var _dir := Vector2i.DOWN
+var _animador: SpriteAnimator2D = null
+var _tempo_passo := 0.0
 
 
 func configurar(p_id: String, p_nome: String, p_classe_id: String, p_alvo: Node2D, p_limites: Rect2) -> void:
@@ -50,6 +52,12 @@ func _montar_visual() -> void:
 		add_child(_corpo)
 	_corpo.sprite_frames = CharacterArt.frames_classe(classe_id)
 	_corpo.modulate = Color.WHITE
+	if _animador == null:
+		_animador = SpriteAnimator2D.new()
+		_animador.name = "SpriteAnimator2D"
+		add_child(_animador)
+		_animador.configurar(_corpo, self)
+		_animador.atualizar_base(Vector2(0.58, 0.58), Vector2(0, -6))
 	if _rotulo == null:
 		_rotulo = Label.new()
 		_rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -78,11 +86,14 @@ func teletransportar_perto(pos_lider: Vector2, ordem: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_tempo_passo += delta
 	if alvo == null or not is_instance_valid(alvo):
 		return
 	var diff := alvo.position - position
 	var dist := diff.length()
 	if dist > distancia_minima + 2.0:
+		if _animador != null:
+			_animador.idle_ativo = false
 		var passo := minf(dist - distancia_minima, velocidade * delta)
 		var dir_vec := diff / dist
 		var nova := position + dir_vec * passo
@@ -98,8 +109,12 @@ func _process(delta: float) -> void:
 			_dir = Vector2i.RIGHT if dir_vec.x > 0.0 else Vector2i.LEFT
 		else:
 			_dir = Vector2i.DOWN if dir_vec.y > 0.0 else Vector2i.UP
+		_corpo.position.y = -6.0 - absf(sin(_tempo_passo * 11.0)) * 2.2
+		_corpo.scale = Vector2(0.58, 0.58)
 		_tocar("andar_" + _nome_dir(_dir))
 	else:
+		if _animador != null:
+			_animador.idle_ativo = true
 		_tocar("parado_" + _nome_dir(_dir))
 
 

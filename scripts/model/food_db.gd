@@ -82,6 +82,15 @@ const COMIDAS := {
 		"validade_estragada": 192,
 		"descricao": "Tiras defumadas de carne curada. Sustenta bem.",
 	},
+	"carne_fresca": {
+		"nome": "Carne Fresca de Caça",
+		"tamanho": "Media",
+		"tags": ["carne", "crua", "caca"],
+		"eh_carne_monstro": false,
+		"validade_passada": 48,
+		"validade_estragada": 96,
+		"descricao": "Carne fresca retirada de carcaças ou feras da Floresta Sombria. Serve para comer (assar) ou como oferenda no Pedestal do Wyvern.",
+	},
 	"racao_militar": {
 		"nome": "Ração Militar",
 		"tamanho": "Media",

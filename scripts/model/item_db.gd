@@ -479,7 +479,40 @@ static func gerar_saque_inimigo(variante: String, rng: RandomNumberGenerator) ->
             itens.append(FoodDB.criar_entrada("carne_cerbero_grande", "Grande", 1))
             var nomeado_id := CerberoDB.nomeado_aleatorio(rng)
             itens.append(criar_equipamento_com_durabilidade(nomeado_id, 1.0))
-    if variante != "cerbero" and rng.randf() < 0.14:
+        "lobo_cinzento":
+            itens.append(FoodDB.criar_entrada("carne_fresca", "Media", 1))
+            if rng.randf() < 0.65:
+                itens.append({"id": "pedra_magica", "qtd": 1, "identificado": true, "amaldicoado": false})
+        "javali_espinhos":
+            itens.append(FoodDB.criar_entrada("carne_fresca", "Media", rng.randi_range(1, 2)))
+            itens.append({"id": "pedra_magica", "qtd": 1, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.30:
+                itens.append(criar_equipamento_com_durabilidade("armadura_couro", rng.randf_range(0.45, 0.85)))
+        "ente_jovem":
+            itens.append({"id": "pedra_magica_media", "qtd": 1, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.55:
+                itens.append({"id": "bandagem", "qtd": 1, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.35:
+                itens.append(criar_equipamento_com_durabilidade("cajado_curto", rng.randf_range(0.55, 0.90)))
+        "predador_lunar":
+            itens.append(FoodDB.criar_entrada("carne_fresca", "Media", 2))
+            itens.append({"id": "pedra_magica_media", "qtd": 2, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.45:
+                itens.append(criar_equipamento_com_durabilidade("adaga", rng.randf_range(0.65, 0.95)))
+        "espectro_bosque":
+            itens.append({"id": "pedra_magica_grande", "qtd": 1, "identificado": true, "amaldicoado": false})
+            itens.append({"id": "oleo_tocha", "qtd": 1, "identificado": true, "amaldicoado": false})
+            if rng.randf() < 0.45:
+                itens.append(criar_equipamento_com_durabilidade("manto_simples", rng.randf_range(0.65, 0.95)))
+        "cacador_sem_rosto":
+            itens.append({"id": "pedra_magica_grande", "qtd": 2, "identificado": true, "amaldicoado": false})
+            itens.append(criar_equipamento_com_durabilidade("arco_curto" if rng.randf() < 0.55 else "capuz_couro", rng.randf_range(0.75, 1.0)))
+            itens.append({"id": "pocao", "qtd": 1, "identificado": true, "amaldicoado": false})
+        "wyvern_noturno":
+            itens.append(FoodDB.criar_entrada("carne_fresca", "Grande", 2))
+            itens.append({"id": "pedra_magica_grande", "qtd": 3, "identificado": true, "amaldicoado": false})
+            itens.append(criar_equipamento_com_durabilidade(CerberoDB.nomeado_aleatorio(rng), 1.0))
+    if variante != "cerbero" and variante != "wyvern_noturno" and rng.randf() < 0.14:
         var amaldicoado := rng.randf() < 0.28
         var resultado := String(EQUIPAVEIS_ALEATORIOS[rng.randi_range(0, EQUIPAVEIS_ALEATORIOS.size() - 1)])
         itens.append({"id": "item_desconhecido", "qtd": 1, "identificado": false, "amaldicoado": amaldicoado, "resultado": resultado})

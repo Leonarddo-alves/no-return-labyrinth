@@ -26,6 +26,15 @@ const NOMES_CURTOS := {
     "cabeca_sombria": "Cabeça Sombria",
     "patas": "Patas",
     "corpo": "Corpo",
+    "asa_esq": "Asa Esq.",
+    "asa_dir": "Asa Dir.",
+    "cauda": "Cauda Ven.",
+    "mascara": "Máscara",
+    "maos_espectrais": "Mãos Esp.",
+    "garras": "Garras",
+    "galhos": "Galhos",
+    "presas": "Presas",
+    "braco_lamina": "Braço Lâmina",
 }
 
 const NOMES_MEMBROS_CURTOS := {
@@ -71,6 +80,8 @@ var _anatomia: AnatomyUI
 var _status: Label
 var _retrato: TextureRect
 var _retrato_classe_id := ""
+var _tempo_idle := 0.0
+var _animando_retrato := false
 var _nome_classe: Label
 var _nivel: Label
 var _lista_aliados: VBoxContainer
@@ -84,6 +95,30 @@ func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     visible = false
     _montar()
+
+
+func _process(delta: float) -> void:
+    if not visible or not _aberto:
+        return
+    _tempo_idle += delta
+    # Respiração idle contínua no retrato do personagem ativo (preserva filtro Nearest)
+    if _retrato != null and not _animando_retrato and _retrato.size.x > 1.0:
+        _retrato.pivot_offset = _retrato.size * 0.5
+        var onda_p := sin(_tempo_idle * 2.5)
+        _retrato.scale = Vector2(1.0 - onda_p * 0.010, 1.0 + onda_p * 0.022)
+    # Respiração idle contínua nos sprites de inimigos e chefes vivos
+    for i in _cartoes.size():
+        var d: Dictionary = _cartoes[i]
+        var e: Inimigo = d.get("inimigo") as Inimigo
+        var spr: TextureRect = d.get("sprite") as TextureRect
+        if spr == null or e == null or not e.vivo:
+            continue
+        if bool(d.get("em_anim", false)) or spr.size.x <= 1.0:
+            continue
+        spr.pivot_offset = spr.size * 0.5
+        var vel := 2.0 if e.variante == "cerbero" else 2.7
+        var onda_e := sin(_tempo_idle * vel + float(i) * 1.35)
+        spr.scale = Vector2(1.0 - onda_e * 0.011, 1.0 + onda_e * 0.024)
 
 
 func _input(event: InputEvent) -> void:
@@ -423,6 +458,8 @@ func _criar_cartao(indice: int, e: Inimigo) -> Dictionary:
     var sil := TextureRect.new()
     if e.variante == "cerbero":
         sil.texture = CerberoArt.gerar()
+    elif FlorestaDB.eh_variante_floresta(e.variante):
+        sil.texture = FlorestaArt.gerar(e.variante)
     else:
         sil.texture = GoblinArt.gerar(e.variante)
     sil.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -444,7 +481,7 @@ func _criar_cartao(indice: int, e: Inimigo) -> Dictionary:
         var widget := _criar_widget_parte(indice, String(chave), parte)
         partes_col.add_child(widget["raiz"])
         widgets[String(chave)] = widget
-    return {"painel": painel, "nome": nome, "barra": barra, "corpo": corpo, "partes": widgets, "inimigo": e}
+    return {"painel": painel, "nome": nome, "barra": barra, "corpo": corpo, "sprite": sil, "moldura": moldura, "partes": widgets, "inimigo": e, "em_anim": false}
 
 
 func _criar_widget_parte(indice: int, chave: String, parte: Dictionary) -> Dictionary:
@@ -526,17 +563,34 @@ func _consumir_resultado(indice: int, chave: String, resultado: Dictionary) -> v
         _cancelar_modo()
         _atualizar()
         return
+    if indice >= 0:
+        _animar_ataque_jogador()
+        AudioManager.tocar_ataque(bool(resultado.get("acertou", false)), bool(resultado.get("critico", false)), bool(resultado.get("cortou", false)))
     if bool(resultado.get("acertou", false)):
         var dano := float(resultado.get("dano", 0.0))
+        var critico := bool(resultado.get("critico", false))
+        var cortou := bool(resultado.get("cortou", false))
         var cor := Color(1.0, 0.72, 0.36)
+        var nome_parte := ""
         if indice >= 0 and indice < _estado.inimigos.size():
             var alvo := _estado.inimigos[indice]
-            if String(alvo.parte(chave).get("tipo", "")) == "cabeca":
+            var pt_d := alvo.parte(chave)
+            nome_parte = String(pt_d.get("nome", ""))
+            if String(pt_d.get("tipo", "")) == "cabeca":
                 cor = Color(1.0, 0.36, 0.28)
-        _flutuar_no_cartao(indice, "-%d" % roundi(dano), cor)
-        _piscar_cartao(indice)
-        if bool(resultado.get("cortou", false)):
-            _flash_dano(Color(0.60, 0.05, 0.04, 0.18))
+        var txt_dano := "-%d" % roundi(dano)
+        if cortou:
+            cor = Color(1.0, 0.24, 0.22)
+            txt_dano = "MUTILADO! -%d (%s)" % [roundi(dano), nome_parte] if nome_parte != "" else "MUTILADO! -%d" % roundi(dano)
+        elif critico:
+            cor = Color(1.0, 0.88, 0.26)
+            txt_dano = "CRÍTICO! -%d" % roundi(dano)
+        _flutuar_no_cartao(indice, txt_dano, cor)
+        _piscar_cartao(indice, critico, cortou)
+        if cortou:
+            _flash_dano(Color(0.72, 0.06, 0.04, 0.26))
+        elif critico:
+            _flash_dano(Color(0.85, 0.65, 0.12, 0.14))
     if bool(resultado.get("matou", false)):
         _emitir_morte(resultado.get("alvo"))
     _cancelar_modo()
@@ -901,14 +955,19 @@ func _executar_turno_inimigos() -> void:
         if not _aberto:
             return
         var info := _estado.aplicar_acao_inimiga(acao)
+        _animar_ataque_inimigo(acao.get("e"))
         _logar(String(acao.get("texto", "")))
+        var amputou_p := String(info.get("amputou", "")) != ""
         if float(info.get("dano", 0.0)) > 0.0:
+            AudioManager.tocar("dano_jogador", -3.0, 0.06)
             _flutuar_player("-%d Vida" % roundi(info["dano"]), Color(0.95, 0.38, 0.32))
             _flash_dano(Color(0.55, 0.02, 0.02, 0.24))
+            _animar_impacto_jogador(amputou_p)
         if float(info.get("sanidade", 0.0)) > 0.0:
             _flutuar_player("-%d Sanidade" % roundi(info["sanidade"]), Color(0.72, 0.48, 1.0))
-        if String(info.get("amputou", "")) != "":
+        if amputou_p:
             _flash_dano(Color(0.75, 0.02, 0.02, 0.42))
+            _flutuar_player("MUTILAÇÃO!", Color(1.0, 0.22, 0.20))
             _dica_alvo.text = "MUTILACAO! Seu %s foi perdido." % String(PlayerCharacter.NOMES_MEMBROS.get(String(info["amputou"]), "membro")).to_lower()
         if String(info.get("ferimento", "")) != "":
             _logar("Ferimento aplicado: %s." % String(info["ferimento"]).capitalize())
@@ -1314,13 +1373,88 @@ func _flutuar_player(texto: String, cor: Color) -> void:
     tw.tween_callback(rotulo.queue_free)
 
 
-func _piscar_cartao(indice: int) -> void:
+func _animar_ataque_jogador() -> void:
+    if _retrato == null or not is_instance_valid(_retrato):
+        return
+    _animando_retrato = true
+    var base_x := _retrato.position.x
+    _retrato.pivot_offset = _retrato.size * 0.5
+    var tw := create_tween()
+    tw.tween_property(_retrato, "position:x", base_x + 14.0, 0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    tw.parallel().tween_property(_retrato, "scale", Vector2(1.08, 0.94), 0.065)
+    tw.tween_property(_retrato, "position:x", base_x, 0.11).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    tw.parallel().tween_property(_retrato, "scale", Vector2.ONE, 0.11)
+    tw.tween_callback(func() -> void: _animando_retrato = false)
+
+
+func _animar_ataque_inimigo(inimigo_ref: Variant) -> void:
+    if inimigo_ref == null:
+        return
+    for i in _cartoes.size():
+        var d: Dictionary = _cartoes[i]
+        if d.get("inimigo") != inimigo_ref:
+            continue
+        var spr: TextureRect = d.get("sprite") as TextureRect
+        if spr == null or not is_instance_valid(spr):
+            return
+        d["em_anim"] = true
+        var base_x := spr.position.x
+        spr.pivot_offset = spr.size * 0.5
+        var tw := create_tween()
+        tw.tween_property(spr, "position:x", base_x - 14.0, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+        tw.parallel().tween_property(spr, "scale", Vector2(1.10, 0.93), 0.07)
+        tw.tween_property(spr, "position:x", base_x, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+        tw.parallel().tween_property(spr, "scale", Vector2.ONE, 0.12)
+        tw.tween_callback(func() -> void: d["em_anim"] = false)
+        return
+
+
+func _animar_impacto_jogador(mutilacao: bool = false) -> void:
+    if _retrato == null or not is_instance_valid(_retrato):
+        return
+    _animando_retrato = true
+    var base_pos := _retrato.position
+    var amp := 7.0 if mutilacao else 4.0
+    _retrato.modulate = Color(2.8, 0.55, 0.45, 1.0) if mutilacao else Color(2.2, 1.2, 1.1, 1.0)
+    var tw := create_tween()
+    for step_i in (5 if mutilacao else 3):
+        var s := -1.0 if (step_i % 2 == 0) else 1.0
+        tw.tween_property(_retrato, "position:x", base_pos.x + s * amp, 0.032)
+    tw.tween_property(_retrato, "position", base_pos, 0.06)
+    tw.parallel().tween_property(_retrato, "modulate", Color.WHITE, 0.12)
+    tw.tween_callback(func() -> void: _animando_retrato = false)
+
+
+func _piscar_cartao(indice: int, critico: bool = false, mutilacao: bool = false) -> void:
     if indice < 0 or indice >= _cartoes.size():
         return
-    var painel: Control = _cartoes[indice]["painel"]
-    painel.modulate = Color(1.7, 0.9, 0.8, 1.0)
+    var d: Dictionary = _cartoes[indice]
+    var painel: Control = d["painel"]
+    var spr: TextureRect = d.get("sprite") as TextureRect
+    var cor_p := Color(2.4, 0.65, 0.55, 1.0) if mutilacao else (Color(2.2, 1.8, 0.75, 1.0) if critico else Color(1.8, 1.05, 0.95, 1.0))
+    painel.modulate = cor_p
     var tw := create_tween()
-    tw.tween_property(painel, "modulate", Color(1, 1, 1, 1), 0.18)
+    tw.tween_property(painel, "modulate", Color(1, 1, 1, 1), 0.24 if mutilacao else 0.18)
+    if spr != null and is_instance_valid(spr):
+        d["em_anim"] = true
+        var base_pos := spr.position
+        var amp := 8.0 if mutilacao else (5.5 if critico else 3.5)
+        var pop := 1.18 if mutilacao else (1.12 if critico else 1.06)
+        spr.pivot_offset = spr.size * 0.5
+        spr.scale = Vector2(pop, pop)
+        spr.modulate = Color(3.0, 0.60, 0.50, 1.0) if mutilacao else (Color(2.8, 2.2, 0.7, 1.0) if critico else Color(2.3, 2.3, 2.3, 1.0))
+        var tw_s := create_tween()
+        for step_i in (5 if mutilacao else 3):
+            var s := -1.0 if (step_i % 2 == 0) else 1.0
+            tw_s.tween_property(spr, "position:x", base_pos.x + s * amp, 0.032)
+        tw_s.tween_property(spr, "position", base_pos, 0.06)
+        tw_s.parallel().tween_property(spr, "scale", Vector2.ONE, 0.10)
+        tw_s.parallel().tween_property(spr, "modulate", Color(0.99, 0.90, 0.80, 0.96), 0.12)
+        tw_s.tween_callback(func() -> void:
+            if is_instance_valid(spr):
+                spr.scale = Vector2.ONE
+            d["em_anim"] = false
+        )
 
 
 func _flash_dano(cor: Color) -> void:

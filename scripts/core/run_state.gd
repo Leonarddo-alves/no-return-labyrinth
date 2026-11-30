@@ -79,6 +79,15 @@ var cerbero_invocado := false
 var cerbero_morto := false
 var aviso_cerbero := ""
 
+# Estado do Andar 2 ("Floresta Sombria") e Encerramento da Demo
+var andar_destino := 1
+var wyvern_invocado := false
+var wyvern_morto := false
+var demo_concluida_exibida := false
+var pedestal_ordem_giz: Array[String] = []
+var fase_dia_atual := ""
+var aviso_crepusculo_dia := -1
+
 # Estado persistente do Hub da Cidade (sem duplicar gerenciadores)
 var em_cidade := false
 var party_pronta_da_cidade := false
@@ -187,6 +196,9 @@ func aplicar_configuracoes_sistema() -> void:
 		if DisplayServer.window_get_mode() != modo_alvo:
 			DisplayServer.window_set_mode(modo_alvo)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_ativo else DisplayServer.VSYNC_DISABLED)
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.aplicar_volumes()
 
 
 func salvar_run() -> bool:
@@ -220,6 +232,8 @@ func salvar_run() -> bool:
 		"tutorial_mercado_concluido": tutorial_mercado_concluido,
 		"boatos_comprados": _serializar_boatos(boatos_comprados),
 		"numero_renovacao_mercado": numero_renovacao_mercado,
+		"wyvern_morto": wyvern_morto,
+		"demo_concluida_exibida": demo_concluida_exibida,
 	}
 	var f := FileAccess.open(SAVE_RUN_CAMINHO, FileAccess.WRITE)
 	if f == null:
@@ -292,6 +306,8 @@ func carregar_run_salva() -> bool:
 	tutorial_mercado_concluido = bool(d.get("tutorial_mercado_concluido", false))
 	boatos_comprados = _desserializar_boatos(d.get("boatos_comprados", []))
 	numero_renovacao_mercado = int(d.get("numero_renovacao_mercado", 0))
+	wyvern_morto = bool(d.get("wyvern_morto", false))
+	demo_concluida_exibida = bool(d.get("demo_concluida_exibida", false))
 	em_cidade = bool(d.get("em_cidade", true))
 	andar = int(d.get("andar", 1))
 	local_nome = String(d.get("local_nome", "Cidade — Refúgio"))
@@ -436,6 +452,9 @@ func comprar_boato_taverna(boato_id: String) -> Dictionary:
 			return {"ok": false, "texto": "Ouro insuficiente (%d Gold necessários; você tem %d)." % [preco, ouro]}
 		ouro -= preco
 		b["comprado"] = true
+		var am_b := get_node_or_null("/root/AudioManager")
+		if am_b != null:
+			am_b.tocar_moedas()
 		var copia := Dictionary(b).duplicate(true)
 		boatos_comprados.append(copia)
 		var era_tut := (not tutorial_concluido) and (not tutorial_boato_comprado)
@@ -604,10 +623,17 @@ func preparar_cidade() -> void:
 	salvar_run()
 
 
-func iniciar_expedicao_da_cidade() -> void:
+func iniciar_expedicao_da_cidade(alvo_andar: int = 0) -> void:
 	em_cidade = false
+	if alvo_andar > 0:
+		andar_destino = alvo_andar
 	if not party_pronta_da_cidade or expedition == null or party().is_empty() or protagonista() == null or not protagonista().esta_vivo():
 		iniciar_run()
+		if andar_destino == 2:
+			andar = 2
+			local_nome = "Floresta Sombria"
+			if clock != null:
+				clock.turno = 12 # 06:00 (Neblina Matinal)
 		return
 	var dificuldade := GameDB.dificuldade(dificuldade_id)
 	for m in party_vivos():
@@ -624,8 +650,9 @@ func iniciar_expedicao_da_cidade() -> void:
 			sm.tocha = 100.0
 	var manter_progresso := carregando_save
 	carregando_save = false
-	var andar_alvo := andar if manter_progresso else 1
-	var local_alvo := local_nome if (manter_progresso and local_nome != "" and local_nome != "Cidade — Refúgio") else "Cavernas dos Goblins"
+	var andar_alvo := andar if manter_progresso else maxi(1, andar_destino)
+	var local_padrao := "Floresta Sombria" if andar_alvo == 2 else "Cavernas dos Goblins"
+	var local_alvo := local_nome if (manter_progresso and local_nome != "" and local_nome != "Cidade — Refúgio") else local_padrao
 	expedition.andar = andar_alvo
 	expedition.local_nome = local_alvo
 	expedition.passos_totais = 0
@@ -636,6 +663,8 @@ func iniciar_expedicao_da_cidade() -> void:
 
 	if not manter_progresso or clock == null:
 		clock = TurnClock.new()
+		if andar_alvo == 2:
+			clock.turno = 12 # 06:00 — Neblina Matinal na Floresta Sombria
 	andar = andar_alvo
 	local_nome = local_alvo
 	posicao = Vector2i.ZERO
@@ -668,8 +697,192 @@ func iniciar_expedicao_da_cidade() -> void:
 	cerbero_invocado = false
 	cerbero_morto = false
 	aviso_cerbero = ""
+	wyvern_invocado = false
+	pedestal_ordem_giz = []
+	fase_dia_atual = ""
+	aviso_crepusculo_dia = -1
 	aviso_sem_comida_auto_dado = false
 	salvar_run()
+
+
+func preparar_transicao_andar(novo_andar: int) -> void:
+	em_cidade = false
+	andar_destino = novo_andar
+	andar = novo_andar
+	local_nome = "Floresta Sombria" if novo_andar == 2 else "Cavernas dos Goblins"
+	if expedition != null:
+		expedition.andar = novo_andar
+		expedition.local_nome = local_nome
+	if clock == null:
+		clock = TurnClock.new()
+	if novo_andar == 2 and clock.turno == 0:
+		clock.turno = 12 # 06:00 se ainda estava em 00:00
+	marcas = {}
+	orbes = []
+	saques = []
+	pois = []
+	fogueiras = []
+	cheiros = []
+	vultos_falsos = []
+	wyvern_invocado = false
+	pedestal_ordem_giz = []
+	fase_dia_atual = ""
+	aviso_crepusculo_dia = -1
+	carregando_save = true # preserva HP/mochila/relógio atual ao abrir a nova cena
+	salvar_run()
+
+
+# ---------------------------------------------------------------- Andar 2: Ciclo Dia/Noite & Ritual do Pedestal
+
+func minutos_do_dia() -> int:
+	if clock == null:
+		return 360
+	return clock.hora() * 60 + clock.minuto()
+
+
+func eh_noite_floresta() -> bool:
+	var m := minutos_do_dia()
+	return m >= 1110 or m < 330 # 18:30 até 05:30
+
+
+func fase_dia_floresta() -> Dictionary:
+	var m := minutos_do_dia()
+	# 06:00–09:00 (360..539) — Neblina Matinal (também 05:30–06:00 aurora com neblina)
+	if m >= 330 and m < 540:
+		return {
+			"id": "neblina",
+			"nome": "Neblina Matinal",
+			"cor_modulate": Color(0.86, 0.92, 0.96, 1.0),
+			"cor_hud": Color(0.76, 0.90, 0.98),
+			"alfa_neblina": 0.34,
+			"mult_visao": 0.62,
+			"mult_tocha": 0.50,
+			"mult_sanidade": 0.85,
+		}
+	# 09:00–17:30 (540..1049) — Dia Limpo
+	if m >= 540 and m < 1050:
+		return {
+			"id": "dia",
+			"nome": "Dia Limpo",
+			"cor_modulate": Color(1.0, 0.99, 0.94, 1.0),
+			"cor_hud": Color(1.0, 0.88, 0.44),
+			"alfa_neblina": 0.0,
+			"mult_visao": 1.55,
+			"mult_tocha": 0.0,
+			"mult_sanidade": 0.35,
+		}
+	# 17:30–18:30 (1050..1109) — Crepúsculo
+	if m >= 1050 and m < 1110:
+		return {
+			"id": "crepusculo",
+			"nome": "Crepúsculo",
+			"cor_modulate": Color(0.74, 0.54, 0.66, 1.0),
+			"cor_hud": Color(0.96, 0.64, 0.48),
+			"alfa_neblina": 0.10,
+			"mult_visao": 1.05,
+			"mult_tocha": 0.60,
+			"mult_sanidade": 0.95,
+		}
+	# 18:30–05:30 — Noite
+	return {
+		"id": "noite",
+		"nome": "Noite",
+		"cor_modulate": Color(0.24, 0.27, 0.42, 1.0),
+		"cor_hud": Color(0.68, 0.78, 1.0),
+		"alfa_neblina": 0.06,
+		"mult_visao": 0.85,
+		"mult_tocha": 1.15,
+		"mult_sanidade": 1.45,
+	}
+
+
+func custo_ritual_pedestal() -> Dictionary:
+	var m := minutos_do_dia()
+	# Noite (18:30–05:30): 1 Carne Fresca
+	if m >= 1110 or m < 330:
+		return {
+			"carnes": 1,
+			"pct_hp": 0.0,
+			"pct_san": 0.0,
+			"faixa": "Noite (18:30–05:30) · Custo Ideal",
+		}
+	# Amanhecer / Crepúsculo (05:30–08:00 ou 16:00–18:30): 2 Carnes Frescas + -10% Sanidade
+	if (m >= 330 and m < 480) or (m >= 960 and m < 1110):
+		return {
+			"carnes": 2,
+			"pct_hp": 0.0,
+			"pct_san": 0.10,
+			"faixa": "Amanhecer / Crepúsculo · -10% Sanidade",
+		}
+	# Sol a Pino (11:00–14:00): 4 Carnes Frescas + -25% HP e -25% Sanidade
+	if m >= 660 and m < 840:
+		return {
+			"carnes": 4,
+			"pct_hp": 0.25,
+			"pct_san": 0.25,
+			"faixa": "Sol a Pino (11:00–14:00) · -25% HP e -25% Sanidade",
+		}
+	# Manhã / Tarde (08:00–11:00 ou 14:00–16:00): 3 Carnes Frescas + -15% HP e -15% Sanidade
+	return {
+		"carnes": 3,
+		"pct_hp": 0.15,
+		"pct_san": 0.15,
+		"faixa": "Manhã / Tarde · -15% HP e -15% Sanidade",
+	}
+
+
+static func _eh_entrada_carne_fresca(entrada: Dictionary) -> bool:
+	var iid := String(entrada.get("id", ""))
+	if iid == "carne_fresca":
+		return String(entrada.get("estado", "Fresca")) != "Estragada"
+	if not FoodDB.eh_comida(iid):
+		return false
+	if String(entrada.get("estado", "Fresca")) != "Fresca":
+		return false
+	var tags: Array = FoodDB.dados(iid).get("tags", [])
+	return tags.has("carne") and tags.has("crua")
+
+
+func contar_carne_fresca_grupo() -> int:
+	var total := 0
+	for m in party_vivos():
+		if m == null or m.inventario == null:
+			continue
+		for ent in m.inventario.mochila:
+			if _eh_entrada_carne_fresca(ent):
+				total += int(ent.get("qtd", 1))
+	return total
+
+
+func consumir_carne_fresca_grupo(qtd: int) -> bool:
+	if contar_carne_fresca_grupo() < qtd:
+		return false
+	var falta := qtd
+	for m in party_vivos():
+		if falta <= 0:
+			break
+		if m == null or m.inventario == null:
+			continue
+		var i := m.inventario.mochila.size() - 1
+		while i >= 0 and falta > 0:
+			var ent: Dictionary = m.inventario.mochila[i]
+			if _eh_entrada_carne_fresca(ent):
+				var disp := int(ent.get("qtd", 1))
+				var tirar := mini(disp, falta)
+				m.inventario.remover_entrada(ent, tirar)
+				falta -= tirar
+			i -= 1
+		m.atualizar_peso()
+	return falta <= 0
+
+
+func total_monstros_abatidos() -> int:
+	var total := 0
+	var p := protagonista()
+	if p != null:
+		for k in p.bestiario_abatidos:
+			total += int(p.bestiario_abatidos[k])
+	return total
 
 
 func comprar_item_cidade(item_id: String, preco: int) -> Dictionary:
@@ -678,6 +891,9 @@ func comprar_item_cidade(item_id: String, preco: int) -> Dictionary:
 	if ouro < preco:
 		return {"ok": false, "texto": "Ouro insuficiente (%d necessários)." % preco}
 	ouro -= preco
+	var am_c := get_node_or_null("/root/AudioManager")
+	if am_c != null:
+		am_c.play_sfx("moedas", true, -3.5)
 	if item_id == "pocao":
 		player.pocoes += 1
 		return {"ok": true, "texto": "Comprou Poção de Cura (-%d ouro)." % preco}
@@ -747,6 +963,10 @@ func vender_sucata_cidade() -> Dictionary:
 			ganho_total += val_unit * qtd
 	ouro += ganho_total
 	player.atualizar_peso()
+	if vendidos > 0:
+		var am_s := get_node_or_null("/root/AudioManager")
+		if am_s != null:
+			am_s.play_sfx("moedas", true, -3.5)
 	return {
 		"ok": vendidos > 0,
 		"qtd": vendidos,
@@ -788,6 +1008,9 @@ func vender_item_para_aliado(entrada: Dictionary, aliado: PlayerCharacter) -> Di
 		return {"ok": false, "texto": "Item não encontrado na mochila."}
 	aliado.ouro_pessoal = maxi(0, aliado.ouro_pessoal - preco)
 	ouro += preco
+	var am_va := get_node_or_null("/root/AudioManager")
+	if am_va != null:
+		am_va.play_sfx("moedas", true, -3.5)
 	if id == "pocao":
 		aliado.pocoes += 1
 	else:
@@ -811,6 +1034,9 @@ func remover_essencia_no_xama(p: PlayerCharacter, slot_idx: int, eh_tutorial := 
 		return res
 	var custo := int(res.get("custo_ouro", 0))
 	ouro = maxi(0, ouro - custo)
+	var am_x := get_node_or_null("/root/AudioManager")
+	if am_x != null:
+		am_x.play_sfx("xama", true, -2.5)
 	if not eh_tutorial:
 		var sm := survival_de(p)
 		if sm != null:

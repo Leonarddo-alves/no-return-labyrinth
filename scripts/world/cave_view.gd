@@ -6,6 +6,8 @@ extends Node2D
 const COR_NEVOA_CHAO := Color(0.100, 0.112, 0.136, 0.88)
 const COR_NEVOA_ROCHA := Color(0.020, 0.021, 0.027, 0.94)
 const COR_NEVOA_ESTALAGMITE := Color(0.042, 0.044, 0.054, 0.92)
+const COR_NEVOA_FLORESTA_CHAO := Color(0.068, 0.105, 0.078, 0.72)
+const COR_NEVOA_FLORESTA_ARVORE := Color(0.020, 0.042, 0.026, 0.88)
 
 var mapa: Caverna
 var nevoa: FogOfWar
@@ -16,6 +18,7 @@ var _imagem_nevoa: Image
 var _textura_nevoa: ImageTexture
 var _estado_nevoa_cache := PackedByteArray()
 var _marcas: Node2D
+var _runas_pedestal: Node2D
 var _fenda: Node2D
 var _portal_azul: Node2D
 var _portal_vermelho: Node2D
@@ -27,16 +30,18 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
     mapa = mapa_ref
     nevoa = nevoa_ref
     _pulso.clear()
+    _runas_pedestal = null
     for filho in get_children():
         filho.queue_free()
 
     var t := Consts.ART_TILE
     var escala := Vector2(Consts.TILE, Consts.TILE) / float(t)
     var centro := Vector2(float(mapa.largura), float(mapa.altura)) * Consts.TILE * 0.5
+    var eh_floresta := mapa.bioma == "floresta"
 
     var chao := Sprite2D.new()
     chao.name = "Chao"
-    chao.texture = CaveArt.gerar_chao(mapa)
+    chao.texture = FlorestaArt.gerar_chao_floresta(mapa) if eh_floresta else CaveArt.gerar_chao(mapa)
     chao.centered = true
     chao.scale = escala
     chao.position = centro
@@ -69,7 +74,7 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
 
     var paredes := Sprite2D.new()
     paredes.name = "Paredes"
-    paredes.texture = CaveArt.gerar_paredes(mapa)
+    paredes.texture = FlorestaArt.gerar_arvores_floresta(mapa) if eh_floresta else CaveArt.gerar_paredes(mapa)
     paredes.centered = true
     paredes.scale = escala
     paredes.position = centro
@@ -77,8 +82,40 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
     paredes.z_index = 2
     add_child(paredes)
 
-    _construir_luzes_naturais()
+    if eh_floresta and mapa.pedestal.x >= 0:
+        _runas_pedestal = Node2D.new()
+        _runas_pedestal.name = "RunasPedestal"
+        _runas_pedestal.z_index = 1
+        add_child(_runas_pedestal)
+        atualizar_runas_pedestal([])
+
+    if not eh_floresta:
+        _construir_luzes_naturais()
     _criar_camada_nevoa(centro)
+
+
+func atualizar_runas_pedestal(ordem_giz: Array) -> void:
+    if _runas_pedestal == null or mapa == null or mapa.pedestal.x < 0:
+        return
+    for filho in _runas_pedestal.get_children():
+        filho.queue_free()
+    for dir_id in ["N", "S", "L", "O"]:
+        if not mapa.pedestal_cardeais.has(dir_id):
+            continue
+        var cel: Vector2i = Vector2i(mapa.pedestal_cardeais[dir_id])
+        var pos := mapa.celula_para_mundo(cel)
+        var idx_ord := ordem_giz.find(dir_id)
+        var marcado := idx_ord >= 0
+        var lbl := Label.new()
+        lbl.text = "%s (%d)" % [dir_id, idx_ord + 1] if marcado else "[ %s ]" % dir_id
+        lbl.add_theme_font_size_override("font_size", 9)
+        lbl.add_theme_color_override("font_color", Color(0.86, 0.56, 1.0) if marcado else Color(0.68, 0.74, 0.72, 0.72))
+        lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+        lbl.add_theme_constant_override("outline_size", 3)
+        lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        lbl.custom_minimum_size = Vector2(36, 14)
+        lbl.position = pos + Vector2(-18, -7)
+        _runas_pedestal.add_child(lbl)
 
 
 func _criar_camada_nevoa(centro: Vector2) -> void:
@@ -136,7 +173,12 @@ func atualizar_nevoa(nevoa_ref: FogOfWar) -> void:
                 cor = Color(0, 0, 0, 0)
             elif codigo == 1:
                 var tipo := mapa.celulas[idx]
-                if tipo == Caverna.Celula.ROCHA:
+                if mapa.bioma == "floresta":
+                    if tipo == Caverna.Celula.ROCHA:
+                        cor = COR_NEVOA_FLORESTA_ARVORE
+                    else:
+                        cor = COR_NEVOA_FLORESTA_CHAO
+                elif tipo == Caverna.Celula.ROCHA:
                     cor = COR_NEVOA_ROCHA
                 elif tipo == Caverna.Celula.ESTALAGMITE:
                     cor = COR_NEVOA_ESTALAGMITE

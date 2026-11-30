@@ -248,6 +248,7 @@ func _montar_modal_config() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 30)
 		b.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_tab", false, -5.0)
 			_config_aba = aid
 			_reconstruir_conteudo_config()
 		)
@@ -269,6 +270,7 @@ func _montar_modal_config() -> void:
 	btn_salvar.custom_minimum_size = Vector2(160, 34)
 	btn_salvar.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.11, 0.06), ThemeFactory.COR_DESTAQUE))
 	btn_salvar.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_confirm", false, -4.0)
 		RunState.salvar_configuracoes()
 		_fechar_configuracoes()
 	)
@@ -276,11 +278,13 @@ func _montar_modal_config() -> void:
 
 
 func _abrir_configuracoes() -> void:
+	AudioManager.play_sfx("ui_open", false, -5.0)
 	_modal_config.visible = true
 	_reconstruir_conteudo_config()
 
 
 func _fechar_configuracoes() -> void:
+	AudioManager.play_sfx("ui_close", false, -5.0)
 	_modal_config.visible = false
 
 
@@ -295,15 +299,18 @@ func _reconstruir_conteudo_config() -> void:
 
 	match _config_aba:
 		"audio":
-			_adicionar_slider("Volume Geral", RunState.vol_geral, 0.0, 1.0, func(v: float) -> void:
+			_adicionar_slider("Volume Geral (Master)", RunState.vol_geral, 0.0, 1.0, func(v: float) -> void:
 				RunState.vol_geral = v
-				RunState.aplicar_configuracoes_sistema()
+				AudioManager.definir_volume_bus(AudioManager.BUS_MASTER, v)
 			)
-			_adicionar_slider("Volume Música", RunState.vol_musica, 0.0, 1.0, func(v: float) -> void:
+			_adicionar_slider("Volume Música (Music)", RunState.vol_musica, 0.0, 1.0, func(v: float) -> void:
 				RunState.vol_musica = v
+				AudioManager.definir_volume_bus(AudioManager.BUS_MUSIC, v)
 			)
 			_adicionar_slider("Volume Efeitos (SFX)", RunState.vol_sfx, 0.0, 1.0, func(v: float) -> void:
 				RunState.vol_sfx = v
+				AudioManager.definir_volume_bus(AudioManager.BUS_SFX, v)
+				AudioManager.play_sfx("ui_click", false, -5.0)
 			)
 		"video":
 			_adicionar_toggle("Modo Tela Cheia", RunState.tela_cheia, "Alterna entre Tela Cheia e Janela (1280×720).", func(ativo: bool) -> void:

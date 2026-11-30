@@ -563,6 +563,9 @@ func abrir(run, aba_inicial := "equipamento") -> void:
 	_run = run
 	_aba_atual = _normalizar_aba(aba_inicial)
 	visible = true
+	var am_o := get_node_or_null("/root/AudioManager")
+	if am_o != null:
+		am_o.tocar_ui("ui_open")
 	var arvore := get_tree()
 	if arvore != null and not arvore.paused:
 		_pausou_jogo = true
@@ -572,6 +575,9 @@ func abrir(run, aba_inicial := "equipamento") -> void:
 
 func fechar_tela() -> void:
 	visible = false
+	var am_c := get_node_or_null("/root/AudioManager")
+	if am_c != null:
+		am_c.tocar_ui("ui_close")
 	_ocultar_tooltip()
 	if _pausou_jogo:
 		_pausou_jogo = false
@@ -582,6 +588,9 @@ func fechar_tela() -> void:
 
 func selecionar_aba(aba_id: String) -> void:
 	_aba_atual = _normalizar_aba(aba_id)
+	var am_t := get_node_or_null("/root/AudioManager")
+	if am_t != null:
+		am_t.tocar_ui("ui_tab")
 	_ocultar_tooltip()
 	atualizar()
 
@@ -842,7 +851,7 @@ func _atualizar_boatos_guia() -> void:
 		], 10, cor_t)
 		cab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(cab)
-		var det := ThemeFactory.rotulo(String(b.get("detalhe", "")), 10, ThemeFactory.COR_TEXTO)
+		var det := ThemeFactory.rotulo(String(b.get("texto_revelado", b.get("detalhe", ""))), 10, ThemeFactory.COR_TEXTO)
 		det.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(det)
 

@@ -63,7 +63,7 @@ func gastar_fome_rodada_combate(jogador: PlayerCharacter) -> bool:
     return consumir_fome(jogador, FOME_RODADA_COMBATE)
 
 
-func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0, cobrar_fome := true, em_luz_fogueira := false, perto_fogueira := false) -> Dictionary:
+func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0, cobrar_fome := true, em_luz_fogueira := false, perto_fogueira := false, mult_tocha := 1.0, mult_sanidade := 1.0) -> Dictionary:
     var eventos := {}
 
     if cobrar_fome:
@@ -76,23 +76,28 @@ func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra 
         ganho += CANSACO_PASSO_EXTRA
     if jogador.sobrecarregado():
         ganho *= 1.5
+    if jogador.tem_essencia("predador_lunar"):
+        ganho *= 1.12
     if perto_fogueira:
         ganho *= 0.80
     cansaco = clampf(cansaco + ganho * multiplicador + cansaco_extra, 0.0, 100.0)
 
+    if not andou_todos and jogador.tem_essencia("ente_jovem"):
+        jogador.estamina_atual = minf(jogador.estamina_maxima(), jogador.estamina_atual + jogador.estamina_maxima() * 0.10)
+
     var tocha_antes := tocha
-    tocha = maxf(0.0, tocha - TOCHA_POR_TURNO * multiplicador)
+    tocha = maxf(0.0, tocha - TOCHA_POR_TURNO * multiplicador * maxf(0.0, mult_tocha))
     if tocha_antes > 0.0 and tocha <= 0.0:
         eventos["tocha_apagada"] = true
 
     var dreno_sanidade := SANIDADE_POR_TURNO + jogador.dreno_sanidade_amaldicoado()
     if em_luz_fogueira:
         dreno_sanidade *= 0.80
-    elif tocha <= 0.0:
+    elif tocha <= 0.0 and mult_tocha > 0.05:
         dreno_sanidade *= SANIDADE_BREU_MULT * jogador.reducao_sanidade_escuro()
     if jogador.trauma_mutilacao and not jogador.imune_panico():
         dreno_sanidade *= 2.5
-    dreno_sanidade *= jogador.multiplicador_perda_sanidade()
+    dreno_sanidade *= jogador.multiplicador_perda_sanidade() * jogador.resistencia_sanidade_essencia() * maxf(0.0, mult_sanidade)
     sanidade = maxf(0.0, sanidade - dreno_sanidade * multiplicador)
     if perto_fogueira and sanidade < 60.0:
         sanidade = minf(60.0, sanidade + 3.0)

@@ -75,6 +75,12 @@ func _criar_unidade(m: PlayerCharacter, run) -> void:
 	corpo.play("parado_baixo")
 	raiz.add_child(corpo)
 
+	var anim := SpriteAnimator2D.new()
+	anim.name = "SpriteAnimator2D"
+	raiz.add_child(anim)
+	anim.configurar(corpo, raiz, float(_unidades.size() + 1) * 1.35)
+	anim.atualizar_base(Vector2(ESCALA_ALIADO, ESCALA_ALIADO), Vector2(0, CORPO_Y_BASE))
+
 	var cadaver := Sprite2D.new()
 	cadaver.name = "MarcadorCadaver"
 	cadaver.texture = CharacterArt.textura_cadaver()
@@ -101,6 +107,7 @@ func _criar_unidade(m: PlayerCharacter, run) -> void:
 	_unidades[m.id] = {
 		"no": raiz,
 		"corpo": corpo,
+		"anim": anim,
 		"sombra": sombra,
 		"cadaver": cadaver,
 		"indicador": indicador,
@@ -171,14 +178,16 @@ func sincronizar(run, animar := true) -> void:
 			if animar and vivo:
 				if corpo.sprite_frames != null and corpo.sprite_frames.has_animation("andar_" + dir_nome):
 					corpo.play("andar_" + dir_nome)
-				var tw := create_tween()
-				u["tween"] = tw
-				tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-				tw.tween_property(no, "position", alvo_mundo, 0.13)
-				tw.tween_callback(func() -> void:
-					if is_instance_valid(corpo) and corpo.sprite_frames != null and corpo.sprite_frames.has_animation("parado_" + dir_nome):
-						corpo.play("parado_" + dir_nome)
-				)
+				var anim_u: SpriteAnimator2D = u.get("anim", null) as SpriteAnimator2D
+				var tw: Tween = anim_u.animar_passo(alvo_mundo, 0.13, 3.0) if anim_u != null else null
+				if tw != null:
+					u["tween"] = tw
+					tw.tween_callback(func() -> void:
+						if is_instance_valid(corpo) and corpo.sprite_frames != null and corpo.sprite_frames.has_animation("parado_" + dir_nome):
+							corpo.play("parado_" + dir_nome)
+					)
+				else:
+					no.position = alvo_mundo
 			else:
 				no.position = alvo_mundo
 				if vivo and corpo.sprite_frames != null and corpo.sprite_frames.has_animation("parado_" + dir_nome):
@@ -193,6 +202,20 @@ func quantidade_unidades() -> int:
 
 func unidade_de(char_id: String) -> Dictionary:
 	return _unidades.get(char_id, {})
+
+
+func animar_ataque(char_id: String, alvo_mundo: Vector2) -> void:
+	var u: Dictionary = _unidades.get(char_id, {})
+	var anim_u: SpriteAnimator2D = u.get("anim", null) as SpriteAnimator2D
+	if anim_u != null:
+		anim_u.animar_ataque(alvo_mundo, 10.0)
+
+
+func animar_impacto(char_id: String, critico: bool = false, mutilacao: bool = false) -> void:
+	var u: Dictionary = _unidades.get(char_id, {})
+	var anim_u: SpriteAnimator2D = u.get("anim", null) as SpriteAnimator2D
+	if anim_u != null:
+		anim_u.animar_impacto(critico, mutilacao)
 
 
 func _process(delta: float) -> void:

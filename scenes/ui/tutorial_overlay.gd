@@ -94,6 +94,8 @@ var etapas := [
 
 
 func _run_state() -> Node:
+	if not is_inside_tree():
+		return null
 	return get_node_or_null("/root/RunState")
 
 
@@ -338,6 +340,9 @@ func notificar_acao(acao_executada: String) -> bool:
 	if _lbl_status_acao != null:
 		_lbl_status_acao.text = "✓ AÇÃO CONCLUÍDA!"
 		_lbl_status_acao.add_theme_color_override("font_color", Color(0.52, 0.96, 0.56))
+	var am_tut := get_node_or_null("/root/AudioManager")
+	if am_tut != null:
+		am_tut.tocar_ui("tutorial_ok")
 	_tempo_conclusao = 0.75
 	passo_pratico_concluido.emit(concluido_id)
 	return true

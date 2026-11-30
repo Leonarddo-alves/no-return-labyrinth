@@ -34,15 +34,19 @@ var _indicador_turno: Node2D
 var _cadaver_spr: Sprite2D
 var _turno_ativo := false
 var _morto := false
+var animador: SpriteAnimator2D = null
+var _andando_cidade := false
+var _passo_som_cd := 0.0
 
 
 func _ready() -> void:
 	var cid_ini := _classe_id
-	if RunState != null:
-		if RunState.player != null:
-			cid_ini = RunState.player.classe_id
-		elif RunState.classe_id != "":
-			cid_ini = RunState.classe_id
+	var rs := get_node_or_null("/root/RunState")
+	if rs != null:
+		if rs.player != null:
+			cid_ini = rs.player.classe_id
+		elif rs.classe_id != "":
+			cid_ini = rs.classe_id
 	definir_classe(cid_ini)
 	sombra.texture = PixelArt.gerar_sombra()
 	sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -56,6 +60,11 @@ func _ready() -> void:
 	tocha.shadow_filter_smooth = 3.0
 	_criar_indicador_movimento()
 	_criar_indicador_turno()
+	animador = SpriteAnimator2D.new()
+	animador.name = "SpriteAnimator2D"
+	add_child(animador)
+	animador.configurar(corpo, self, 0.0)
+	animador.atualizar_base(Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), Vector2(0, CORPO_Y_BASE))
 	_tocar("parado_baixo")
 	if is_in_city:
 		definir_modo_cidade(true, limites_cidade)
@@ -153,8 +162,24 @@ func definir_classe(classe_id: String) -> void:
 	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
 	corpo.position = Vector2(0, CORPO_Y_BASE)
+	if animador != null:
+		animador.atualizar_base(Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), Vector2(0, CORPO_Y_BASE))
 	_aplicar_orientacao_horizontal(_olhando_x)
 	_tocar("parado_" + _nome_direcao(_direcao))
+
+
+func definir_spritesheet(textura: Texture2D, hframes: int, vframes: int = 1, linhas_anim: Dictionary = {}, fps: float = 7.0) -> void:
+	## Permite aplicar um spritesheet com múltiplos quadros (idle, ataque, dano) sem perder alinhamento na grade.
+	if corpo == null or textura == null:
+		return
+	corpo.sprite_frames = SpriteAnimator2D.criar_frames_de_spritesheet(textura, hframes, vframes, linhas_anim, fps)
+	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
+	corpo.position = Vector2(0, CORPO_Y_BASE)
+	if animador != null:
+		animador.atualizar_base(Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), Vector2(0, CORPO_Y_BASE))
+	if corpo.sprite_frames.has_animation("idle"):
+		corpo.play("idle")
 
 
 func _aplicar_orientacao_horizontal(dir_x: int) -> void:
@@ -236,13 +261,18 @@ func _process(delta: float) -> void:
 		_indicador_turno.modulate.a = 0.72 + 0.28 * sin(_tempo * 6.5)
 	if is_in_city:
 		_processar_movimento_livre_cidade(delta)
+		if animador != null:
+			animador.idle_ativo = (not _andando_cidade) and (not _morto)
 		return
+	if animador != null:
+		animador.idle_ativo = (not _movendo) and (not _morto)
 	if _mov_label != null and _mov_restantes == 1:
 		_mov_label.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo * 6.0))
 
 
 func _processar_movimento_livre_cidade(delta: float) -> void:
 	if bloqueio_movimento_cidade:
+		_andando_cidade = false
 		_tocar("parado_" + _nome_direcao(_direcao))
 		return
 	var eixo := Vector2.ZERO
@@ -255,6 +285,7 @@ func _processar_movimento_livre_cidade(delta: float) -> void:
 	if Input.is_action_pressed("mover_baixo"):
 		eixo.y += 1.0
 	if eixo.length_squared() > 0.001:
+		_andando_cidade = true
 		var vel := eixo.normalized() * velocidade_cidade * delta
 		var nx := clampf(position.x + vel.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x)
 		var ny := clampf(position.y + vel.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
@@ -275,8 +306,18 @@ func _processar_movimento_livre_cidade(delta: float) -> void:
 				corpo.flip_h = false
 			elif _direcao == Vector2i.DOWN:
 				_aplicar_orientacao_horizontal(_olhando_x)
+		if corpo != null:
+			corpo.position.y = CORPO_Y_BASE - absf(sin(_tempo * 11.0)) * 2.4
+			corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
+		_passo_som_cd -= delta
+		if _passo_som_cd <= 0.0:
+			_passo_som_cd = 0.30
+			var am := get_node_or_null("/root/AudioManager")
+			if am != null:
+				am.tocar_passo()
 		_tocar("andar_" + _nome_direcao(_direcao))
 	else:
+		_andando_cidade = false
 		_tocar("parado_" + _nome_direcao(_direcao))
 
 
@@ -300,6 +341,9 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 	elif dir == Vector2i.DOWN:
 		_aplicar_orientacao_horizontal(_olhando_x)
 	_tocar("andar_" + _nome_direcao(dir))
+	var am_p := get_node_or_null("/root/AudioManager")
+	if am_p != null:
+		am_p.tocar_passo()
 	var alvo := _mapa.celula_para_mundo(celula)
 	var tw := create_tween()
 	_tween_mov = tw
@@ -308,13 +352,25 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 	var passo := create_tween()
 	_tween_passo = passo
 	passo.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	passo.tween_property(corpo, "position:y", CORPO_Y_BASE - 2.0, 0.06)
+	passo.tween_property(corpo, "position:y", CORPO_Y_BASE - 3.4, 0.06)
+	passo.parallel().tween_property(corpo, "scale", Vector2(ESCALA_SPRITE_CLASSE * 0.95, ESCALA_SPRITE_CLASSE * 1.06), 0.06)
 	passo.tween_property(corpo, "position:y", CORPO_Y_BASE, 0.07)
+	passo.parallel().tween_property(corpo, "scale", Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), 0.07)
 	await tw.finished
 	if _tween_mov == tw:
 		_movendo = false
 		_tocar("parado_" + _nome_direcao(dir))
 		movimento_concluido.emit()
+
+
+func atacar_em(alvo_mundo_ou_dir: Vector2, usar_direcao_direta: bool = false) -> void:
+	if animador != null:
+		animador.animar_ataque(alvo_mundo_ou_dir, 11.0, usar_direcao_direta)
+
+
+func sofrer_impacto(critico: bool = false, mutilacao: bool = false) -> void:
+	if animador != null:
+		animador.animar_impacto(critico, mutilacao)
 
 
 func bater(dir: Vector2i) -> void:

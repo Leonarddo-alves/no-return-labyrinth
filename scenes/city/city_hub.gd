@@ -1028,10 +1028,12 @@ func abrir_ponto(ponto_id: String) -> void:
 	if ponto_id == "portao":
 		_confirmou_portao_cansado = false
 	_modal_fundo.visible = true
+	AudioManager.play_sfx("ui_open", false, -5.0)
 	_reconstruir_modal()
 
 
 func _entrar_taverna() -> void:
+	AudioManager.tocar("porta", -4.0, 0.05)
 	RunState.salvar_run()
 	var cena := ResourceLoader.load(CENA_TAVERNA) as PackedScene
 	if cena == null:
@@ -1055,6 +1057,7 @@ func _entrar_santuario() -> void:
 func _fechar_modal() -> void:
 	_modal_fundo.visible = false
 	_painel_aberto = ""
+	AudioManager.play_sfx("ui_close", false, -5.0)
 	_atualizar_hud()
 	_atualizar_prompt()
 	_sincronizar_tutorial_undertale()
@@ -1337,6 +1340,7 @@ func _montar_painel_kaelen() -> void:
 			var r := p.escolher_caminho_anciao(tid_alvo, RunState.ouro)
 			if bool(r.get("ok", false)):
 				RunState.ouro = maxi(0, RunState.ouro - int(r.get("custo_ouro", 0)))
+				AudioManager.play_sfx("moedas", true, -3.0)
 				if _tutorial != null:
 					_tutorial.notificar_acao("kaelen_juramento")
 				RunState.concluir_tutorial_kaelen(true)
@@ -1550,6 +1554,7 @@ func _coletar_essencia_treino() -> void:
 	var p: PlayerCharacter = RunState.protagonista()
 	if p != null and p.slots_livres() > 0:
 		p.absorver_essencia("comum")
+	AudioManager.play_sfx("essencia", true, -3.0)
 	RunState.tutorial_essencia_coletada = true
 	RunState.tutorial_fase_kaelen = 2
 	_sincronizar_kaelen_tutorial()
@@ -1701,6 +1706,8 @@ func _montar_painel_mercador() -> void:
 	))
 	btn_sucata.pressed.connect(func() -> void:
 		var res_v := RunState.vender_sucata_cidade()
+		if bool(res_v.get("ok", false)):
+			AudioManager.tocar_moedas()
 		_mostrar_mensagem(String(res_v.get("texto", "")))
 		if bool(res_v.get("ok", false)) and (not RunState.tutorial_concluido) and RunState.tutorial_boato_comprado and (not RunState.tutorial_mercado_concluido):
 			RunState.tutorial_mercado_concluido = true

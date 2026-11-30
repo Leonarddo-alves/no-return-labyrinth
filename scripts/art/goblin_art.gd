@@ -4,19 +4,19 @@ extends RefCounted
 ## e fallback procedural + armadilha.
 
 const CAMINHOS_FRENTE := {
-    "comum": "res://sprites/enemies/goblin_common.png",
-    "arqueiro": "res://sprites/enemies/goblin_archer.png",
-    "cacador": "res://sprites/enemies/goblin_hunter.png",
-    "xama": "res://sprites/enemies/goblin_shaman.png",
-    "hobgoblin": "res://sprites/enemies/hobgoblin_legendary.png",
+    "comum": "res://sprites/enemies/map_1/goblin_common.png",
+    "arqueiro": "res://sprites/enemies/map_1/goblin_archer.png",
+    "cacador": "res://sprites/enemies/map_1/goblin_hunter.png",
+    "xama": "res://sprites/enemies/map_1/goblin_shaman.png",
+    "hobgoblin": "res://sprites/enemies/map_1/hobgoblin_legendary.png",
 }
 
 const CAMINHOS_COSTAS := {
-    "comum": "res://sprites/enemies/goblin_common_back.png",
-    "arqueiro": "res://sprites/enemies/goblin_archer_back.png",
-    "cacador": "res://sprites/enemies/goblin_hunter_back.png",
-    "xama": "res://sprites/enemies/goblin_shaman_back.png",
-    "hobgoblin": "res://sprites/enemies/hobgoblin_legendary_back.png",
+    "comum": "res://sprites/enemies/map_1/goblin_common_back.png",
+    "arqueiro": "res://sprites/enemies/map_1/goblin_archer_back.png",
+    "cacador": "res://sprites/enemies/map_1/goblin_hunter_back.png",
+    "xama": "res://sprites/enemies/map_1/goblin_shaman_back.png",
+    "hobgoblin": "res://sprites/enemies/map_1/hobgoblin_legendary_back.png",
 }
 
 ## true = arte frontal original olha/aponta para a esquerda; false = para a direita.

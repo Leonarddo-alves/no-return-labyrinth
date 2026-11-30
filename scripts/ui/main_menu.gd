@@ -626,17 +626,20 @@ func _ignorar_mouse(raiz: Node) -> void:
 
 func _selecionar_dificuldade(id: String) -> void:
 	_dificuldade_id = id
+	AudioManager.play_sfx("ui_click", false, -6.0)
 	_atualizar_resumo()
 
 
 func _selecionar_raca(id: String) -> void:
 	_raca_id = id
+	AudioManager.play_sfx("ui_click", false, -6.0)
 	_atualizar_preview_classe()
 	_atualizar_resumo()
 
 
 func _selecionar_classe(id: String) -> void:
 	_classe_id = id
+	AudioManager.play_sfx("ui_click", false, -6.0)
 	_atualizar_preview_classe()
 	_atualizar_resumo()
 

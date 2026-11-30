@@ -440,7 +440,9 @@ func multiplicador_reducao_armadura() -> float:
 			if def > 0.0:
 				var est := Inventory.estado_durabilidade(e)
 				reducao += def * float(est.get("mult", 1.0))
-	return clampf(1.0 - reducao, 0.45, 1.0)
+	if tem_essencia("javali_espinhos"):
+		reducao += 0.05
+	return clampf(1.0 - reducao, 0.40, 1.0)
 
 
 func total_power() -> int:
@@ -498,6 +500,8 @@ func reducao_sanidade_escuro() -> float:
 	var mult := 1.0
 	if tem_equipado("coleira_ferro"):
 		mult *= 0.5
+	if tem_essencia("espectro_bosque"):
+		mult *= 0.75
 	var prot := bonus_anciao("protecao_sanidade")
 	if prot > 0.0:
 		mult *= (1.0 - prot)
@@ -513,6 +517,8 @@ func revela_armadilhas() -> float:
 				raio = maxf(raio, float(ItemDB.dados(item_id).get("revela_armadilhas", 0.0)))
 	if bonus_anciao("armadilhas") > 0.0:
 		raio = maxf(raio, 2.0 + minf(2.0, bonus_anciao("armadilhas")))
+	if tem_essencia("cacador_sem_rosto"):
+		raio = maxf(raio, 2.0) + 2.0
 	return raio
 
 
@@ -852,6 +858,40 @@ func imune_panico() -> bool:
 
 func regenera_fora_combate() -> bool:
 	return tem_essencia("cerbero")
+
+
+func imune_veneno() -> bool:
+	return tem_essencia("wyvern_noturno")
+
+
+func imune_enraizamento() -> bool:
+	return tem_essencia("ente_jovem")
+
+
+func resistencia_sangramento_essencia() -> float:
+	return 0.20 if tem_essencia("wyvern_noturno") else 0.0
+
+
+func mitigacao_tronco_essencia() -> float:
+	return 0.15 if tem_essencia("wyvern_noturno") else 0.0
+
+
+func reflexo_corpo_a_corpo() -> float:
+	return 0.15 if tem_essencia("javali_espinhos") else 0.0
+
+
+func bonus_critico_membros_essencia() -> float:
+	return 0.25 if tem_essencia("cacador_sem_rosto") else 0.0
+
+
+func dano_espiritual_essencia() -> float:
+	if not tem_essencia("espectro_bosque"):
+		return 0.0
+	return 3.0 + float(atributo_efetivo("INT")) * 0.35
+
+
+func resistencia_sanidade_essencia() -> float:
+	return 0.85 if tem_essencia("espectro_bosque") else 1.0
 
 
 func absorver_essencia(ess_id: String) -> Dictionary:

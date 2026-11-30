@@ -21,6 +21,114 @@ const NOMES_COGUMELO := {
 }
 
 
+const NOTAS_FLORESTA := [
+    "Diário rasgado: '...a neblina da manhã engana os olhos, mas o sol do meio-dia nos poupa o óleo das tochas. Jamais cace depois das 18:30 sem fogo.'",
+    "Bilhete de batedor: '...as carcaças deixadas pelo Wyvern ainda têm carne fresca, mas o cheiro de sangue atrai lobos e bestas da lua.'",
+    "Inscrição copiada: '...no Pedestal Central, o giz precisa seguir os pontos cardeais exatos. Começa no Norte e segue para o Sul... o resto se perdeu.'",
+    "Anotação de patrulheiro: '...olhe onde pisa nas trilhas estreitas: armadilhas de urso estraçalham as pernas num piscar de olhos.'",
+]
+
+
+static func gerar_pois_floresta(mapa: Caverna, rng: RandomNumberGenerator) -> Array[Dictionary]:
+    var lista: Array[Dictionary] = []
+    if mapa == null:
+        return lista
+    var proibidas := {
+        mapa.spawn: true,
+        mapa.portal_azul: true,
+        mapa.portal_vermelho: true,
+        mapa.pedestal: true,
+    }
+    for dir: Vector2i in Caverna.DIRS:
+        proibidas[mapa.pedestal + dir] = true
+    var usados: Array[Vector2i] = []
+
+    # 1. Pedestal Antigo (Centro) — Altar de invocação do Wyvern Noturno
+    if mapa.pedestal.x >= 0:
+        lista.append({
+            "tipo": "pedestal",
+            "nome": "Pedestal Antigo",
+            "celula": mapa.pedestal,
+            "usado": false,
+        })
+        usados.append(mapa.pedestal)
+
+    # 2. Fogueiras seguras (3)
+    var fogs := 0
+    for c: Vector2i in mapa.acampamentos:
+        if fogs >= 3:
+            break
+        if _celula_valida_poi(c, mapa, proibidas, usados):
+            usados.append(c)
+            lista.append({
+                "tipo": "fogueira_floresta",
+                "nome": "Fogueira da Clareira",
+                "celula": c,
+                "usado": false,
+                "suprimento": "oleo_tocha" if rng.randf() < 0.6 else "giz",
+            })
+            fogs += 1
+    while fogs < 3:
+        var cf := _sortear_celula_poi(mapa, proibidas, usados, rng)
+        if cf == Vector2i(-1, -1):
+            break
+        usados.append(cf)
+        lista.append({
+            "tipo": "fogueira_floresta",
+            "nome": "Fogueira da Clareira",
+            "celula": cf,
+            "usado": false,
+            "suprimento": "oleo_tocha",
+        })
+        fogs += 1
+
+    # 3. Carcaças deixadas pelo Wyvern (4) — Carne Fresca + loot + chance de emboscada
+    for _i in 4:
+        var cc := _sortear_celula_poi(mapa, proibidas, usados, rng)
+        if cc == Vector2i(-1, -1):
+            break
+        usados.append(cc)
+        lista.append({
+            "tipo": "carcaca_wyvern",
+            "nome": "Carcaça do Wyvern",
+            "celula": cc,
+            "usado": false,
+            "qtd_carne": rng.randi_range(1, 2),
+            "chance_emboscada": 0.42,
+        })
+
+    # 4. Fontes / Altares de Descanso (2) — uso único por run restaurando HP, Estamina ou Sanidade
+    var tipos_fonte := ["hp", "estamina", "sanidade"]
+    for i_f in 2:
+        var cft := _sortear_celula_poi(mapa, proibidas, usados, rng)
+        if cft == Vector2i(-1, -1):
+            break
+        usados.append(cft)
+        var efeito_f := String(tipos_fonte[(i_f + rng.randi_range(0, 2)) % tipos_fonte.size()])
+        lista.append({
+            "tipo": "fonte_descanso",
+            "nome": "Fonte de Descanso",
+            "celula": cft,
+            "usado": false,
+            "efeito_fonte": efeito_f,
+        })
+
+    # 5. Esqueletos de Antigos Aventureiros (4) — equipamentos, ouro, suprimentos e notas/mapas
+    for _i in 4:
+        var ce := _sortear_celula_poi(mapa, proibidas, usados, rng)
+        if ce == Vector2i(-1, -1):
+            break
+        usados.append(ce)
+        var cad := _criar_cadaver(ce, mapa, lista, rng)
+        cad["tipo"] = "esqueleto_aventureiro"
+        cad["nome"] = "Esqueleto de Aventureiro"
+        cad["ouro_bonus"] = rng.randi_range(18, 46)
+        cad["nota"] = String(NOTAS_FLORESTA[rng.randi_range(0, NOTAS_FLORESTA.size() - 1)])
+        lista.append(cad)
+
+    return lista
+
+
 static func gerar_pois(mapa: Caverna, rng: RandomNumberGenerator) -> Array[Dictionary]:
     var lista: Array[Dictionary] = []
     if mapa == null:

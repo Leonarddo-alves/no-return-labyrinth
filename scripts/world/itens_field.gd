@@ -77,6 +77,11 @@ func sincronizar(run) -> void:
 		_tex_pois["altar"] = _gerar_altar()
 		_tex_pois["cogumelo"] = _gerar_cogumelo()
 		_tex_pois["acampamento"] = _gerar_acampamento()
+		_tex_pois["pedestal"] = FlorestaArt.textura_poi_floresta("pedestal")
+		_tex_pois["carcaca_wyvern"] = FlorestaArt.textura_poi_floresta("carcaca_wyvern")
+		_tex_pois["fonte_descanso"] = FlorestaArt.textura_poi_floresta("fonte_descanso")
+		_tex_pois["esqueleto_aventureiro"] = FlorestaArt.textura_poi_floresta("esqueleto_aventureiro")
+		_tex_pois["fogueira_floresta"] = FlorestaArt.textura_poi_floresta("fogueira_floresta")
 	if _tex_vulto == null:
 		_tex_vulto = GoblinArt.gerar("comum")
 	if _tex_fogueira_acesa == null:
@@ -175,10 +180,14 @@ func _sincronizar_pois(run) -> void:
 		no.visible = run.nevoa == null or run.nevoa.explorado_em(c)
 		var usado := bool(poi.get("usado", false))
 		var rot: Label = no.get_node_or_null("Rotulo")
-		if tipo == "acampamento":
+		if tipo == "acampamento" or tipo == "fogueira_floresta":
 			no.modulate = Color(0.86, 0.84, 0.78, 0.92) if usado else Color(1, 1, 1, 1)
 			if rot != null:
-				rot.text = "Acampamento (R seguro)" if usado else "Acampamento (E)"
+				rot.text = "Fogueira Segura (F)" if tipo == "fogueira_floresta" else ("Acampamento (R seguro)" if usado else "Acampamento (E)")
+		elif tipo == "pedestal":
+			no.modulate = Color(1, 1, 1, 1)
+			if rot != null:
+				rot.visible = true
 		else:
 			no.modulate = Color(0.55, 0.53, 0.50, 0.55) if usado else Color(1, 1, 1, 1)
 			if rot != null:
@@ -218,6 +227,21 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 		"acampamento":
 			texto = "Acampamento (E)"
 			cor = Color(0.92, 0.74, 0.44)
+		"pedestal":
+			texto = "Pedestal Antigo (E)"
+			cor = Color(0.84, 0.58, 1.0)
+		"carcaca_wyvern":
+			texto = "Carcaça do Wyvern (E)"
+			cor = Color(0.94, 0.44, 0.36)
+		"fonte_descanso":
+			texto = "Fonte de Descanso (E)"
+			cor = Color(0.42, 0.90, 0.96)
+		"esqueleto_aventureiro":
+			texto = "Esqueleto (E)"
+			cor = Color(0.92, 0.84, 0.62)
+		"fogueira_floresta":
+			texto = "Fogueira Segura (F / E)"
+			cor = Color(0.98, 0.72, 0.36)
 
 	var rot := Label.new()
 	rot.name = "Rotulo"

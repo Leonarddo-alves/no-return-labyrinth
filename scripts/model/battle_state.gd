@@ -103,10 +103,21 @@ func _montar_partes(e: Inimigo) -> void:
         return
     e.partes.clear()
     e.regeneracao.clear()
-    var lista_partes := CerberoDB.partes_de() if e.variante == "cerbero" else GoblinDB.partes_de(e.variante)
-    for parte in lista_partes:
-        var f := float(parte.get("frac", 0.4))
-        var vida := maxf(1.0, roundf(e.hp_maximo * f))
+    var lista_partes: Array = []
+    if e.variante == "cerbero":
+        lista_partes = CerberoDB.partes_de()
+    elif FlorestaDB.eh_variante_floresta(e.variante):
+        lista_partes = FlorestaDB.partes_de(e.variante)
+    else:
+        lista_partes = GoblinDB.partes_de(e.variante)
+    for parte_raw in lista_partes:
+        var parte: Dictionary = Dictionary(parte_raw).duplicate(true)
+        var vida := 1.0
+        if parte.has("hp_fixo"):
+            vida = maxf(1.0, float(parte["hp_fixo"]))
+        else:
+            var f := float(parte.get("frac", 0.4))
+            vida = maxf(1.0, roundf(e.hp_maximo * f))
         parte["hp_max"] = vida
         parte["hp"] = vida
         parte["viva"] = true
@@ -364,8 +375,15 @@ func chance_acerto(e: Inimigo, parte_id: String, modo := "basico") -> int:
             chance -= e.esquiva
         elif tipo == "tronco" or tipo == "cabeca":
             chance += 10
+    elif e.variante == "wyvern_noturno":
+        if asas_wyvern_ativas(e) > 0:
+            chance -= e.esquiva
+        elif tipo == "tronco" or tipo == "cabeca":
+            chance += 12
     if modo == "guerreiro" and (tipo == "cabeca" or tipo == "braco"):
         chance += 35
+    if p.tem_essencia("lobo_cinzento") and tipo != "tronco" and e.integridade_partes() < 0.99:
+        chance += 10
     if p.bracos_intactos() == 0:
         chance -= 15
     elif p.bracos_intactos() == 1:
@@ -543,6 +561,8 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
     mult_alvo *= mult_def_anat
     if p.tem_passiva("Impacto Pesado") and (tipo == "braco" or tipo == "pernas" or tipo == "mao"):
         mult_alvo *= 1.0 + 0.30 * EssenciaDB.extracao("hobgoblin", p)
+    if p.tem_essencia("predador_lunar") and e.sangramento_turnos > 0:
+        mult_alvo *= 1.20
     if e.variante == "hobgoblin" and tipo == "braco" and run != null and run.possui_boato("hobgoblin_lendario"):
         mult_alvo *= 1.15
     elif e.variante == "cerbero" and tipo == "cabeca" and run != null and run.possui_boato("cerbero_cabecas"):
@@ -550,17 +570,19 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
     var critico := false
     var crit_sang := p.critico_sangramento()
     var bonus_crit_raca := p.bonus_critico_racial()
-    if crit_sang or bonus_crit_raca > 0.0 or (p.classe_id == "ladino" and tipo != "tronco"):
-        var base_crit := bonus_crit_raca
+    var bonus_crit_membro := p.bonus_critico_membros_essencia() if tipo != "tronco" else 0.0
+    if crit_sang or bonus_crit_raca > 0.0 or bonus_crit_membro > 0.0 or (p.classe_id == "ladino" and tipo != "tronco"):
+        var base_crit := bonus_crit_raca + bonus_crit_membro
         if crit_sang or (p.classe_id == "ladino" and tipo != "tronco"):
             base_crit += 0.15 + float(p.atributo_efetivo("AGI")) * 0.008
         if crit_sang and p.classe_id == "ladino" and tipo != "tronco":
             base_crit += 0.10
-        var chance_crit := clampf(base_crit, 0.05, 0.55)
+        var chance_crit := clampf(base_crit, 0.05, 0.70)
         if rng.randf() < chance_crit:
             critico = true
             mult_alvo *= 1.35
-    var real := maxf(1.0, roundf(dano * fator * mult_alvo * rng.randf_range(0.94, 1.06)))
+    var dano_extra_esp := p.dano_espiritual_essencia()
+    var real := maxf(1.0, roundf((dano * fator * mult_alvo + dano_extra_esp) * rng.randf_range(0.94, 1.06)))
     parte["hp"] = maxf(0.0, float(parte.get("hp", 0.0)) - real)
     e.partes[parte_id] = parte
     var tag_def := ""
@@ -592,6 +614,16 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
                 registrar("GUARDA QUEBRADA! O Tronco do Hobgoblin perdeu toda a armadura física!")
             else:
                 registrar("A guarda do Hobgoblin cede (resistência do Tronco caiu para -25%).")
+        elif e.variante == "wyvern_noturno" and (parte_id == "asa_esq" or parte_id == "asa_dir"):
+            var asas_rest := asas_wyvern_ativas(e)
+            if asas_rest == 0:
+                registrar("WYVERN NO CHÃO! Ambas as asas mutiladas — mitigação de voo (-45%) removida!")
+            else:
+                registrar("Uma asa do Wyvern foi rasgada! Mutile a outra asa para derrubá-lo no chão.")
+        elif e.variante == "espectro_bosque" and parte_id == "mascara":
+            registrar("MÁSCARA QUEBRADA! O Espectro do Bosque perdeu a resistência física (-50%)!")
+        elif e.variante == "cacador_sem_rosto" and parte_id == "braco_arco":
+            registrar("Braço do arco mutilado! O Caçador Sem Rosto é forçado ao combate corpo a corpo.")
     var matou := false
     if cortou and e.variante == "cerbero":
         if tipo == "tronco":
@@ -602,10 +634,19 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
             registrar("%s CORTADA — Regenera em 2t" % String(parte.get("nome", "Cabeça")))
             if cabecas_cerbero_ativas(e) == 0:
                 registrar("COURAÇA ROMPIDA! Todas as 3 cabeças neutralizadas — o Corpo do Cérbero está VULNERÁVEL (+50% dano)!")
+    elif cortou and e.variante == "wyvern_noturno":
+        if tipo == "tronco":
+            matou = true
+            _matar(e, String(parte.get("nome", "Tronco")))
+        elif tipo == "cabeca":
+            registrar("Cabeça do Wyvern destruída! Mordida mutiladora e rugido de Sanidade neutralizados!")
+    elif cortou and e.variante == "espectro_bosque" and parte_id == "mascara":
+        # Quebrar a máscara expõe o espectro (não mata instantaneamente; mate o Vulto)
+        pass
     elif cortou and (tipo == "cabeca" or tipo == "tronco"):
         matou = true
         _matar(e, String(parte.get("nome", "corpo")))
-    return {"ok": true, "acertou": true, "dano": real, "cortou": cortou, "matou": matou, "alvo": e, "texto": "Acertou"}
+    return {"ok": true, "acertou": true, "dano": real, "critico": critico, "cortou": cortou, "matou": matou, "alvo": e, "texto": "Acertou"}
 
 
 func _matar(e: Inimigo, causa: String) -> void:
@@ -954,6 +995,18 @@ func planejar_turno_inimigos() -> Array[Dictionary]:
             if jogador_morto():
                 break
             continue
+        if e.variante == "wyvern_noturno":
+            for acao_wyv in _acoes_wyvern(e):
+                acoes.append(acao_wyv)
+            if jogador_morto():
+                break
+            continue
+        if e.variante == "predador_lunar":
+            for acao_pl in _acoes_predador_lunar(e):
+                acoes.append(acao_pl)
+            if jogador_morto():
+                break
+            continue
         if not e.telegrafo.is_empty():
             acoes.append(_resolver_telegrafo(e))
             if jogador_morto():
@@ -1033,6 +1086,30 @@ func _acao_padrao(e: Inimigo) -> Dictionary:
             if not e.parte_cortada("braco_escudo"):
                 return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 1.15 * multiplicador_cerco()), "ferimento": "fratura", "chance_ferimento": 0.35, "texto": "%s esmaga com o escudo!" % e.nome}
             return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 0.7 * multiplicador_cerco()), "texto": "%s chuta com fúria." % e.nome}
+        "lobo_cinzento":
+            if not e.parte_cortada("presas"):
+                return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 1.05 * multiplicador_cerco()), "ferimento": "sangramento", "chance_ferimento": 0.52, "alvo_parte": "perna_esq", "texto": "%s avança veloz mirando as pernas!" % e.nome}
+            return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 0.55 * multiplicador_cerco()), "texto": "%s tenta derrubar com as patas." % e.nome}
+        "javali_espinhos":
+            if not e.parte_cortada("presas") and rng.randf() < 0.45 and _escolher_membro_intacto() != "":
+                return _telegrafo_mutilacao(e, "presas", 1.55, "O Javali de Espinhos prepara uma investida em linha")
+            return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 1.15 * multiplicador_cerco()), "ferimento": "fratura", "chance_ferimento": 0.32, "texto": "%s investe com espinhos rígidos!" % e.nome}
+        "ente_jovem":
+            if not e.parte_cortada("pernas") and rede_turnos <= 0 and rng.randf() < 0.48:
+                return {"tipo": "rede", "e": e, "turnos": 2, "texto": "%s faz raízes brotarem do solo prendendo suas pernas (2 turnos)!" % e.nome}
+            return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 1.05 * multiplicador_cerco()), "ferimento": "fratura", "chance_ferimento": 0.25, "texto": "%s golpeia com galhos pesados!" % e.nome}
+        "espectro_bosque":
+            if rng.randf() < 0.58:
+                return {"tipo": "olhar_abissal", "e": e, "sanidade": 13.0, "tocha": 12.0, "texto": "%s sopra um lamento gélido (-13 Sanidade, tocha -12%%)!" % e.nome}
+            return {"tipo": "maldicao", "e": e, "dano": roundf(e.dano_efetivo() * 0.85 * multiplicador_cerco()), "sanidade": 9.0, "texto": "%s toca sua mente com mãos espectrais (-Sanidade)!" % e.nome}
+        "cacador_sem_rosto":
+            if not e.parte_cortada("braco_arco"):
+                if rng.randf() < 0.35 and rede_turnos <= 0:
+                    return {"tipo": "rede", "e": e, "turnos": 2, "texto": "%s dispara um laço de caça prendendo seus passos!" % e.nome}
+                return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 1.20 * multiplicador_cerco()), "ferimento": "sangramento", "chance_ferimento": 0.50, "distancia": true, "texto": "%s dispara uma flecha precisa das sombras!" % e.nome}
+            if not e.parte_cortada("braco_lamina"):
+                return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 0.92 * multiplicador_cerco()), "ferimento": "sangramento", "chance_ferimento": 0.35, "texto": "%s avança em corpo a corpo com a lâmina curta!" % e.nome}
+            return {"tipo": "ataque", "e": e, "dano": roundf(e.dano_efetivo() * 0.50 * multiplicador_cerco()), "texto": "%s investe sem armas." % e.nome}
         _:
             if e.parte_cortada("braco_adaga") or e.integridade_partes() < 0.30:
                 if rng.randf() < 0.55:
@@ -1094,7 +1171,10 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
         "cancelado", "panico", "buff":
             pass
         "rede":
-            rede_turnos = maxi(rede_turnos, int(acao.get("turnos", 2)))
+            if p != null and p.imune_enraizamento():
+                registrar("%s (Raízes da Clareira) resiste ao enraizamento!" % p.nome)
+            else:
+                rede_turnos = maxi(rede_turnos, int(acao.get("turnos", 2)))
         "ritual":
             var san := float(acao.get("sanidade", 18.0))
             if surv_p != null:
@@ -1149,7 +1229,12 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 p.panico_party_aura = true
                 info["sanidade"] = san_aura
         "veneno":
-            if e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
+            if p != null and p.imune_veneno():
+                var dano_v_im := roundf(float(acao.get("dano", 0.0)) * 0.50 * p.multiplicador_reducao_armadura() * mult_tanque * mult_def)
+                p.hp_atual = maxf(0.0, p.hp_atual - dano_v_im)
+                info["dano"] = dano_v_im
+                registrar("%s (Sangue do Wyvern) é imune ao veneno! (-%d físico)" % [p.nome, roundi(dano_v_im)])
+            elif e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra a investida (precisão reduzida)!" % e.nome)
             else:
                 var dano_v := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
@@ -1161,10 +1246,14 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 _desgastar_equipamento("armadura", 1, 2)
                 info["dano"] = real_v
         "olhar_abissal":
-            var san_o := float(acao.get("sanidade", 15.0))
+            var san_o := float(acao.get("sanidade", 15.0)) * (p.resistencia_sanidade_essencia() if p != null else 1.0)
             if surv_p != null:
                 surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_o)
                 run.sincronizar_tocha_grupo(maxf(0.0, surv_p.tocha - float(acao.get("tocha", 12.0))))
+            var dano_o := roundf(float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def)
+            if dano_o > 0.0 and p != null:
+                p.hp_atual = maxf(0.0, p.hp_atual - dano_o)
+                info["dano"] = dano_o
             info["sanidade"] = san_o
         "ataque":
             if p != null and p.chance_esquiva_racial() > 0.0 and rng.randf() < p.chance_esquiva_racial():
@@ -1172,22 +1261,40 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             elif e != null and e.precisao_reduzida > 0 and rng.randf() < 0.35:
                 registrar("%s erra o golpe (precisão reduzida)!" % e.nome)
             else:
-                var dano_a := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def
+                var parte_hit := String(acao.get("alvo_parte", ""))
+                if parte_hit == "" or (p != null and not p.membro_intacto(parte_hit)):
+                    parte_hit = _sortear_parte_anatomica_viva(p)
+                var mult_tronco_ess := (1.0 - p.mitigacao_tronco_essencia()) if (p != null and parte_hit == "tronco") else 1.0
+                var dano_a := float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def * mult_tronco_ess
                 var real := roundf(dano_a * rng.randf_range(0.92, 1.08))
                 p.hp_atual = maxf(0.0, p.hp_atual - real)
                 _desgastar_equipamento("armadura", 1, 3)
                 _desgastar_equipamento("mao_secundaria", 1, 2)
                 info["dano"] = real
-                var parte_hit := _sortear_parte_anatomica_viva(p)
+                # Reflexo corpo a corpo (Essência Couraça de Espinhos)
+                if p != null and e != null and e.vivo and not bool(acao.get("distancia", false)) and p.reflexo_corpo_a_corpo() > 0.0 and real > 0.0:
+                    var ref_dano := maxf(1.0, roundf(real * p.reflexo_corpo_a_corpo()))
+                    var tr_id := e.id_tronco()
+                    var tr_p: Dictionary = e.parte(tr_id)
+                    if not tr_p.is_empty():
+                        tr_p["hp"] = maxf(0.0, float(tr_p.get("hp", 0.0)) - ref_dano)
+                        e.partes[tr_id] = tr_p
+                        if float(tr_p["hp"]) <= 0.0:
+                            _matar(e, "Couraça de Espinhos")
+                            info["matou"] = true
+                    registrar("Couraça de Espinhos reflete -%d em %s!" % [roundi(ref_dano), e.nome])
                 var ferimento := String(acao.get("ferimento", ""))
                 var aplicou_fer := ""
-                if ferimento != "" and not def_p and rng.randf() < float(acao.get("chance_ferimento", 0.0)):
+                var chance_f := float(acao.get("chance_ferimento", 0.0))
+                if ferimento == "sangramento" and p != null:
+                    chance_f = maxf(0.0, chance_f - p.resistencia_sangramento_essencia())
+                if ferimento != "" and not def_p and rng.randf() < chance_f:
                     if ferimento == "sangramento" and p.resistencia_mutilacao_racial() > 0.0 and rng.randf() < p.resistencia_mutilacao_racial():
                         registrar("%s (Anão) resistiu ao sangramento!" % p.nome)
                     else:
                         aplicou_fer = ferimento
                         if ferimento == "sangramento" and run.expedition != null:
-                            run.expedition.registrar_sangramento(p, 4, false)
+                            run.expedition.registrar_sangramento(p, 4, bool(acao.get("grave", false)))
                         info["ferimento"] = ferimento
                 p.registrar_dano_membro(parte_hit, real / maxf(1.0, p.hp_maximo()) * 1.45, aplicou_fer, 4)
     if p != null and p.hp_atual <= 0.0:
@@ -1274,7 +1381,144 @@ func multiplicador_defesa_anatomica(e: Inimigo, parte_id: String) -> Dictionary:
             "tag": "[+50%]",
             "dica": "VULNERÁVEL (+50% dano)! Todas as 3 cabeças neutralizadas — ataque o Corpo agora!",
         }
+    if e.variante == "wyvern_noturno" and parte_id == "tronco":
+        var asas := asas_wyvern_ativas(e)
+        if asas > 0:
+            return {
+                "mult": 0.55,
+                "tag": "[-45%]",
+                "dica": "Voo Noturno (-45%% dano · %d/2 asas ativas): mutile as duas asas para derrubar o Wyvern!" % asas,
+            }
+        return {
+            "mult": 1.0,
+            "tag": "",
+            "dica": "NO CHÃO! Asas mutiladas — mitigação de voo removida (dano integral no Tronco).",
+        }
+    if e.variante == "espectro_bosque" and parte_id != "mascara":
+        if e.parte_viva("mascara"):
+            return {
+                "mult": 0.50,
+                "tag": "[-50%]",
+                "dica": "Véu da Máscara (-50% dano físico): quebre a Máscara primeiro!",
+            }
+        return {
+            "mult": 1.0,
+            "tag": "",
+            "dica": "Máscara quebrada — vulnerável a ataques físicos.",
+        }
     return {"mult": 1.0, "tag": "", "dica": ""}
+
+
+func asas_wyvern_ativas(e: Inimigo) -> int:
+    if e == null or e.variante != "wyvern_noturno":
+        return 0
+    var total := 0
+    if e.parte_viva("asa_esq"):
+        total += 1
+    if e.parte_viva("asa_dir"):
+        total += 1
+    return total
+
+
+func _acoes_predador_lunar(e: Inimigo) -> Array[Dictionary]:
+    var acoes: Array[Dictionary] = []
+    # Regenera à noite na Floresta Sombria
+    if run != null and run.clock != null and run.eh_noite_floresta():
+        var tr: Dictionary = e.parte("tronco")
+        if not tr.is_empty():
+            var max_hp := float(tr.get("hp_max", e.hp_maximo))
+            tr["hp"] = minf(max_hp, float(tr.get("hp", 0.0)) + 8.0)
+            e.partes["tronco"] = tr
+            registrar("Sob a lua, %s regenera +8 Vida!" % e.nome)
+    # 2 ações rápidas por turno com sangramento grave
+    var mult_g := 1.0 if not e.parte_cortada("garras") else 0.55
+    acoes.append({
+        "tipo": "ataque",
+        "e": e,
+        "dano": roundf(e.dano_efetivo() * 0.90 * mult_g * multiplicador_cerco()),
+        "ferimento": "sangramento",
+        "chance_ferimento": 0.60,
+        "grave": true,
+        "texto": "%s rasga com a primeira investida lunar!" % e.nome,
+    })
+    if not e.parte_cortada("pernas"):
+        acoes.append({
+            "tipo": "ataque",
+            "e": e,
+            "dano": roundf(e.dano_efetivo() * 0.85 * mult_g * multiplicador_cerco()),
+            "ferimento": "sangramento",
+            "chance_ferimento": 0.55,
+            "grave": true,
+            "texto": "%s emenda um segundo golpe feroz (2ª ação)!" % e.nome,
+        })
+    return acoes
+
+
+func _telegrafo_wyvern(e: Inimigo) -> Dictionary:
+    var membro := _escolher_membro_intacto()
+    var parte := e.parte("cabeca")
+    e.telegrafo = {
+        "tipo": "mutilacao",
+        "parte": "cabeca",
+        "membro": membro,
+        "dano": roundf(e.dano_efetivo() * 1.85),
+        "texto_final": "As mandíbulas do Wyvern Noturno fecham com brutalidade!",
+    }
+    if not parte.is_empty():
+        parte["telegrafo"] = true
+        e.partes["cabeca"] = parte
+    return {
+        "tipo": "telegrafo_mutilacao",
+        "e": e,
+        "texto": "O Wyvern Noturno abre a mandíbula mirando seu %s!" % String(PlayerCharacter.NOMES_MEMBROS.get(membro, "corpo")).to_lower(),
+        "parte": "cabeca",
+    }
+
+
+func _acoes_wyvern(e: Inimigo) -> Array[Dictionary]:
+    var acoes: Array[Dictionary] = []
+    # Cabeça: mordida mutiladora telegrafada ou rugido de Sanidade
+    if not e.telegrafo.is_empty():
+        acoes.append(_resolver_telegrafo(e))
+    elif e.parte_viva("cabeca"):
+        if _escolher_membro_intacto() != "" and rng.randf() < 0.48:
+            acoes.append(_telegrafo_wyvern(e))
+        else:
+            acoes.append({
+                "tipo": "olhar_abissal",
+                "e": e,
+                "sanidade": 14.0,
+                "tocha": 6.0,
+                "dano": roundf(e.dano_efetivo() * 0.45),
+                "texto": "O Wyvern Noturno solta um rugido ensurdecedor (-14 Sanidade)!",
+            })
+    # Asas: rajada de vento que drena a Tocha enquanto puder voar
+    if asas_wyvern_ativas(e) > 0:
+        acoes.append({
+            "tipo": "olhar_abissal",
+            "e": e,
+            "sanidade": 4.0,
+            "tocha": 15.0,
+            "dano": roundf(e.dano_efetivo() * 0.55),
+            "texto": "Rajada de Asas do Wyvern varre a clareira (tocha -15%)!",
+        })
+    # Cauda Venenosa: chicotada venenosa (alcance 2 células)
+    if e.parte_viva("cauda"):
+        acoes.append({
+            "tipo": "veneno",
+            "e": e,
+            "dano": roundf(e.dano_efetivo() * 0.95 * multiplicador_cerco()),
+            "texto": "A Cauda Venenosa do Wyvern chicoteia e injeta toxina!",
+        })
+    # Fallback se todas as extremidades foram mutiladas
+    if acoes.is_empty():
+        acoes.append({
+            "tipo": "ataque",
+            "e": e,
+            "dano": roundf(e.dano_efetivo() * 0.80),
+            "texto": "O Wyvern ferido investe desesperadamente com o tronco!",
+        })
+    return acoes
 
 
 func corpo_vulneravel(e: Inimigo) -> bool:

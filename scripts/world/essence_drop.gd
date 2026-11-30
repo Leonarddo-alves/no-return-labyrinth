@@ -70,9 +70,9 @@ static func raridade_por_essencia(essencia_id: String) -> int:
 			return Raridade.CHEFE
 		"Lendário":
 			return Raridade.LENDARIA
-		"Épico":
+		"Épico", "Raro":
 			return Raridade.RARA
-		"Raro":
+		"Incomum":
 			return Raridade.INCOMUM
 		_:
 			return Raridade.COMUM

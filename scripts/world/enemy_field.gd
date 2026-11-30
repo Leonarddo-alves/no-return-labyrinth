@@ -38,9 +38,9 @@ func adicionar_inimigo(inimigo: Inimigo) -> void:
 
 func _criar_sprite_armadilha(armadilha: Armadilha) -> void:
     var sprite := Sprite2D.new()
-    sprite.texture = GoblinArt.gerar_armadilha()
+    sprite.texture = FlorestaArt.textura_poi_floresta("armadilha_urso") if armadilha.tipo == "urso" else GoblinArt.gerar_armadilha()
     sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 0.9
+    sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 0.95
     sprite.position = _mapa.celula_para_mundo(armadilha.celula)
     sprite.visible = armadilha.revelada and armadilha.ativa
     sprite.z_index = 0
@@ -88,6 +88,18 @@ func flutuar(inimigo: Inimigo, texto: String, cor: Color) -> void:
     if no_ator == null:
         return
     no_ator.flutuar(texto, cor)
+
+
+func atacar(inimigo: Inimigo, alvo_mundo: Vector2) -> void:
+    var no_ator: EnemyActor = _atores.get(inimigo)
+    if no_ator != null:
+        no_ator.animar_ataque(alvo_mundo)
+
+
+func impactar(inimigo: Inimigo, critico: bool = false, mutilacao: bool = false, rotulo_parte: String = "") -> void:
+    var no_ator: EnemyActor = _atores.get(inimigo)
+    if no_ator != null:
+        no_ator.animar_impacto(critico, mutilacao, rotulo_parte)
 
 
 func derrubar(inimigo: Inimigo) -> void:

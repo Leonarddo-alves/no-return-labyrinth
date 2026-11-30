@@ -29,6 +29,9 @@ var portal_azul := Vector2i.ZERO
 var portal_vermelho := Vector2i.ZERO
 var celula_fenda := Vector2i.ZERO
 var sala_fenda := -1
+var bioma := "caverna"
+var pedestal := Vector2i(-1, -1)
+var pedestal_cardeais: Dictionary = {}
 
 var _rng := RandomNumberGenerator.new()
 
@@ -37,6 +40,15 @@ static func criar(semente_run: int) -> Caverna:
     var caverna := Caverna.new()
     caverna._gerar_garantida(semente_run)
     return caverna
+
+
+static func criar_floresta(semente_run: int) -> Caverna:
+    var floresta := Caverna.new()
+    floresta.bioma = "floresta"
+    floresta.largura = 76
+    floresta.altura = 76
+    floresta._gerar_floresta_garantida(semente_run)
+    return floresta
 
 
 func _gerar_garantida(semente_run: int) -> void:
@@ -702,3 +714,123 @@ func eh_area_aberta(c: Vector2i) -> bool:
             if eh_andavel(c + Vector2i(dx, dy)):
                 livres += 1
     return livres >= 7
+
+
+# ---------------------------------------------------------------- geração da Floresta Sombria (Andar 2)
+
+func _gerar_floresta_garantida(semente_run: int) -> void:
+    _preparar(semente_run + 4201)
+    var cx := int(largura * 0.5)
+    var cy := int(altura * 0.5)
+    pedestal = Vector2i(cx, cy)
+
+    # 1. Clareira Central do Pedestal (ampla e circular)
+    var ret_centro := Rect2i(cx - 8, cy - 8, 17, 17)
+    salas.append({"ret": ret_centro, "centro": pedestal, "aberta": true, "central": true})
+    _cavar_clareira_organica(pedestal, 8.5)
+
+    # 2. 8 Clareiras periféricas distribuídas ao redor, todas convergindo para a Clareira Central
+    var anel_raio := 23.0
+    var centros_perifericos: Array[Vector2i] = []
+    for i in 8:
+        var ang := (TAU * float(i) / 8.0) + _rng.randf_range(-0.18, 0.18)
+        var r_dist := anel_raio + _rng.randf_range(-3.0, 4.0)
+        var px := clampi(roundi(float(cx) + cos(ang) * r_dist), MARGEM + 7, largura - MARGEM - 8)
+        var py := clampi(roundi(float(cy) + sin(ang) * r_dist), MARGEM + 7, altura - MARGEM - 8)
+        var centro_c := Vector2i(px, py)
+        var raio_c := _rng.randf_range(5.2, 7.2)
+        var ri := int(ceilf(raio_c))
+        salas.append({
+            "ret": Rect2i(px - ri, py - ri, ri * 2 + 1, ri * 2 + 1),
+            "centro": centro_c,
+            "aberta": true,
+        })
+        _cavar_clareira_organica(centro_c, raio_c)
+        centros_perifericos.append(centro_c)
+
+    # 3. Trilhas sinuosas conectando cada clareira vizinha (anel externo) E convergindo ao Pedestal Central
+    for i in centros_perifericos.size():
+        var a: Vector2i = centros_perifericos[i]
+        var b: Vector2i = centros_perifericos[(i + 1) % centros_perifericos.size()]
+        _cavar_trilha_floresta(a, b, 1)
+        _cavar_trilha_floresta(a, pedestal, 2 if i % 2 == 0 else 1)
+
+    # 4. Garante entorno imediato do Pedestal 100% livre (incluindo as 4 células cardeais N/S/L/O)
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            _cavar(pedestal.x + dx, pedestal.y + dy)
+    pedestal_cardeais = {
+        "N": pedestal + Vector2i(0, -1),
+        "S": pedestal + Vector2i(0, 1),
+        "L": pedestal + Vector2i(1, 0),
+        "O": pedestal + Vector2i(-1, 0),
+    }
+
+    # 5. Spawn na clareira sul (índice 2 => sin ~ +1), Portais nas clareiras norte/leste
+    spawn = centros_perifericos[2]
+    sala_spawn = 3
+    portal_azul = centros_perifericos[6]
+    portal_vermelho = centros_perifericos[0]
+    celula_fenda = Vector2i(-1, -1)
+    sala_fenda = -1
+
+    # Garante pontos de acampamento (fogueiras seguras) em 3 clareiras laterais
+    for idx_ac: int in [1, 4, 7]:
+        if idx_ac < centros_perifericos.size():
+            acampamentos.append(centros_perifericos[idx_ac])
+
+    # 6. Pequenos troncos caídos / pedras musgosas decorativas sem bloquear caminhos críticos
+    var protegidas := {spawn: true, portal_azul: true, portal_vermelho: true, pedestal: true}
+    for k in pedestal_cardeais:
+        protegidas[Vector2i(pedestal_cardeais[k])] = true
+    for _obs in 28:
+        var ox := _rng.randi_range(MARGEM + 2, largura - MARGEM - 3)
+        var oy := _rng.randi_range(MARGEM + 2, altura - MARGEM - 3)
+        var oc := Vector2i(ox, oy)
+        if protegidas.has(oc) or get_celula(oc) != Celula.CHAO:
+            continue
+        if Vector2(oc).distance_to(Vector2(pedestal)) < 5.5 or Vector2(oc).distance_to(Vector2(spawn)) < 4.5:
+            continue
+        if eh_area_aberta(oc):
+            celulas[oy * largura + ox] = Celula.ESTALAGMITE
+            estalagmites.append(oc)
+
+    # 7. Luz natural plena de floresta aberta em todas as clareiras
+    for y in altura:
+        for x in largura:
+            if celulas[y * largura + x] == Celula.CHAO:
+                luz_natural[y * largura + x] = 0.85
+    _calcular_campo_borda()
+
+
+func _cavar_clareira_organica(centro: Vector2i, raio: float) -> void:
+    var ri := int(ceilf(raio)) + 2
+    for dy in range(-ri, ri + 1):
+        for dx in range(-ri, ri + 1):
+            var nx := centro.x + dx
+            var ny := centro.y + dy
+            if nx <= MARGEM or ny <= MARGEM or nx >= largura - MARGEM - 1 or ny >= altura - MARGEM - 1:
+                continue
+            var dist := Vector2(float(dx), float(dy)).length()
+            var ruido := (NoiseUtil.fbm(float(nx) * 0.20 + float(semente % 97), float(ny) * 0.20, 4) - 0.5) * 2.4
+            if dist <= raio + ruido:
+                _cavar(nx, ny)
+
+
+func _cavar_trilha_floresta(origem: Vector2i, destino: Vector2i, largura_extra: int = 1) -> void:
+    var atual := Vector2(origem)
+    var alvo := Vector2(destino)
+    var passos := int(atual.distance_to(alvo) * 2.2) + 8
+    var perp := (alvo - atual).normalized().rotated(PI * 0.5)
+    var fase := _rng.randf_range(0.0, TAU)
+    for i in range(passos + 1):
+        var t := float(i) / maxf(1.0, float(passos))
+        var base := atual.lerp(alvo, t)
+        var curva := sin(t * PI) * sin(t * PI * 2.0 + fase) * 2.4
+        var p := base + perp * curva
+        var gx := clampi(roundi(p.x), MARGEM + 1, largura - MARGEM - 2)
+        var gy := clampi(roundi(p.y), MARGEM + 1, altura - MARGEM - 2)
+        for dy in range(-largura_extra, largura_extra + 1):
+            for dx in range(-largura_extra, largura_extra + 1):
+                if absf(float(dx)) + absf(float(dy)) <= float(largura_extra) + 0.6:
+                    _cavar(gx + dx, gy + dy)

@@ -3,8 +3,8 @@ extends RefCounted
 ## Pixel art do Cérberus da Caverna (Chefe do Andar 1): sprites 112x112 frente e costas
 ## em Nearest, com fallback procedural preservado.
 
-const CAMINHO_FRENTE := "res://sprites/enemies/cerberus_boss.png"
-const CAMINHO_COSTAS := "res://sprites/enemies/cerberus_boss_back.png"
+const CAMINHO_FRENTE := "res://sprites/enemies/map_1/cerberus_boss.png"
+const CAMINHO_COSTAS := "res://sprites/enemies/map_1/cerberus_boss_back.png"
 
 const C_PELO := Color(0.170, 0.140, 0.150)
 const C_PELO_CLARO := Color(0.270, 0.215, 0.205)
