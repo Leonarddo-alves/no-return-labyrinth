@@ -775,3 +775,61 @@ static func gerar_rochedo() -> ImageTexture:
 	PixelArt._elipse(img, 27, 21, 9.0, 6.0, Color(0.16, 0.18, 0.22, 1.0))
 	PixelArt._fill(img, 14, 10, 7, 3, Color(0.18, 0.28, 0.20, 1.0))
 	return _salvar_cache("rochedo", img)
+
+
+# ---------------------------------------------------------------- NPC Xamã (Extração de Essências)
+
+static func gerar_xama_npc() -> ImageTexture:
+	var cached := _pegar_cache("xama_npc")
+	if cached != null:
+		return cached
+	var img := Image.create_empty(40, 48, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	# Sombra no chão
+	PixelArt._elipse(img, 20, 43, 12.0, 3.6, Color(0.02, 0.02, 0.04, 0.62))
+	# Manto púrpura sombrio com borda rúnica dourada
+	var manto_e := Color(0.16, 0.09, 0.24, 1.0)
+	var manto_m := Color(0.28, 0.14, 0.42, 1.0)
+	var manto_c := Color(0.44, 0.24, 0.62, 1.0)
+	var ouro := Color(0.92, 0.76, 0.34, 1.0)
+	var pele := Color(0.70, 0.62, 0.54, 1.0)
+	var olho := Color(0.76, 0.48, 1.0, 1.0)
+	var olho_br := Color(0.96, 0.88, 1.0, 1.0)
+	# Corpo / túnica longa
+	for y in range(18, 43):
+		var frac := float(y - 18) / 25.0
+		var r := 6 + floori(frac * 5.0)
+		for dx in range(-r, r + 1):
+			var c := manto_m
+			if dx < -r + 3:
+				c = manto_c
+			elif dx > r - 3:
+				c = manto_e
+			PixelArt._pintar(img, 19 + dx, y, c)
+	# Faixa e detalhes dourados no peito e barra
+	PixelArt._fill(img, 13, 39, 13, 2, ouro)
+	PixelArt._fill(img, 18, 22, 3, 14, ouro)
+	PixelArt._fill(img, 14, 24, 11, 2, Color(0.22, 0.11, 0.32, 1.0))
+	# Capuz pontudo místico
+	PixelArt._elipse(img, 19, 14, 7.0, 6.5, manto_m)
+	PixelArt._elipse(img, 17, 13, 4.5, 4.5, manto_c)
+	PixelArt._fill(img, 16, 6, 6, 4, manto_m)
+	PixelArt._fill(img, 18, 4, 3, 3, manto_c)
+	# Rosto sombreado sob o capuz com olhos arcanos brilhantes
+	PixelArt._elipse(img, 19, 15, 4.4, 3.8, Color(0.06, 0.04, 0.09, 1.0))
+	PixelArt._fill(img, 16, 14, 2, 2, olho)
+	PixelArt._fill(img, 21, 14, 2, 2, olho)
+	PixelArt._pintar(img, 17, 14, olho_br)
+	PixelArt._pintar(img, 21, 14, olho_br)
+	# Mãos segurando o cajado ritualístico
+	PixelArt._fill(img, 25, 26, 3, 3, pele)
+	PixelArt._fill(img, 12, 27, 3, 3, pele)
+	# Cajado de madeira escura + orbe de essência violeta flutuante no topo
+	PixelArt._fill(img, 29, 11, 2, 32, Color(0.32, 0.22, 0.15, 1.0))
+	PixelArt._fill(img, 30, 11, 1, 32, Color(0.46, 0.34, 0.22, 1.0))
+	PixelArt._fill(img, 27, 11, 6, 2, ouro)
+	PixelArt._elipse(img, 30, 8, 4.2, 4.2, Color(0.56, 0.22, 0.92, 0.65))
+	PixelArt._elipse(img, 30, 8, 2.6, 2.6, olho)
+	PixelArt._pintar(img, 29, 7, olho_br)
+	PixelArt._pintar(img, 30, 7, olho_br)
+	return _salvar_cache("xama_npc", img)

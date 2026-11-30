@@ -346,13 +346,13 @@ func _atualizar_chips_aliados() -> void:
 		var cid := _aliados_classes[i]
 		var dados := GameDB.classe(cid)
 		var chip := Button.new()
-		chip.text = "%d. %s (%s)  ×" % [i + 2, String(dados["nome"]), String(dados.get("papel", ""))]
+		chip.text = "%d. %s · Nv. 1 · Cans. 0%%  ×" % [i + 2, String(dados["nome"])]
 		chip.icon = CharacterArt.textura_classe(cid)
 		chip.expand_icon = true
 		chip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		chip.custom_minimum_size = Vector2(0, 26)
 		chip.add_theme_font_size_override("font_size", 10)
-		chip.tooltip_text = "Clique para remover este aliado"
+		chip.tooltip_text = "%s (%s) · Nv. 1 · Cansaço: 0%% (Descansado) — clique para remover" % [String(dados["nome"]), String(dados.get("papel", ""))]
 		chip.pressed.connect(_remover_aliado.bind(i))
 		_box_aliados.add_child(chip)
 
@@ -520,10 +520,10 @@ func _atualizar_preview_classe() -> void:
 	_preview_nome.text = String(classe["nome"]).to_upper()
 	_preview_papel.text = "PAPEL: %s" % String(classe.get("papel", "")).to_upper()
 	_preview_desc.text = String(classe.get("descricao", ""))
-	_preview_stats.text = "Vida %d · Estamina %d\nPeso %d kg · Mov %dm" % [
+	_preview_stats.text = "Nv. %d · Cansaço 0%% (Descansado)\nVida %d · Estamina %d · Mov %dm" % [
+		p.nivel,
 		int(p.hp_maximo()),
 		int(p.estamina_maxima()),
-		int(p.capacidade_peso()),
 		p.movimento_maximo_turno(),
 	]
 

@@ -122,6 +122,9 @@ func _ready() -> void:
 	_atualizar_tudo()
 	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
 	add_child(_tutorial)
+	# (a) Tutorial vinculado: Superfície -> Interior da Caverna (apenas se o jogador fez o tutorial da superfície)
+	if RunState.tutorial_superficie_realizado:
+		_tutorial.mostrar_balao_caverna("a")
 	hud.registrar_evento("Você desperta sobre um portal apagado. A tocha é tudo que resta.")
 	hud.registrar_evento("Túneis e salas se abrem na escuridão à sua volta.")
 	_mostrar_banner("ANDAR 1 — CAVERNAS DOS GOBLINS", "Seu portal está apagado. A tocha é tudo que resta.", 3.4)
@@ -266,6 +269,11 @@ func _unhandled_input(evento: InputEvent) -> void:
 	if transicao.visible:
 		return
 	if batalha.visible:
+		return
+	if evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_F9:
+		hud.registrar_evento("[F9] Teste de Chefe: Cérbero do Andar 1 invocado!")
+		debug_batalha("cerbero")
+		get_viewport().set_input_as_handled()
 		return
 	var eh_tab := evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_TAB
 	if evento.is_action_pressed("inventario") or eh_tab:
@@ -506,10 +514,13 @@ func _encerrar_turno(manual: bool) -> void:
 			continue
 		var s_ali := RunState.survival_de(aliado)
 		if s_ali != null:
+			var cansaco_antes := s_ali.cansaco
 			s_ali.processar_turno(aliado, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog)
 			s_ali.tocha = RunState.survival.tocha
 			if manual and RunState.metros_restantes > 0:
 				s_ali.recuperar_estamina_fim_turno(aliado)
+			if not aliado.eh_protagonista and cansaco_antes < 70.0 and s_ali.cansaco >= 70.0:
+				hud.registrar_evento("⚠ Aliado cansado: %s (%d%%) — acampe/descanse em grupo [F]!" % [aliado.nome, roundi(s_ali.cansaco)])
 	if bool(eventos.get("conforto_fogueira", false)):
 		hud.registrar_evento("O calor da fogueira acalma seus nervos (+3 Sanidade).")
 	RunState.clock.avancar(1)
@@ -531,6 +542,9 @@ func _encerrar_turno(manual: bool) -> void:
 	_ocupado = false
 	if combate_iniciado:
 		return
+	if _tutorial != null and RunState.tutorial_superficie_realizado:
+		if RunState.survival.cansaco >= 40.0 or RunState.survival.fome <= 65.0:
+			_tutorial.mostrar_balao_caverna("d")
 	_verificar_comida_automatica()
 	await _verificar_desmaio()
 
@@ -552,6 +566,17 @@ func _dormir() -> void:
 	var tem_cheiro := RunState.tem_cheiro_ativo(RunState.posicao, 20)
 	var resultado: Dictionary = RunState.survival.descansar(RunState.player, perto_fogueira)
 	var turnos := int(resultado.get("turnos", 0))
+	# Descanso coletivo: todos os integrantes vivos da party descansam juntos
+	var vivos_desc := RunState.party_vivos()
+	for aliado in vivos_desc:
+		if aliado == null or aliado == RunState.player:
+			continue
+		var s_ali := RunState.survival_de(aliado)
+		if s_ali != null:
+			s_ali.descansar(aliado, perto_fogueira)
+			s_ali.tocha = RunState.survival.tocha
+		if aliado.inventario != null:
+			aliado.inventario.envelhecer_comidas(turnos)
 	RunState.clock.avancar(turnos)
 	_avancar_tempo_orbes(turnos)
 	_consumir_fogueiras_e_cheiros_no_sono(turnos)
@@ -568,6 +593,8 @@ func _dormir() -> void:
 	_ocupado = false
 	if not _verificar_fim():
 		_verificar_cerbero()
+		if vivos_desc.size() > 1:
+			hud.registrar_evento("Descanso coletivo: toda a equipe (%d integrantes) recuperou fôlego, cansaço e ferimentos." % vivos_desc.size())
 		if perto_fogueira:
 			hud.registrar_evento("O calor da fogueira renovou seu corpo e mente (+15 Sanidade e cura). Ao acordar, restam brasas apagadas.")
 		if em_acampamento:
@@ -824,6 +851,8 @@ func _roolar_drops(inimigo: Inimigo) -> void:
 		if batalha.visible:
 			_saque_pendente_combate = pilha
 		hud.registrar_evento("%s deixou saque no chão (%d itens)." % [inimigo.nome, itens_saque.size()])
+		if _tutorial != null and RunState.tutorial_superficie_realizado:
+			_tutorial.mostrar_balao_caverna("c")
 		for item in itens_saque:
 			if ItemDB.nomeado(String(item.get("id", ""))):
 				_mostrar_banner("ITEM NOMEADO", "%s caiu no saque de %s!" % [ItemDB.nome(String(item.get("id", ""))), inimigo.nome], 2.8)
@@ -845,8 +874,8 @@ func _abrir_essencia() -> void:
 	var orbe := RunState.orbe_adjacente(RunState.posicao)
 	if orbe.is_empty():
 		return
-	if _tutorial != null:
-		_tutorial.concluir_etapa(3)
+	if _tutorial != null and RunState.tutorial_superficie_realizado:
+		_tutorial.mostrar_balao_caverna("c")
 	_ocupado = true
 	essencia_painel.abrir(RunState, orbe)
 	_atualizar_prompt()
@@ -1070,8 +1099,8 @@ func _iniciar_batalha(inimigo: Inimigo, iniciativa_jogador: bool) -> void:
 	batalha.abrir(_batalha_estado)
 	hud.registrar_evento(_batalha_estado.iniciativa_texto)
 	hud.atualizar(RunState)
-	if _tutorial != null:
-		_tutorial.mostrar_etapa_se_pendente(2)
+	if _tutorial != null and RunState.tutorial_superficie_realizado:
+		_tutorial.mostrar_balao_caverna("b")
 
 
 func _registrar_morte_batalha(inimigo: Inimigo) -> void:
@@ -1080,14 +1109,26 @@ func _registrar_morte_batalha(inimigo: Inimigo) -> void:
 	inimigo.contabilizado = true
 	RunState.combate.mortes += 1
 	inimigos.derrubar(inimigo)
-	var resultado: Dictionary = RunState.player.ganhar_xp(inimigo.variante, inimigo.xp)
-	if bool(resultado.get("novo", false)):
-		hud.registrar_evento("Novo abate registrado! (+%d XP)" % int(resultado.get("ganho", 0)))
-		_mostrar_banner("NOVO ABATE", "%s no bestiário (+%d XP)." % [inimigo.nome, int(resultado.get("ganho", 0))], 2.2)
-	else:
-		hud.registrar_evento("+1 XP — criatura já conhecida.")
-	if int(resultado.get("niveis", 0)) > 0:
-		hud.registrar_evento("Você subiu para o nível %d! +2 pontos de atributo." % RunState.player.nivel)
+	# Concede XP a todos os membros vivos da party (Jogador = manual; NPCs = Auto-Level por classe)
+	var prot: PlayerCharacter = RunState.protagonista()
+	for membro in RunState.party_vivos():
+		if membro == null:
+			continue
+		var res_m: Dictionary = membro.ganhar_xp(inimigo.variante, inimigo.xp)
+		if membro == prot:
+			if bool(res_m.get("novo", false)):
+				hud.registrar_evento("Novo abate registrado! (+%d XP)" % int(res_m.get("ganho", 0)))
+				_mostrar_banner("NOVO ABATE", "%s no bestiário (+%d XP)." % [inimigo.nome, int(res_m.get("ganho", 0))], 2.2)
+			else:
+				hud.registrar_evento("+1 XP — criatura já conhecida.")
+			if int(res_m.get("niveis", 0)) > 0:
+				hud.registrar_evento("✦ LEVEL UP! Você subiu para o Nível %d (+2 pts) — distribua na Ficha [I / TAB]!" % membro.nivel)
+				_mostrar_banner("LEVEL UP — NÍVEL %d" % membro.nivel, "+2 pontos de atributo disponíveis! Abra a Ficha [I / TAB].", 2.8)
+		elif int(res_m.get("niveis", 0)) > 0:
+			var resumo_a := String(res_m.get("resumo_auto", ""))
+			hud.registrar_evento("✦ AUTO-LEVEL: %s (%s) subiu para Nv %d (%s) · Poder Total: %d!" % [
+				membro.nome, membro.classe_base, membro.nivel, resumo_a, int(res_m.get("poder_total", membro.total_power()))
+			])
 	if inimigo.variante == "hobgoblin":
 		RunState.player.possui_chave_fenda = true
 		hud.registrar_evento("O Hobgoblin cai e deixa o Catalisador de Fenda. Você o guarda.")
@@ -1898,6 +1939,11 @@ func _ao_acao_hotbar(acao_id: String) -> void:
 				ficha.fechar()
 			inventario_tela.abrir(RunState, "equipamento")
 			_atualizar_prompt()
+		"guia":
+			if ficha.visible:
+				ficha.fechar()
+			inventario_tela.abrir(RunState, "guia")
+			_atualizar_prompt()
 		"encerrar_turno":
 			_encerrar_turno(true)
 
@@ -1905,6 +1951,8 @@ func _ao_acao_hotbar(acao_id: String) -> void:
 func _abrir_menu_acampar() -> void:
 	if _bloqueado() or _poi_modal == null:
 		return
+	if _tutorial != null and RunState.tutorial_superficie_realizado:
+		_tutorial.mostrar_balao_caverna("d")
 	var fog_adj := RunState.fogueira_acesa_adjacente(RunState.posicao)
 	var rot_fog := "Usar Fogueira Acesa (Assar / Apagar)" if not fog_adj.is_empty() else "Acender Fogueira (Óleo ou Tocha)"
 	var desc := "Escolha como preparar seu acampamento neste ponto do labirinto:\n• Fogueira: aquece o grupo, ilumina túneis e permite assar carne com segurança.\n• Descansar / Dormir: recupera cansaço e vigor (6 horas)."

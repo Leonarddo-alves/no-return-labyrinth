@@ -8,7 +8,13 @@ const CENA_MENU := "res://main.tscn"
 const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
+const CENA_ESSENCE_DROP := preload("res://scenes/world/essence_drop.tscn")
 const LIMITES_CIDADE := Rect2(26.0, 26.0, 1388.0, 752.0)
+const POS_KAELEN_PRACA := Vector2(618.0, 466.0)
+const POS_ESSENCIA_TREINO := Vector2(666.0, 514.0)
+const POS_XAMA := Vector2(884.0, 446.0)
+const ESCALA_KAELEN_PRACA := 1.12
+const ESCALA_XAMA := 0.96
 
 const CATALOGO_LOJA := [
 	{"id": "pocao", "nome": "Poção de Cura", "preco": 35, "dica": "Recupera 40% Vida e +12 Sanidade fora de combate."},
@@ -72,6 +78,24 @@ var _modal_subtitulo: Label
 var _modal_conteudo: VBoxContainer
 var _mapa_overlay: Control
 var _tutorial: TutorialOverlay
+var _kaelen_npc: Node2D = null
+var _kaelen_corpo: Sprite2D = null
+var _kaelen_placa: Node2D = null
+var _kaelen_placa_sub: Label = null
+var _xama_npc: Node2D = null
+var _xama_corpo: Sprite2D = null
+var _xama_placa: Node2D = null
+var _xama_placa_sub: Label = null
+var _xama_destaque: Node2D = null
+var _xama_costas_ativo: bool = false
+var _xama_membro_idx: int = 0
+var _aliado_venda_idx: int = 0
+var _confirmou_portao_cansado: bool = false
+var _essencia_treino_no: EssenceDrop = null
+var _essencia_treino_placa: Node2D = null
+var _batalha_treino: BattleOverlay = null
+var _treino_estado: BattleState = null
+var _teste_cerbero_ativo := false
 
 
 func _ready() -> void:
@@ -98,8 +122,12 @@ func _ready() -> void:
 	_conectar_areas()
 	_construir_ui()
 	_sincronizar_seguidores(true)
+	_sincronizar_kaelen_tutorial()
 	_atualizar_hud()
-	_mostrar_mensagem("Bem-vindo ao Refúgio. Explore a cidade ou pressione M para o Mapa Rápido.")
+	if not RunState.tutorial_concluido:
+		_mostrar_mensagem("Ancião Kaelen aguarda no centro da praça [E] para iniciar sua preparação.")
+	else:
+		_mostrar_mensagem("Bem-vindo ao Refúgio. Explore a cidade ou pressione M para o Mapa Rápido.")
 	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
 	add_child(_tutorial)
 
@@ -149,6 +177,244 @@ func _construir_cenario_cidade() -> void:
 	_adicionar_placa_area(Vector2(372.0, 524.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.76, 0.90, 1.0))
 	_adicionar_placa_area(Vector2(1208.0, 520.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1)", Color(1.0, 0.78, 0.36))
 	_adicionar_placa_area(Vector2(720.0, 44.0), "CAMINHO DOS ANCIÕES", "Santuário de Classe", Color(0.98, 0.86, 0.46))
+
+	# 5. NPC Ancião Kaelen no centro da praça/cemitério (ativo durante o tutorial guiado)
+	_criar_kaelen_praca()
+
+	# 6. NPC Xamã das Essências (extração e gerenciamento dos 5 slots da party)
+	_criar_xama_cidade()
+
+
+func _criar_xama_cidade() -> void:
+	_xama_npc = Node2D.new()
+	_xama_npc.name = "XamaNPC"
+	_xama_npc.position = POS_XAMA
+	_xama_npc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ysort_area.add_child(_xama_npc)
+
+	# Sombra ancorada no chão para alinhamento perfeito com o jogador e Kaelen no Y-Sort
+	var sombra_x := Sprite2D.new()
+	sombra_x.name = "Sombra"
+	sombra_x.texture = PixelArt.gerar_sombra()
+	sombra_x.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sombra_x.position = Vector2(-2.0, 4.0)
+	sombra_x.scale = Vector2(2.05, 1.55)
+	sombra_x.modulate = Color(1, 1, 1, 0.76)
+	_xama_npc.add_child(sombra_x)
+
+	_xama_corpo = Sprite2D.new()
+	_xama_corpo.name = "Corpo"
+	_xama_corpo.texture = ElderArt.textura_xama(false)
+	_xama_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_xama_corpo.scale = Vector2(ESCALA_XAMA, ESCALA_XAMA)
+	_xama_corpo.position = Vector2(0.0, -34.0 * ESCALA_XAMA)
+	_xama_npc.add_child(_xama_corpo)
+	_xama_costas_ativo = false
+
+	# Chama espiritual ciano do cajado iluminando o chão ao redor do Xamã
+	_adicionar_luz_ambiente(POS_XAMA + Vector2(18.0, -56.0), Color(0.28, 0.94, 0.92), 0.78, 2.4, 2.9)
+
+	# Indicador de destaque pulsante (visível durante a etapa do Xamã no tutorial da superfície)
+	_xama_destaque = Node2D.new()
+	_xama_destaque.name = "DestaqueTutorialXama"
+	_xama_destaque.position = POS_XAMA + Vector2(0.0, -112.0)
+	_xama_destaque.z_index = 16
+	_xama_destaque.visible = false
+	world.add_child(_xama_destaque)
+	var lbl_dest := Label.new()
+	lbl_dest.text = "▼ OBJETIVO DO TUTORIAL · [E] XAMÃ ▼"
+	lbl_dest.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_dest.custom_minimum_size = Vector2(260, 0)
+	lbl_dest.position = Vector2(-130, -12)
+	lbl_dest.light_mask = 0
+	lbl_dest.add_theme_font_size_override("font_size", 10)
+	lbl_dest.add_theme_color_override("font_color", Color(0.46, 0.98, 0.96))
+	lbl_dest.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.98))
+	lbl_dest.add_theme_constant_override("outline_size", 4)
+	_xama_destaque.add_child(lbl_dest)
+
+	_xama_placa = Node2D.new()
+	_xama_placa.name = "Placa_Xama"
+	_xama_placa.position = POS_XAMA + Vector2(0.0, -84.0)
+	_xama_placa.z_index = 14
+	world.add_child(_xama_placa)
+
+	var placa := PanelContainer.new()
+	placa.light_mask = 0
+	placa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.032, 0.050, 0.062, 0.92)
+	estilo.border_color = Color(0.36, 0.90, 0.88, 0.92)
+	estilo.set_border_width_all(1)
+	estilo.set_corner_radius_all(3)
+	estilo.content_margin_left = 10
+	estilo.content_margin_right = 10
+	estilo.content_margin_top = 4
+	estilo.content_margin_bottom = 4
+	placa.add_theme_stylebox_override("panel", estilo)
+	placa.custom_minimum_size = Vector2(204, 0)
+	placa.position = Vector2(-102, -22)
+	_xama_placa.add_child(placa)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	placa.add_child(vb)
+
+	var rot_t := Label.new()
+	rot_t.text = "XAMÃ — RITUAL DE ESSÊNCIAS"
+	rot_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rot_t.light_mask = 0
+	rot_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rot_t.add_theme_font_size_override("font_size", 10)
+	rot_t.add_theme_color_override("font_color", Color(0.46, 0.96, 0.94))
+	rot_t.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.98))
+	rot_t.add_theme_constant_override("outline_size", 4)
+	vb.add_child(rot_t)
+
+	_xama_placa_sub = Label.new()
+	_xama_placa_sub.text = "[E] Extrair & Gerenciar 5 Slots"
+	_xama_placa_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_xama_placa_sub.light_mask = 0
+	_xama_placa_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_xama_placa_sub.add_theme_font_size_override("font_size", 9)
+	_xama_placa_sub.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96))
+	_xama_placa_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	_xama_placa_sub.add_theme_constant_override("outline_size", 3)
+	vb.add_child(_xama_placa_sub)
+
+
+func _criar_kaelen_praca() -> void:
+	_kaelen_npc = Node2D.new()
+	_kaelen_npc.name = "AnciaoKaelenPraca"
+	_kaelen_npc.position = POS_KAELEN_PRACA
+	_kaelen_npc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ysort_area.add_child(_kaelen_npc)
+
+	var sombra := Sprite2D.new()
+	sombra.name = "Sombra"
+	sombra.texture = PixelArt.gerar_sombra()
+	sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sombra.position = Vector2(0.0, 6.0)
+	sombra.scale = Vector2(2.0, 1.55)
+	sombra.modulate = Color(1, 1, 1, 0.74)
+	_kaelen_npc.add_child(sombra)
+
+	_kaelen_corpo = Sprite2D.new()
+	_kaelen_corpo.name = "Corpo"
+	_kaelen_corpo.texture = ElderArt.textura_anciao("guerreiro")
+	_kaelen_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_kaelen_corpo.scale = Vector2(ESCALA_KAELEN_PRACA, ESCALA_KAELEN_PRACA)
+	_kaelen_corpo.position = Vector2(0.0, -26.0 * ESCALA_KAELEN_PRACA)
+	_kaelen_npc.add_child(_kaelen_corpo)
+
+	_kaelen_placa = Node2D.new()
+	_kaelen_placa.name = "Placa_AnciaoKaelen"
+	_kaelen_placa.position = POS_KAELEN_PRACA + Vector2(0.0, -82.0)
+	_kaelen_placa.z_index = 14
+	world.add_child(_kaelen_placa)
+
+	var placa := PanelContainer.new()
+	placa.light_mask = 0
+	placa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.035, 0.038, 0.052, 0.92)
+	estilo.border_color = Color(0.98, 0.80, 0.36, 0.92)
+	estilo.set_border_width_all(1)
+	estilo.set_corner_radius_all(3)
+	estilo.content_margin_left = 10
+	estilo.content_margin_right = 10
+	estilo.content_margin_top = 4
+	estilo.content_margin_bottom = 4
+	placa.add_theme_stylebox_override("panel", estilo)
+	placa.custom_minimum_size = Vector2(204, 0)
+	placa.position = Vector2(-102, -22)
+	_kaelen_placa.add_child(placa)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	placa.add_child(vb)
+
+	var rot_t := Label.new()
+	rot_t.text = "ANCIÃO KAELEN"
+	rot_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rot_t.light_mask = 0
+	rot_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rot_t.add_theme_font_size_override("font_size", 11)
+	rot_t.add_theme_color_override("font_color", Color(1.0, 0.84, 0.40))
+	rot_t.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.98))
+	rot_t.add_theme_constant_override("outline_size", 4)
+	vb.add_child(rot_t)
+
+	_kaelen_placa_sub = Label.new()
+	_kaelen_placa_sub.text = "[E] Preparação & Tutorial"
+	_kaelen_placa_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_kaelen_placa_sub.light_mask = 0
+	_kaelen_placa_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kaelen_placa_sub.add_theme_font_size_override("font_size", 9)
+	_kaelen_placa_sub.add_theme_color_override("font_color", Color(0.94, 0.90, 0.80))
+	_kaelen_placa_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	_kaelen_placa_sub.add_theme_constant_override("outline_size", 3)
+	vb.add_child(_kaelen_placa_sub)
+
+
+func _sincronizar_kaelen_tutorial() -> void:
+	var visivel_praca := not RunState.tutorial_concluido
+	if _kaelen_npc != null:
+		_kaelen_npc.visible = visivel_praca
+	if _kaelen_placa != null:
+		_kaelen_placa.visible = visivel_praca
+	if _kaelen_placa_sub != null and visivel_praca:
+		if not RunState.tutorial_treino_vencido:
+			_kaelen_placa_sub.text = "[E] Etapa 1/4 · Regras & Combate de Treino"
+		elif not RunState.tutorial_essencia_coletada:
+			_kaelen_placa_sub.text = "Colete a Essência no chão [E]"
+		elif not RunState.tutorial_xama_concluido:
+			_kaelen_placa_sub.text = "Visite o Xamã ao lado [E]"
+		else:
+			_kaelen_placa_sub.text = "[E] Etapa 4/4 · Selar Juramento (80g)"
+
+	var destacar_xama := visivel_praca and RunState.tutorial_essencia_coletada and not RunState.tutorial_xama_concluido
+	if _xama_destaque != null:
+		_xama_destaque.visible = destacar_xama
+	if _xama_placa_sub != null:
+		_xama_placa_sub.text = "[E] TUTORIAL · Remover Essência de Treino!" if destacar_xama else "[E] Extrair & Gerenciar 5 Slots"
+
+	var mostrar_ess := visivel_praca and RunState.tutorial_treino_vencido and not RunState.tutorial_essencia_coletada
+	if mostrar_ess:
+		if _essencia_treino_no == null or not is_instance_valid(_essencia_treino_no):
+			_essencia_treino_no = CENA_ESSENCE_DROP.instantiate() as EssenceDrop
+			_essencia_treino_no.name = "EssenciaTreinoDrop"
+			_essencia_treino_no.position = POS_ESSENCIA_TREINO
+			_essencia_treino_no.z_index = 4
+			_essencia_treino_no.remover_fundo_preto = true
+			_essencia_treino_no.definir_raridade(EssenceDrop.Raridade.COMUM)
+			_essencia_treino_no.definir_escala_sprite(Vector2(0.75, 0.75))
+			ysort_area.add_child(_essencia_treino_no)
+		if _essencia_treino_placa == null or not is_instance_valid(_essencia_treino_placa):
+			_essencia_treino_placa = Node2D.new()
+			_essencia_treino_placa.position = POS_ESSENCIA_TREINO + Vector2(0.0, -34.0)
+			_essencia_treino_placa.z_index = 14
+			world.add_child(_essencia_treino_placa)
+			var l_es := Label.new()
+			l_es.text = "[E] Essência de Treino"
+			l_es.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l_es.custom_minimum_size = Vector2(150, 0)
+			l_es.position = Vector2(-75, -10)
+			l_es.light_mask = 0
+			l_es.add_theme_font_size_override("font_size", 10)
+			l_es.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
+			l_es.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.98))
+			l_es.add_theme_constant_override("outline_size", 4)
+			_essencia_treino_placa.add_child(l_es)
+	else:
+		if _essencia_treino_no != null and is_instance_valid(_essencia_treino_no):
+			_essencia_treino_no.queue_free()
+			_essencia_treino_no = null
+		if _essencia_treino_placa != null and is_instance_valid(_essencia_treino_placa):
+			_essencia_treino_placa.queue_free()
+			_essencia_treino_placa = null
 
 
 func _instanciar_fogo(pos: Vector2, estilo: String, energia: float, escala_luz: float, fase: float) -> AnimatedFire:
@@ -257,6 +523,12 @@ func _ao_sair_area(id: String, outra: Area2D) -> void:
 
 func _detectar_ponto_proximo() -> String:
 	var pos := player_actor.position
+	if _essencia_treino_no != null and is_instance_valid(_essencia_treino_no) and pos.distance_to(POS_ESSENCIA_TREINO) <= 68.0:
+		return "essencia_treino"
+	if pos.distance_to(POS_XAMA) <= 78.0:
+		return "xama"
+	if not RunState.tutorial_concluido and pos.distance_to(POS_KAELEN_PRACA) <= 84.0:
+		return "kaelen"
 	if pos.distance_to(marker_taverna.position) <= 78.0:
 		return "taverna"
 	if pos.distance_to(marker_mercador.position) <= 78.0:
@@ -402,6 +674,15 @@ func _construir_ui() -> void:
 	# Overlay Mapa Rápido (M)
 	_construir_mapa_rapido()
 
+	# Arena de combate de treino (BattleOverlay) para a Etapa 1 do tutorial de Kaelen
+	_batalha_treino = BattleOverlay.new()
+	_batalha_treino.name = "BatalhaTreino"
+	_batalha_treino.theme = _tema
+	_batalha_treino.z_index = 45
+	_batalha_treino.visible = false
+	_batalha_treino.batalha_encerrada.connect(_ao_encerrar_treino)
+	ui_layer.add_child(_batalha_treino)
+
 
 func _construir_mapa_rapido() -> void:
 	_mapa_overlay = ColorRect.new()
@@ -483,6 +764,25 @@ func _construir_mapa_rapido() -> void:
 	praca_lbl.custom_minimum_size = Vector2(80, 18)
 	mapa_canvas.add_child(praca_lbl)
 
+	var btn_xama_map := Button.new()
+	btn_xama_map.text = "XAMÃ (Essências)"
+	btn_xama_map.position = Vector2(182, 134)
+	btn_xama_map.custom_minimum_size = Vector2(136, 36)
+	btn_xama_map.size = Vector2(136, 36)
+	btn_xama_map.add_theme_font_size_override("font_size", 10)
+	btn_xama_map.add_theme_color_override("font_color", Color(0.94, 0.88, 1.0))
+	btn_xama_map.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.24, 0.14, 0.36, 0.96), Color(0.74, 0.48, 0.98)))
+	btn_xama_map.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.36, 0.22, 0.52, 0.98), Color(0.90, 0.72, 1.0)))
+	btn_xama_map.pressed.connect(func() -> void:
+		_fechar_mapa_rapido()
+		_fechar_modal()
+		player_actor.teletransportar_cidade(POS_XAMA + Vector2(28.0, 26.0))
+		_ponto_atual = "xama"
+		_atualizar_prompt()
+		_mostrar_mensagem("Teleportado para o Xamã das Essências.")
+	)
+	mapa_canvas.add_child(btn_xama_map)
+
 	var destinos := [
 		["CAMINHO DOS ANCIÕES", "Santuário de Classe", marker_santuario, "santuario", Vector2(146, 8), ElderArt.textura_anciao("guerreiro"), Vector2(208, 48)],
 		["TAVERNA", "Recrutamento", marker_taverna, "taverna", Vector2(26, 70), CityArt.gerar_taverna(), Vector2(184, 62)],
@@ -562,6 +862,22 @@ func _process(delta: float) -> void:
 	if _nevoa_cemiterio_2 != null:
 		_nevoa_cemiterio_2.position = Vector2(376.0 + cos(_tempo_cidade * 0.31) * 18.0, 648.0 + sin(_tempo_cidade * 0.24) * 5.0)
 		_nevoa_cemiterio_2.modulate.a = 0.50 + 0.18 * cos(_tempo_cidade * 0.48)
+	# Respiração idle suave do Ancião Kaelen na praça durante o tutorial
+	if _kaelen_corpo != null and _kaelen_npc != null and _kaelen_npc.visible:
+		var resp_k := sin(_tempo_cidade * 2.2)
+		_kaelen_corpo.position.y = -26.0 * ESCALA_KAELEN_PRACA + resp_k * 1.15
+		_kaelen_corpo.scale = Vector2(ESCALA_KAELEN_PRACA, ESCALA_KAELEN_PRACA * (1.0 + resp_k * 0.018))
+	if _xama_corpo != null and _xama_npc != null:
+		var resp_x := sin(_tempo_cidade * 2.4 + 1.2)
+		_xama_corpo.position.y = -34.0 * ESCALA_XAMA + resp_x * 1.1
+		_xama_corpo.scale = Vector2(ESCALA_XAMA, ESCALA_XAMA * (1.0 + resp_x * 0.015))
+		var mostrar_costas := player_actor != null and player_actor.position.y < _xama_npc.position.y - 12.0
+		if mostrar_costas != _xama_costas_ativo:
+			_xama_costas_ativo = mostrar_costas
+			_xama_corpo.texture = ElderArt.textura_xama(mostrar_costas)
+	if _xama_destaque != null and _xama_destaque.visible:
+		_xama_destaque.position.y = POS_XAMA.y - 112.0 + sin(_tempo_cidade * 5.0) * 4.0
+		_xama_destaque.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo_cidade * 5.5))
 
 	var bloqueado := _esta_bloqueado()
 	player_actor.bloqueio_movimento_cidade = bloqueado
@@ -575,7 +891,8 @@ func _process(delta: float) -> void:
 func _esta_bloqueado() -> bool:
 	if _modal_fundo == null or _mapa_overlay == null:
 		return false
-	return _modal_fundo.visible or _mapa_overlay.visible or ficha.visible or inventario_tela.visible
+	var em_treino := _batalha_treino != null and _batalha_treino.visible
+	return _modal_fundo.visible or _mapa_overlay.visible or ficha.visible or inventario_tela.visible or em_treino
 
 
 func _unhandled_input(evento: InputEvent) -> void:
@@ -598,6 +915,10 @@ func _unhandled_input(evento: InputEvent) -> void:
 		if _modal_fundo.visible or ficha.visible or inventario_tela.visible:
 			return
 		_mapa_overlay.visible = not _mapa_overlay.visible
+		get_viewport().set_input_as_handled()
+		return
+	if evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_F9 and not _esta_bloqueado():
+		_testar_combate_cerbero()
 		get_viewport().set_input_as_handled()
 		return
 	var eh_tab := evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_TAB
@@ -630,7 +951,12 @@ func abrir_ponto(ponto_id: String) -> void:
 	if ponto_id == "santuario":
 		_entrar_santuario()
 		return
+	if ponto_id == "essencia_treino":
+		_coletar_essencia_treino()
+		return
 	_painel_aberto = ponto_id
+	if ponto_id == "portao":
+		_confirmou_portao_cansado = false
 	_modal_fundo.visible = true
 	_reconstruir_modal()
 	if ponto_id == "taverna" and _tutorial != null:
@@ -661,8 +987,13 @@ func _fechar_mapa_rapido() -> void:
 
 func _reconstruir_modal() -> void:
 	for filho in _modal_conteudo.get_children():
+		_modal_conteudo.remove_child(filho)
 		filho.queue_free()
 	match _painel_aberto:
+		"kaelen":
+			_montar_painel_kaelen()
+		"xama":
+			_montar_painel_xama()
 		"taverna":
 			_montar_painel_taverna()
 		"mercador":
@@ -672,6 +1003,413 @@ func _reconstruir_modal() -> void:
 		"portao":
 			_montar_painel_portao()
 	_atualizar_hud()
+
+
+# 0) ANCIÃO KAELEN — TUTORIAL COMPLETO NA PRAÇA INICIAL (4 ETAPAS + XAMÃ + JURAMENTO PAGO)
+func _montar_painel_kaelen() -> void:
+	var p: PlayerCharacter = RunState.protagonista()
+	if p == null:
+		return
+
+	# Conclusão: Tutorial finalizado após selar Nível 1 (pago)
+	if RunState.tutorial_concluido or (RunState.tutorial_fase_kaelen >= 5):
+		_modal_titulo.text = "ANCIÃO KAELEN — PREPARAÇÃO CONCLUÍDA"
+		_modal_subtitulo.text = "Tutorial completo · Portão do Labirinto liberado"
+		var msg3 := ThemeFactory.rotulo(
+			"\"Seu juramento de Nível 1 foi selado: %s.\n\nO Portão do Labirinto (Andar 1) está agora aberto para sua expedição. Retornarei ao meu posto no Santuário ao Norte — procure-me lá quando reunir Ouro e Essências para evoluir os níveis 2 a 5 da sua maestria.\"" % p.nome_caminho_anciao(),
+			12,
+			Color(0.95, 0.90, 0.78)
+		)
+		msg3.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_conteudo.add_child(msg3)
+		var btn_ok := Button.new()
+		btn_ok.text = "Concluir Tutorial e Liberar Portão"
+		btn_ok.custom_minimum_size = Vector2(0, 40)
+		btn_ok.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.22, 0.12, 0.96), Color(0.54, 0.88, 0.50)))
+		btn_ok.pressed.connect(func() -> void:
+			RunState.concluir_tutorial_kaelen(true)
+			_sincronizar_kaelen_tutorial()
+			_fechar_modal()
+			_mostrar_mensagem("Tutorial da superfície concluído! Dicas rápidas continuarão no interior da Caverna (Andar 1).")
+		)
+		_modal_conteudo.add_child(btn_ok)
+		return
+
+	# Etapa 1/4: Regras de Sobrevivência, Ciclo 7 dias, Permadeath, Party de 4 e Combate de Treino (SEM Auto-Combate)
+	if not RunState.tutorial_treino_vencido:
+		_modal_titulo.text = "ANCIÃO KAELEN — INÍCIO DA PREPARAÇÃO"
+		_modal_subtitulo.text = "Etapa 1/4 · Sobrevivência, 7 Dias, Permadeath, Party de 4 e Treino Manual"
+		var cab_k := HBoxContainer.new()
+		cab_k.add_theme_constant_override("separation", 12)
+		_modal_conteudo.add_child(cab_k)
+		var ic_k := TextureRect.new()
+		ic_k.texture = ElderArt.textura_anciao("guerreiro")
+		ic_k.custom_minimum_size = Vector2(56, 56)
+		ic_k.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic_k.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic_k.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cab_k.add_child(ic_k)
+		var fala1 := ThemeFactory.rotulo(
+			"\"Antes de cruzar o Portão, memorize as leis do Labirinto:\n" +
+			"• Sobrevivência & Ciclo de 7 Dias: gerencie Fome, Cansaço, Tocha e Sanidade. No fim do 7º dia o portal o puxa de volta — mas quem morre sofre PERMADEATH permanente no Cemitério!\n" +
+			"• Combate Tático (2 Ações/Turno): você realiza 2 ações ofensivas por turno mirando partes do corpo. Ferimentos nos braços reduzem dano; nas pernas cortam movimento — cure na silhueta anatômica com Bandagens.\n" +
+			"• Monte uma Party de 4 Membros: recrute na Taverna SEM MULTA de contrato. A divisão do saque ao fim da expedição é proporcional ao Poder Total de cada integrante.\n\n" +
+			"Prove sua guarda em um combate de treino manual (Auto-Combate desativado no tutorial)!\"",
+			11,
+			Color(0.94, 0.90, 0.80)
+		)
+		fala1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fala1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cab_k.add_child(fala1)
+
+		var barra_b := HBoxContainer.new()
+		barra_b.add_theme_constant_override("separation", 10)
+		_modal_conteudo.add_child(barra_b)
+
+		var btn_treino := Button.new()
+		btn_treino.text = "Iniciar Combate de Treino (Manual)"
+		btn_treino.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn_treino.custom_minimum_size = Vector2(0, 40)
+		btn_treino.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.12, 0.05, 0.96), ThemeFactory.COR_DESTAQUE))
+		btn_treino.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.28, 0.18, 0.07, 0.98), Color(1.0, 0.90, 0.56)))
+		btn_treino.pressed.connect(_iniciar_combate_treino)
+		barra_b.add_child(btn_treino)
+
+		var btn_pular := Button.new()
+		btn_pular.text = "Pular Tutorial"
+		btn_pular.custom_minimum_size = Vector2(126, 40)
+		btn_pular.pressed.connect(func() -> void:
+			RunState.pular_tutorial_kaelen()
+			_sincronizar_kaelen_tutorial()
+			_fechar_modal()
+			_mostrar_mensagem("Tutorial pulado (sem balões automáticos na caverna; Guia rápido [?] disponível no HUD).")
+		)
+		barra_b.add_child(btn_pular)
+		return
+
+	# Etapa 2/4: Level Up (manual vs Auto-Level NPC) + Coleta de Essência (e coleta automática por aliados)
+	if not RunState.tutorial_essencia_coletada:
+		_modal_titulo.text = "ANCIÃO KAELEN — LEVEL UP & ESSÊNCIA"
+		_modal_subtitulo.text = "Etapa 2/4 · Evolução da Party e Essências no chão"
+		var msg_e := ThemeFactory.rotulo(
+			"\"Excelente combate! Você atingiu o Nível %d e ganhou pontos de atributo — abra a Ficha [I / TAB] para distribuí-los manualmente.\n" % p.nivel +
+			"• Auto-Level dos Aliados: seus NPCs contratados sobem de nível SOZINHOS ao acumular XP, distribuindo atributos pela classe e elevando seu Poder Total automaticamente!\n" +
+			"• Essências & Coleta de Aliados: monstros podem deixar Essências no chão. Se você não coletar a tempo no Labirinto, um aliado cuja build combine com ela a absorverá automaticamente.\n\n" +
+			"Agora aproxime-se da Essência de Treino brilhando ao meu lado e pressione [E] para absorvê-la!\"",
+			11,
+			Color(0.94, 0.90, 0.80)
+		)
+		msg_e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_conteudo.add_child(msg_e)
+		var hb2 := HBoxContainer.new()
+		hb2.add_theme_constant_override("separation", 8)
+		_modal_conteudo.add_child(hb2)
+		var btn_ficha := Button.new()
+		btn_ficha.text = "Abrir Ficha [I] (+%d pts)" % p.pontos_atributo if p.pontos_atributo > 0 else "Ver Ficha [I]"
+		btn_ficha.custom_minimum_size = Vector2(190, 36)
+		btn_ficha.pressed.connect(func() -> void:
+			_fechar_modal()
+			inventario_tela.abrir(RunState, "equipamento")
+		)
+		hb2.add_child(btn_ficha)
+		var btn_col := Button.new()
+		btn_col.text = "Coletar Essência de Treino agora"
+		btn_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn_col.custom_minimum_size = Vector2(0, 36)
+		btn_col.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.14, 0.24, 0.96), Color(0.68, 0.82, 1.0)))
+		btn_col.pressed.connect(func() -> void:
+			_fechar_modal()
+			_coletar_essencia_treino()
+		)
+		hb2.add_child(btn_col)
+		return
+
+	# Etapa 3/4: Visita Obrigatória ao NPC Xamã para remover a essência de treino e aprender os 5 slots
+	if not RunState.tutorial_xama_concluido:
+		_modal_titulo.text = "ANCIÃO KAELEN — VISITA AO XAMÃ"
+		_modal_subtitulo.text = "Etapa 3/4 · Gerenciamento dos 5 Slots de Essência"
+		var msg_x := ThemeFactory.rotulo(
+			"\"Você absorveu sua primeira Essência em um dos seus 5 slots fixos! Mas cuidado: uma vez ocupados, os slots NÃO podem ser trocados livremente no Labirinto.\n\n" +
+			"Para extrair uma Essência indesejada e liberar espaço para almas mais poderosas, procure o XAMÃ — RITUAL DE ESSÊNCIAS aqui na praça (com chifres e cajado de chama ciano logo acima) e pressione [E].\n" +
+			"Extraia sua Essência de Treino com o Xamã (taxa simbólica de 20 Ouro no tutorial) e volte a falar comigo!\"",
+			11,
+			Color(0.94, 0.90, 0.84)
+		)
+		msg_x.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_modal_conteudo.add_child(msg_x)
+		var btn_ir_xama := Button.new()
+		btn_ir_xama.text = "Ir até o Xamã das Essências agora"
+		btn_ir_xama.custom_minimum_size = Vector2(0, 38)
+		btn_ir_xama.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.22, 0.12, 0.34, 0.96), Color(0.80, 0.56, 1.0)))
+		btn_ir_xama.pressed.connect(func() -> void:
+			_fechar_modal()
+			player_actor.teletransportar_cidade(POS_XAMA + Vector2(28.0, 26.0))
+			_ponto_atual = "xama"
+			_atualizar_prompt()
+			abrir_ponto("xama")
+		)
+		_modal_conteudo.add_child(btn_ir_xama)
+		return
+
+	# Etapa 4/4: Descanso Coletivo, Economia + Selamento PAGO do Nível 1 (NÃO gratuito · 80 Ouro)
+	var custo_nv1 := ElderPathDB.custo_selar_nivel_1()
+	_modal_titulo.text = "CAMINHOS DO ANCIÃO — JURAMENTO DE NÍVEL 1"
+	_modal_subtitulo.text = "Etapa 4/4 · %s (%s) · Custo obrigatório: %d Ouro (Seu Ouro: %d) · Nv 2–5 ocultos" % [
+		p.nome, p.classe_base, custo_nv1, RunState.ouro
+	]
+	var fala2 := ThemeFactory.rotulo(
+		"\"Domínio das Essências comprovado! Duas últimas lições antes do seu juramento:\n" +
+		"• Cansaço & Descanso Coletivo: fique atento ao aviso de aliado cansado — ao acampar/descansar [F], TODA a party descansa junta e recupera vigor.\n" +
+		"• Economia da Cidade: o Mercador renova o estoque entre runs, você pode vender itens diretamente aos seus aliados (se aceitarem e tiverem ouro) e descartar carne podre rende +1 Ouro.\n\n" +
+		"Agora sele o Nível 1 de um único Caminho do Ancião mediante oferenda de %d Ouro (não é gratuito). Os níveis 2 a 5 permanecem ocultos (???) até evoluir no Santuário.\"" % custo_nv1,
+		11,
+		Color(0.94, 0.90, 0.80)
+	)
+	fala2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_modal_conteudo.add_child(fala2)
+
+	var trilhas := ElderPathDB.trilhas_da_classe(p.classe_id)
+	var pode_pagar := RunState.ouro >= custo_nv1
+	for tr_v in trilhas:
+		var tr: Dictionary = tr_v
+		var tid := String(tr.get("id", ""))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.06, 0.062, 0.078, 0.94), ThemeFactory.COR_BORDA_CLARA))
+		_modal_conteudo.add_child(card)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 3)
+		card.add_child(vb)
+		var topo := HBoxContainer.new()
+		vb.add_child(topo)
+		var nm := ThemeFactory.titulo(String(tr.get("nome", tid)), 12, ThemeFactory.COR_DESTAQUE, 2)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		topo.add_child(nm)
+		var btn_s := Button.new()
+		btn_s.text = "Selar Nível 1 (%d Ouro · Irreversível)" % custo_nv1
+		btn_s.disabled = not pode_pagar
+		btn_s.tooltip_text = "Pagar %d Ouro e selar Nível 1" % custo_nv1 if pode_pagar else "Ouro insuficiente (requer %d Ouro; venda itens no Mercador)." % custo_nv1
+		btn_s.custom_minimum_size = Vector2(236, 26)
+		btn_s.add_theme_font_size_override("font_size", 10)
+		btn_s.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.12, 0.05, 0.96) if pode_pagar else Color(0.08, 0.08, 0.10, 0.85), ThemeFactory.COR_DESTAQUE if pode_pagar else Color(0.32, 0.30, 0.30)))
+		var tid_alvo := tid
+		btn_s.pressed.connect(func() -> void:
+			var r := p.escolher_caminho_anciao(tid_alvo, RunState.ouro)
+			if bool(r.get("ok", false)):
+				RunState.ouro = maxi(0, RunState.ouro - int(r.get("custo_ouro", 0)))
+				RunState.concluir_tutorial_kaelen(true)
+				_sincronizar_kaelen_tutorial()
+				_mostrar_mensagem(String(r.get("texto", "")))
+				_reconstruir_modal()
+			else:
+				_mostrar_mensagem(String(r.get("texto", "")))
+		)
+		topo.add_child(btn_s)
+		var res_l := ThemeFactory.rotulo(String(tr.get("resumo", "")), 10, ThemeFactory.COR_TEXTO_FRACO)
+		res_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(res_l)
+		var nv1 := ThemeFactory.rotulo("  Nv 1: " + ElderPathDB.texto_nivel(p.classe_id, tid, 1, 0), 10, Color(0.92, 0.90, 0.82))
+		nv1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(nv1)
+		var nv_oc := ThemeFactory.rotulo("  Nv 2..5: ??? (Evolua no Santuário usando Ouro e Essências)", 9, Color(0.50, 0.50, 0.56))
+		vb.add_child(nv_oc)
+
+
+# 0B) NPC XAMÃ — EXTRAÇÃO E GERENCIAMENTO DOS 5 SLOTS DE ESSÊNCIA
+func _montar_painel_xama() -> void:
+	var grupo: Array[PlayerCharacter] = RunState.party_vivos()
+	if grupo.is_empty():
+		return
+	_xama_membro_idx = clampi(_xama_membro_idx, 0, grupo.size() - 1)
+	var alvo: PlayerCharacter = grupo[_xama_membro_idx]
+	var em_tut_xama: bool = (not RunState.tutorial_concluido) and RunState.tutorial_essencia_coletada and (not RunState.tutorial_xama_concluido)
+
+	_modal_titulo.text = "XAMÃ — RITUAL DE ESSÊNCIAS"
+	_modal_subtitulo.text = "Ouro disponível: %d · Gerencie os 5 slots de Essência do jogador e aliados%s" % [
+		RunState.ouro,
+		" · [TUTORIAL: taxa reduzida 20 Ouro]" if em_tut_xama else " · Remoção consome Ouro e -10 Sanidade"
+	]
+
+	var cab_x := HBoxContainer.new()
+	cab_x.add_theme_constant_override("separation", 12)
+	_modal_conteudo.add_child(cab_x)
+	var ic_x := TextureRect.new()
+	ic_x.texture = ElderArt.textura_xama(false)
+	ic_x.custom_minimum_size = Vector2(56, 56)
+	ic_x.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic_x.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic_x.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cab_x.add_child(ic_x)
+	var intro := ThemeFactory.rotulo(
+		"\"As almas dos monstros se fundem aos 5 slots da sua carne. Apenas meu ritual pode arrancá-las de volta — cada cópia repetida dobra o custo da extração.\"" if not em_tut_xama else "\"Bem-vindo, iniciado. Kaelen enviou você para aprender a purgar uma Essência. Extraia a Essência de Treino abaixo para liberar o slot e retorne a Kaelen!\"",
+		11,
+		Color(0.84, 0.94, 0.96)
+	)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab_x.add_child(intro)
+
+	# Seletor de integrante da party
+	var sel_box := HBoxContainer.new()
+	sel_box.add_theme_constant_override("separation", 6)
+	_modal_conteudo.add_child(sel_box)
+	for i in grupo.size():
+		var m: PlayerCharacter = grupo[i]
+		var bm := Button.new()
+		bm.text = "%s (%d/%d)" % [m.nome, m.essencias_preenchidas(), m.essencias_slots_max]
+		bm.custom_minimum_size = Vector2(138, 28)
+		bm.add_theme_font_size_override("font_size", 10)
+		var eh_sel := i == _xama_membro_idx
+		bm.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.22, 0.14, 0.34, 0.96) if eh_sel else Color(0.05, 0.05, 0.07, 0.92), Color(0.82, 0.60, 1.0) if eh_sel else ThemeFactory.COR_BORDA))
+		var idx_m := i
+		bm.pressed.connect(func() -> void:
+			_xama_membro_idx = idx_m
+			_reconstruir_modal()
+		)
+		sel_box.add_child(bm)
+
+	_modal_conteudo.add_child(HSeparator.new())
+	_modal_conteudo.add_child(ThemeFactory.rotulo("SLOTS DE ESSÊNCIA DE %s (%d/%d)" % [alvo.nome.to_upper(), alvo.essencias_preenchidas(), alvo.essencias_slots_max], 11, Color(0.84, 0.62, 1.0)))
+
+	for slot_i in alvo.essencias_slots_max:
+		var eid := alvo.essencia_em(slot_i)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.055, 0.048, 0.078, 0.95) if eid != "" else Color(0.032, 0.034, 0.042, 0.85), Color(0.62, 0.42, 0.86) if eid != "" else Color(0.20, 0.20, 0.24)))
+		_modal_conteudo.add_child(card)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		card.add_child(hb)
+
+		if eid == "":
+			var lv := ThemeFactory.rotulo("Slot %d  ·  Vazio (disponível para absorção no Labirinto)" % (slot_i + 1), 11, ThemeFactory.COR_TEXTO_FRACO)
+			lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hb.add_child(lv)
+		else:
+			var ic := TextureRect.new()
+			ic.texture = EssenceDrop.textura_raridade(EssenceDrop.raridade_por_essencia(eid))
+			ic.custom_minimum_size = Vector2(30, 30)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			hb.add_child(ic)
+
+			var vb := VBoxContainer.new()
+			vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb.add_theme_constant_override("separation", 1)
+			hb.add_child(vb)
+			vb.add_child(ThemeFactory.rotulo("Slot %d  ·  %s [%s]" % [slot_i + 1, EssenciaDB.nome(eid), EssenciaDB.rank(eid)], 11, EssenciaDB.cor_rank(eid)))
+			var lef := ThemeFactory.rotulo(EssenciaDB.efeitos_texto(eid), 9, ThemeFactory.COR_TEXTO_FRACO)
+			lef.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(lef)
+
+			var custo_ex := 20 if em_tut_xama else alvo.custo_remocao_essencia(eid)
+			var btn_ex := Button.new()
+			btn_ex.text = "Extrair (-%d g)" % custo_ex
+			btn_ex.disabled = RunState.ouro < custo_ex
+			btn_ex.custom_minimum_size = Vector2(124, 30)
+			btn_ex.add_theme_font_size_override("font_size", 10)
+			btn_ex.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.24, 0.11, 0.16, 0.96), Color(0.92, 0.44, 0.56)))
+			var slot_alvo := slot_i
+			btn_ex.pressed.connect(func() -> void:
+				var res := RunState.remover_essencia_no_xama(alvo, slot_alvo, em_tut_xama)
+				_mostrar_mensagem(String(res.get("texto", "")))
+				if bool(res.get("ok", false)) and em_tut_xama:
+					_sincronizar_kaelen_tutorial()
+					_mostrar_mensagem("Essência de treino extraída! Volte ao Ancião Kaelen [E] para selar seu Juramento (80 Ouro).")
+				_reconstruir_modal()
+			)
+			hb.add_child(btn_ex)
+
+
+func _testar_combate_cerbero() -> void:
+	if _batalha_treino == null or RunState.player == null:
+		return
+	_teste_cerbero_ativo = true
+	_batalha_treino.definir_modo_tutorial(false)
+	var escala := GoblinDB.escala_de(RunState.dificuldade_id)
+	var cerb := CerberoDB.criar(escala)
+	var lista: Array[Inimigo] = [cerb]
+	_treino_estado = BattleState.new()
+	_treino_estado.iniciar(RunState, lista, true, _rng)
+	RunState.player.em_combate = true
+	_batalha_treino.abrir(_treino_estado)
+	_mostrar_mensagem("[F9] Combate de teste contra o Cérbero iniciado!")
+
+
+func _iniciar_combate_treino() -> void:
+	_fechar_modal()
+	if _batalha_treino == null or RunState.player == null:
+		return
+	_teste_cerbero_ativo = false
+	_batalha_treino.definir_modo_tutorial(true)
+	var goblin_treino := GoblinDB.criar("comum", 0.50)
+	goblin_treino.nome = "Goblin de Treino"
+	# Garante combate rápido e acessível no tutorial sem tirar o aprendizado por partes
+	for chave in goblin_treino.partes:
+		var parte: Dictionary = goblin_treino.partes[chave]
+		var hp_novo := maxf(8.0, roundf(float(parte.get("hp", 16.0)) * 0.55))
+		parte["hp"] = hp_novo
+		parte["hp_max"] = hp_novo
+		goblin_treino.partes[chave] = parte
+	var lista: Array[Inimigo] = [goblin_treino]
+	_treino_estado = BattleState.new()
+	_treino_estado.iniciar(RunState, lista, true, _rng)
+	RunState.player.em_combate = true
+	_batalha_treino.abrir(_treino_estado)
+
+
+func _ao_encerrar_treino(resultado: String) -> void:
+	_treino_estado = null
+	if _batalha_treino != null:
+		_batalha_treino.definir_modo_tutorial(false)
+	# Restaura sinais vitais pacíficos na cidade após o treino
+	for m in RunState.party_vivos():
+		m.em_combate = false
+		m.hp_atual = m.hp_maximo()
+		m.estamina_atual = m.estamina_maxima()
+		m.ferimentos.clear()
+		m.ferimentos_por_membro.clear()
+		for pid_v in PlayerCharacter.PARTES_ANATOMICAS:
+			var pid := String(pid_v)
+			if not m.membros_intactos.has(pid) or m.membro_intacto(pid):
+				m.integridade_membros[pid] = 1.0
+		m.estabilizar_trauma()
+	if _teste_cerbero_ativo:
+		_teste_cerbero_ativo = false
+		_mostrar_mensagem("[F9] Combate de teste contra o Cérbero encerrado (%s). Grupo restaurado na cidade." % resultado)
+	elif resultado == "vitoria":
+		RunState.tutorial_treino_vencido = true
+		RunState.tutorial_fase_kaelen = 1
+		var msgs_lv: Array[String] = []
+		if not RunState.tutorial_levelup_dado:
+			RunState.tutorial_levelup_dado = true
+			RunState.ouro += 60
+			for m in RunState.party_vivos():
+				var res_xp := m.ganhar_xp("goblin_treino", 100)
+				if m.eh_protagonista and int(res_xp.get("niveis", 0)) > 0:
+					msgs_lv.append("✦ LEVEL UP! Nv %d (+2 pts na Ficha [I])" % m.nivel)
+				elif not m.eh_protagonista and int(res_xp.get("niveis", 0)) > 0:
+					msgs_lv.append("✦ AUTO-LEVEL: %s Nv %d (%s · Poder %d)" % [m.nome, m.nivel, String(res_xp.get("resumo_auto", "")), int(res_xp.get("poder_total", m.total_power()))])
+		_sincronizar_kaelen_tutorial()
+		var extra_lv := (" " + " | ".join(msgs_lv)) if not msgs_lv.is_empty() else ""
+		_mostrar_mensagem("Treino vencido (+60 Ouro)!%s Colete a Essência no chão [E] e visite o Xamã." % extra_lv)
+	else:
+		_mostrar_mensagem("Treino encerrado. Fale com o Ancião Kaelen [E] quando quiser tentar novamente.")
+	_atualizar_hud()
+	_atualizar_prompt()
+
+
+func _coletar_essencia_treino() -> void:
+	if RunState.tutorial_essencia_coletada:
+		return
+	var p: PlayerCharacter = RunState.protagonista()
+	if p != null and p.slots_livres() > 0:
+		p.absorver_essencia("comum")
+	RunState.tutorial_essencia_coletada = true
+	RunState.tutorial_fase_kaelen = 2
+	_sincronizar_kaelen_tutorial()
+	_atualizar_hud()
+	_atualizar_prompt()
+	_mostrar_mensagem("Essência absorvida! Agora visite o XAMÃ DAS ESSÊNCIAS [E] logo acima para aprender a extraí-la.")
 
 
 # 1) TAVERNA
@@ -694,12 +1432,17 @@ func _montar_painel_taverna() -> void:
 		h.add_child(ic_m)
 		var dados := GameDB.classe(rec.classe_id)
 		var tag := "[Protagonista]" if rec.eh_protagonista else "[Aliado]"
-		var lbl := ThemeFactory.rotulo("%s %s — %s (%s) · FOR %d VIT %d AGI %d INT %d PER %d" % [
-			tag, rec.nome, rec.classe_base, String(dados.get("papel", "")),
+		var membro_t: PlayerCharacter = RunState.party_manager.integrante_por_id(rec.id)
+		var sm_t: SurvivalState = RunState.survival_de(membro_t) if membro_t != null else null
+		var can_t := sm_t.cansaco if sm_t != null else 0.0
+		var lbl := ThemeFactory.rotulo("%s %s — %s (%s) · Nv. %d · Cansaço: %d%% (%s) · FOR %d VIT %d AGI %d INT %d PER %d" % [
+			tag, rec.nome, rec.classe_base, String(dados.get("papel", "")), rec.nivel,
+			roundi(can_t), _texto_status_cansaco(can_t),
 			rec.forca, rec.vitalidade, rec.agilidade, rec.inteligencia, rec.percepcao
-		], 11, ThemeFactory.COR_TEXTO)
+		], 10, _cor_cansaco(can_t) if can_t >= 45.0 else ThemeFactory.COR_TEXTO)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		h.add_child(lbl)
 		if not rec.eh_protagonista:
 			var b_disp := Button.new()
@@ -751,18 +1494,21 @@ func _montar_painel_taverna() -> void:
 		h2.add_child(b_cont)
 
 
-# 2) MERCADOR & BAÚ
+# 2) MERCADOR & BAÚ (ESTOQUE RENOVÁVEL, VENDA A ALIADOS E DESCARTE DE CARNE PODRE = 1 OURO)
 func _montar_painel_mercador() -> void:
 	_modal_titulo.text = "MERCADOR & BAÚ PERSISTENTE"
-	_modal_subtitulo.text = "Ouro disponível: %d · Itens no Baú: %d (persiste entre expedições)" % [RunState.ouro, RunState.bau_cidade.size()]
+	_modal_subtitulo.text = "Ouro disponível: %d · Baú: %d · Renovação do Mercado #%d (renova entre runs)" % [
+		RunState.ouro, RunState.bau_cidade.size(), maxi(1, RunState.numero_renovacao_mercado)
+	]
 
 	var abas := HBoxContainer.new()
-	abas.add_theme_constant_override("separation", 8)
+	abas.add_theme_constant_override("separation", 6)
 	_modal_conteudo.add_child(abas)
-	for par in [["comprar", "Comprar"], ["vender", "Vender & Reparar"], ["bau", "Baú Persistente"]]:
+	for par in [["comprar", "Comprar"], ["vender", "Vender / Descartar"], ["aliados", "Vender a Aliados"], ["bau", "Baú Persistente"]]:
 		var b := Button.new()
 		b.text = String(par[1])
 		b.custom_minimum_size = Vector2(140, 28)
+		b.add_theme_font_size_override("font_size", 10)
 		var aba_id := String(par[0])
 		if _aba_mercador == aba_id:
 			b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07), ThemeFactory.COR_DESTAQUE))
@@ -777,9 +1523,49 @@ func _montar_painel_mercador() -> void:
 	if p == null or p.inventario == null:
 		return
 
+	# Barra rápida de Venda Automática Segura ("Vender Sucata")
+	var res_sucata := RunState.resumo_sucata_vendavel()
+	var qtd_sucata := int(res_sucata.get("qtd", 0))
+	var ouro_sucata := int(res_sucata.get("ouro", 0))
+	var barra_suc := PanelContainer.new()
+	barra_suc.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.055, 0.048, 0.042, 0.94), Color(0.42, 0.34, 0.20) if qtd_sucata > 0 else Color(0.20, 0.20, 0.24)))
+	_modal_conteudo.add_child(barra_suc)
+	var hb_suc := HBoxContainer.new()
+	hb_suc.add_theme_constant_override("separation", 10)
+	barra_suc.add_child(hb_suc)
+	var lbl_suc := ThemeFactory.rotulo(
+		"Venda rápida segura: %d item(ns) de sucata/carne podre na mochila (itens úteis, equipados, favoritos e raros protegidos)." % qtd_sucata if qtd_sucata > 0 else "Nenhuma sucata ou carne podre vendável na mochila (itens úteis, equipados, favoritos e raros protegidos).",
+		10,
+		Color(0.92, 0.86, 0.72) if qtd_sucata > 0 else ThemeFactory.COR_TEXTO_FRACO
+	)
+	lbl_suc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_suc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hb_suc.add_child(lbl_suc)
+
+	var btn_sucata := Button.new()
+	btn_sucata.name = "BtnVenderSucata"
+	btn_sucata.text = "Vender Sucata (+%d Gold)" % ouro_sucata if qtd_sucata > 0 else "Vender Sucata (0 Gold)"
+	btn_sucata.disabled = qtd_sucata <= 0
+	btn_sucata.custom_minimum_size = Vector2(184, 30)
+	btn_sucata.add_theme_font_size_override("font_size", 10)
+	btn_sucata.tooltip_text = "Vende automaticamente apenas sucata comum, espólios comuns e carne podre (+1 Gold).\nProtege estritamente: tochas, giz, comidas frescas/rações, poções, bandagens, essências, missão, equipados, favoritos, não-identificados e raridade superior a Comum."
+	btn_sucata.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
+		Color(0.22, 0.16, 0.06, 0.96) if qtd_sucata > 0 else Color(0.07, 0.07, 0.09, 0.85),
+		ThemeFactory.COR_DESTAQUE if qtd_sucata > 0 else Color(0.28, 0.28, 0.32)
+	))
+	btn_sucata.pressed.connect(func() -> void:
+		var res_v := RunState.vender_sucata_cidade()
+		_mostrar_mensagem(String(res_v.get("texto", "")))
+		_reconstruir_modal()
+	)
+	hb_suc.add_child(btn_sucata)
+
 	match _aba_mercador:
 		"comprar":
-			for item in CATALOGO_LOJA:
+			if RunState.estoque_mercador.is_empty():
+				RunState.renovar_mercado_cidade(_rng)
+			_modal_conteudo.add_child(ThemeFactory.rotulo("ESTOQUE ROTATIVO DA EXPEDIÇÃO (%d ITENS · RENOVA AUTOMATICAMENTE ENTRE RUNS)" % RunState.estoque_mercador.size(), 10, ThemeFactory.COR_DESTAQUE))
+			for item in RunState.estoque_mercador:
 				var h := HBoxContainer.new()
 				h.add_theme_constant_override("separation", 10)
 				_modal_conteudo.add_child(h)
@@ -829,7 +1615,7 @@ func _montar_painel_mercador() -> void:
 				_modal_conteudo.add_child(ThemeFactory.rotulo("Nenhum equipamento equipado precisa de reparo.", 10, ThemeFactory.COR_TEXTO_FRACO))
 
 			_modal_conteudo.add_child(HSeparator.new())
-			_modal_conteudo.add_child(ThemeFactory.rotulo("MOCHILA (VENDER / REPARAR / GUARDAR)", 11, ThemeFactory.COR_DESTAQUE))
+			_modal_conteudo.add_child(ThemeFactory.rotulo("MOCHILA (VENDER / DESCARTAR — CARNE PODRE RENDE +1 OURO)", 11, ThemeFactory.COR_DESTAQUE))
 			if p.inventario.mochila.is_empty():
 				_modal_conteudo.add_child(ThemeFactory.rotulo("Mochila vazia.", 10, ThemeFactory.COR_TEXTO_FRACO))
 			for ent in p.inventario.mochila:
@@ -838,8 +1624,9 @@ func _montar_painel_mercador() -> void:
 				_modal_conteudo.add_child(hm)
 				var eid := String(ent.get("id", ""))
 				var qtd := int(ent.get("qtd", 1))
+				var eh_podre := FoodDB.eh_comida(eid) and String(ent.get("estado", "")) == "Estragada"
 				var nome_e := FoodDB.rotulo_comida(ent) if FoodDB.eh_comida(eid) else ItemDB.nome(eid)
-				var lm := ThemeFactory.rotulo("%s x%d" % [nome_e, qtd], 11, ThemeFactory.COR_TEXTO)
+				var lm := ThemeFactory.rotulo("%s x%d" % [nome_e, qtd], 11, Color(0.84, 0.56, 0.44) if eh_podre else ThemeFactory.COR_TEXTO)
 				lm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				hm.add_child(lm)
 				var ref_ent: Dictionary = ent
@@ -862,10 +1649,7 @@ func _montar_painel_mercador() -> void:
 					_reconstruir_modal()
 				)
 				hm.add_child(bm_bau)
-				var base_v := ItemDB.valor_ouro(eid)
-				if base_v <= 0 and FoodDB.eh_comida(eid):
-					base_v = 16
-				var val_venda := maxi(3, roundi(float(base_v) * 0.55))
+				var val_venda := RunState.valor_venda_item(ref_ent)
 				var bm_vend := Button.new()
 				bm_vend.text = "Vender (+%d g)" % val_venda
 				bm_vend.pressed.connect(func() -> void:
@@ -874,6 +1658,71 @@ func _montar_painel_mercador() -> void:
 					_reconstruir_modal()
 				)
 				hm.add_child(bm_vend)
+				var bm_desc := Button.new()
+				bm_desc.text = "Descartar (+1 g)" if eh_podre else "Descartar"
+				bm_desc.pressed.connect(func() -> void:
+					var res := RunState.descartar_item(ref_ent)
+					_mostrar_mensagem(String(res.get("texto", "")))
+					_reconstruir_modal()
+				)
+				hm.add_child(bm_desc)
+		"aliados":
+			var aliados_vivos: Array[PlayerCharacter] = []
+			for m in RunState.party_vivos():
+				if m != null and not m.eh_protagonista:
+					aliados_vivos.append(m)
+			_modal_conteudo.add_child(ThemeFactory.rotulo("VENDA DIRETA PARA ALIADOS (VALOR CHEIO DO ITEM)", 11, ThemeFactory.COR_DESTAQUE))
+			if aliados_vivos.is_empty():
+				_modal_conteudo.add_child(ThemeFactory.rotulo("Nenhum aliado contratado no grupo. Recrute companheiros na Taverna para negociar itens diretamente com eles.", 11, ThemeFactory.COR_TEXTO_FRACO))
+				return
+			_aliado_venda_idx = clampi(_aliado_venda_idx, 0, aliados_vivos.size() - 1)
+			var sel_al := HBoxContainer.new()
+			sel_al.add_theme_constant_override("separation", 6)
+			_modal_conteudo.add_child(sel_al)
+			for i in aliados_vivos.size():
+				var al: PlayerCharacter = aliados_vivos[i]
+				var ba := Button.new()
+				ba.text = "%s (%s · %d g)" % [al.nome, al.classe_base.left(4), al.ouro_pessoal]
+				ba.custom_minimum_size = Vector2(154, 28)
+				ba.add_theme_font_size_override("font_size", 10)
+				if i == _aliado_venda_idx:
+					ba.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07), ThemeFactory.COR_DESTAQUE))
+				var idx_a := i
+				ba.pressed.connect(func() -> void:
+					_aliado_venda_idx = idx_a
+					_reconstruir_modal()
+				)
+				sel_al.add_child(ba)
+			var alvo_al: PlayerCharacter = aliados_vivos[_aliado_venda_idx]
+			_modal_conteudo.add_child(ThemeFactory.rotulo("Negociando com %s (%s) · Ouro pessoal: %d g · Recusa comida podre, nojos ou itens sem uso." % [alvo_al.nome, alvo_al.classe_base, alvo_al.ouro_pessoal], 10, ThemeFactory.COR_TEXTO_FRACO))
+			if p.inventario.mochila.is_empty():
+				_modal_conteudo.add_child(ThemeFactory.rotulo("Sua mochila está vazia.", 10, ThemeFactory.COR_TEXTO_FRACO))
+			for ent_a in p.inventario.mochila:
+				var ha := HBoxContainer.new()
+				ha.add_theme_constant_override("separation", 8)
+				_modal_conteudo.add_child(ha)
+				var eida := String(ent_a.get("id", ""))
+				var nome_a := FoodDB.rotulo_comida(ent_a) if FoodDB.eh_comida(eida) else ItemDB.nome(eida)
+				var eval: Dictionary = alvo_al.aceita_comprar_item(ent_a)
+				var aceita := bool(eval.get("aceita", false))
+				var preco_a := int(eval.get("preco", 0))
+				var motivo_a := String(eval.get("motivo", ""))
+				var la := ThemeFactory.rotulo("%s x%d%s" % [nome_a, int(ent_a.get("qtd", 1)), "" if aceita else " — %s" % motivo_a], 11, ThemeFactory.COR_TEXTO if aceita else Color(0.62, 0.50, 0.48))
+				la.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				la.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				ha.add_child(la)
+				var ref_a: Dictionary = ent_a
+				var bv_a := Button.new()
+				bv_a.text = "Vender (%d g)" % preco_a if aceita else "Recusado"
+				bv_a.disabled = not aceita
+				bv_a.tooltip_text = "Vender para %s por %d Ouro" % [alvo_al.nome, preco_a] if aceita else motivo_a
+				bv_a.custom_minimum_size = Vector2(130, 28)
+				bv_a.pressed.connect(func() -> void:
+					var res := RunState.vender_item_para_aliado(ref_a, alvo_al)
+					_mostrar_mensagem(String(res.get("texto", "")))
+					_reconstruir_modal()
+				)
+				ha.add_child(bv_a)
 		"bau":
 			_modal_conteudo.add_child(ThemeFactory.rotulo("ITENS GUARDADOS NO BAÚ DA CIDADE", 11, ThemeFactory.COR_DESTAQUE))
 			if RunState.bau_cidade.is_empty():
@@ -951,10 +1800,68 @@ func _montar_painel_portao() -> void:
 	_modal_subtitulo.text = "Confirme seu grupo antes de descer para o Andar 1 (Cavernas dos Goblins)."
 
 	_modal_conteudo.add_child(ThemeFactory.rotulo("EXPEDIÇÃO CONFIRMADA (%d/%d INTEGRANTES)" % [pm.tamanho(), PartyManager.MAX_PARTY], 11, ThemeFactory.COR_DESTAQUE))
-	for rec in pm.records:
-		var dados := GameDB.classe(rec.classe_id)
-		var l := ThemeFactory.rotulo("• %s — %s (%s)" % [rec.nome, rec.classe_base, String(dados.get("papel", ""))], 12, ThemeFactory.COR_TEXTO)
-		_modal_conteudo.add_child(l)
+	for m in RunState.party_vivos():
+		if m == null:
+			continue
+		var dados := GameDB.classe(m.classe_id)
+		var sm: SurvivalState = RunState.survival_de(m)
+		var can := sm.cansaco if sm != null else 0.0
+		var cor_c := _cor_cansaco(can)
+		var linha_m := HBoxContainer.new()
+		linha_m.add_theme_constant_override("separation", 8)
+		_modal_conteudo.add_child(linha_m)
+		var ic_p := TextureRect.new()
+		ic_p.texture = CharacterArt.textura_classe(m.classe_id)
+		ic_p.custom_minimum_size = Vector2(24, 24)
+		ic_p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic_p.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic_p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		linha_m.add_child(ic_p)
+		var l_nome := ThemeFactory.rotulo("%s — %s (%s) · Nv. %d" % [m.nome, m.classe_base, String(dados.get("papel", "")), m.nivel], 11, ThemeFactory.COR_TEXTO)
+		l_nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l_nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		linha_m.add_child(l_nome)
+		var l_can := ThemeFactory.rotulo("Cansaço: %d%% (%s)" % [roundi(can), _texto_status_cansaco(can)], 11, cor_c)
+		l_can.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		linha_m.add_child(l_can)
+
+	var cansados: Array[PlayerCharacter] = RunState.membros_cansados(45.0)
+	if not cansados.is_empty():
+		var nomes_c: Array[String] = []
+		var tem_exausto := false
+		for mc in cansados:
+			var smc: SurvivalState = RunState.survival_de(mc)
+			var pct_c := roundi(smc.cansaco) if smc != null else 0
+			if pct_c >= 70:
+				tem_exausto = true
+			nomes_c.append("%s (%d%%)" % [mc.nome, pct_c])
+		var cor_av := Color(0.96, 0.34, 0.30) if tem_exausto else Color(0.96, 0.80, 0.28)
+		var box_av := PanelContainer.new()
+		box_av.name = "AvisoAliadoCansadoPortao"
+		box_av.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.18, 0.08, 0.05, 0.95) if tem_exausto else Color(0.16, 0.13, 0.05, 0.95), cor_av))
+		_modal_conteudo.add_child(box_av)
+		var vb_av := VBoxContainer.new()
+		vb_av.add_theme_constant_override("separation", 6)
+		box_av.add_child(vb_av)
+		var lbl_av := ThemeFactory.rotulo(
+			"⚠ ATENÇÃO — ALIADO CANSADO: %s.\nDescanse na fogueira da cidade antes de descer para evitar penalidades e desmaios no Labirinto!" % ", ".join(nomes_c),
+			11,
+			cor_av
+		)
+		lbl_av.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb_av.add_child(lbl_av)
+		var btn_desc_cid := Button.new()
+		btn_desc_cid.name = "BtnDescansarCidadePortao"
+		btn_desc_cid.text = "Descansar na Cidade Agora (Zerar Cansaço do Grupo)"
+		btn_desc_cid.custom_minimum_size = Vector2(0, 32)
+		btn_desc_cid.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.12, 0.20, 0.12, 0.96), Color(0.56, 0.88, 0.54)))
+		btn_desc_cid.pressed.connect(func() -> void:
+			var msg_d := RunState.descansar_grupo_cidade()
+			_confirmou_portao_cansado = false
+			_mostrar_mensagem(msg_d)
+			_reconstruir_modal()
+		)
+		vb_av.add_child(btn_desc_cid)
 
 	var aviso := ThemeFactory.rotulo(
 		"\nAo cruzar o portão, o tempo passa em turnos de 30 minutos e a sobrevivência (Fome, Cansaço, Tocha e Sanidade) será ativada. Itens no Baú da Cidade ficam seguros.",
@@ -965,23 +1872,62 @@ func _montar_painel_portao() -> void:
 	_modal_conteudo.add_child(aviso)
 
 	var btn_ir := Button.new()
-	btn_ir.text = "CRUZAR O PORTÃO — INICIAR EXPEDIÇÃO (ANDAR 1)"
-	btn_ir.custom_minimum_size = Vector2(0, 44)
-	btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.11, 0.06), ThemeFactory.COR_DESTAQUE))
+	btn_ir.name = "BtnCruzarPortao"
+	if not RunState.tutorial_concluido:
+		btn_ir.text = "PORTÃO SELADO — FALE COM O ANCIÃO KAELEN NA PRAÇA CENTRAL"
+		btn_ir.disabled = true
+		btn_ir.custom_minimum_size = Vector2(0, 44)
+		btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.09, 0.08, 0.09), Color(0.45, 0.36, 0.24)))
+	elif not cansados.is_empty() and _confirmou_portao_cansado:
+		btn_ir.text = "CONFIRMAR DESCIDA COM ALIADO CANSADO (ANDAR 1)"
+		btn_ir.custom_minimum_size = Vector2(0, 44)
+		btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.22, 0.10, 0.06), Color(0.96, 0.54, 0.32)))
+	else:
+		btn_ir.text = "CRUZAR O PORTÃO — INICIAR EXPEDIÇÃO (ANDAR 1)"
+		btn_ir.custom_minimum_size = Vector2(0, 44)
+		btn_ir.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.11, 0.06), ThemeFactory.COR_DESTAQUE))
 	btn_ir.pressed.connect(_iniciar_expedicao)
 	_modal_conteudo.add_child(btn_ir)
 
 
 func _iniciar_expedicao() -> void:
+	var cansados: Array[PlayerCharacter] = RunState.membros_cansados(45.0)
+	if not cansados.is_empty() and not _confirmou_portao_cansado:
+		_confirmou_portao_cansado = true
+		var nomes_c: Array[String] = []
+		for mc in cansados:
+			var smc: SurvivalState = RunState.survival_de(mc)
+			nomes_c.append("%s (%d%%)" % [mc.nome, roundi(smc.cansaco) if smc != null else 0])
+		_mostrar_mensagem("⚠ Aviso: %s está cansado(a)! Descanse antes de descer ou clique novamente para confirmar." % ", ".join(nomes_c))
+		_reconstruir_modal()
+		return
 	RunState.iniciar_expedicao_da_cidade()
 	get_tree().change_scene_to_file(CENA_EXPEDICAO)
 
 
 # ---------------------------------------------------------------- helpers HUD
 
+static func _cor_cansaco(pct: float) -> Color:
+	if pct >= 70.0:
+		return Color(0.96, 0.34, 0.30)
+	if pct >= 45.0:
+		return Color(0.96, 0.80, 0.28)
+	return Color(0.58, 0.84, 0.64)
+
+
+static func _texto_status_cansaco(pct: float) -> String:
+	if pct >= 70.0:
+		return "Exausto"
+	if pct >= 45.0:
+		return "Cansado"
+	return "Descansado"
+
+
 func _atualizar_hud() -> void:
+	var prot: PlayerCharacter = RunState.protagonista()
+	var tag_up := "  ·  ✦ UP! +%d pts [I]" % prot.pontos_atributo if (prot != null and prot.pontos_atributo > 0) else ""
 	if _lbl_ouro != null:
-		_lbl_ouro.text = "Ouro: %d  ·  Baú: %d" % [RunState.ouro, RunState.bau_cidade.size()]
+		_lbl_ouro.text = "Ouro: %d  ·  Baú: %d%s" % [RunState.ouro, RunState.bau_cidade.size(), tag_up]
 	if _lbl_party != null and RunState.party_manager != null:
 		_lbl_party.text = "Grupo: %d/%d" % [
 			RunState.party_manager.tamanho(),
@@ -996,12 +1942,22 @@ func _atualizar_hud() -> void:
 			var m: PlayerCharacter = grupo[i]
 			if m == null:
 				continue
+			var sm: SurvivalState = RunState.survival_de(m)
+			var can := sm.cansaco if sm != null else 0.0
+			var cor_can := _cor_cansaco(can)
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(124, 30)
+			b.custom_minimum_size = Vector2(138, 40)
 			b.text = ""
 			var ativo: bool = m == RunState.player
-			b.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativo))
-			b.tooltip_text = "%s (%s) · Total Power %d — clique para abrir Equipamento" % [m.nome, m.classe_base, m.total_power()]
+			if can >= 70.0:
+				b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.16, 0.05, 0.05, 0.94), Color(0.94, 0.34, 0.30)))
+			elif can >= 45.0:
+				b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.15, 0.12, 0.04, 0.94), Color(0.94, 0.78, 0.28)))
+			else:
+				b.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativo))
+			b.tooltip_text = "%s (%s) · Nv. %d · Cansaço: %d%% (%s) · Total Power %d — clique para abrir Equipamento" % [
+				m.nome, m.classe_base, m.nivel, roundi(can), _texto_status_cansaco(can), m.total_power()
+			]
 			var hb := HBoxContainer.new()
 			hb.add_theme_constant_override("separation", 5)
 			hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1009,16 +1965,24 @@ func _atualizar_hud() -> void:
 			b.add_child(hb)
 			var ic := TextureRect.new()
 			ic.texture = CharacterArt.textura_classe(m.classe_id)
-			ic.custom_minimum_size = Vector2(24, 24)
+			ic.custom_minimum_size = Vector2(26, 26)
 			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hb.add_child(ic)
-			var lm := ThemeFactory.rotulo("%s · %s" % [m.nome.left(7), m.classe_base.left(4)], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
-			lm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var vb_info := VBoxContainer.new()
+			vb_info.alignment = BoxContainer.ALIGNMENT_CENTER
+			vb_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb_info.add_theme_constant_override("separation", 0)
+			vb_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hb.add_child(vb_info)
+			var lm := ThemeFactory.rotulo("%s · Nv.%d" % [m.nome.left(7), m.nivel], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
 			lm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hb.add_child(lm)
+			vb_info.add_child(lm)
+			var lc := ThemeFactory.rotulo("Cans: %d%% %s" % [roundi(can), "!" if can >= 45.0 else ""], 8, cor_can)
+			lc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb_info.add_child(lc)
 			var idx_sel := i
 			b.pressed.connect(func() -> void:
 				RunState.selecionar_integrante(idx_sel)
@@ -1035,7 +1999,13 @@ func _atualizar_prompt() -> void:
 	if _ponto_atual == "" or _esta_bloqueado():
 		_prompt_box.visible = false
 		return
-	if _ponto_atual == "santuario":
+	if _ponto_atual == "kaelen":
+		_prompt.text = "[E] Falar com o Ancião Kaelen"
+	elif _ponto_atual == "xama":
+		_prompt.text = "[E] Falar com o Xamã das Essências"
+	elif _ponto_atual == "essencia_treino":
+		_prompt.text = "[E] Coletar Essência de Treino"
+	elif _ponto_atual == "santuario":
 		_prompt.text = "[E] Entrar no Santuário  —  Caminho dos Anciões"
 	else:
 		_prompt.text = "[E] Interagir  —  %s" % _nome_ponto(_ponto_atual)
@@ -1049,6 +2019,8 @@ func _mostrar_mensagem(txt: String) -> void:
 
 static func _nome_ponto(id: String) -> String:
 	match id:
+		"xama":
+			return "Xamã das Essências"
 		"taverna":
 			return "Taverna (Recrutamento)"
 		"mercador":

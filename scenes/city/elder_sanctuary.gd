@@ -552,22 +552,35 @@ func _reconstruir_modal_anciao() -> void:
 		topo.add_child(nome_lbl)
 
 		if not ja_selou:
+			var custo_nv1 := ElderPathDB.custo_selar_nivel_1()
+			var pode_nv1 := RunState.ouro >= custo_nv1
 			var btn_selar := Button.new()
-			btn_selar.text = "Selar Caminho (Irreversível)"
-			btn_selar.custom_minimum_size = Vector2(204, 28)
+			btn_selar.text = "Selar Nível 1 (%d Ouro · Irreversível)" % custo_nv1
+			btn_selar.disabled = not pode_nv1
+			btn_selar.tooltip_text = "Selar o Nível 1 por %d Ouro" % custo_nv1 if pode_nv1 else "Requer %d Ouro (atual: %d)" % [custo_nv1, RunState.ouro]
+			btn_selar.custom_minimum_size = Vector2(236, 28)
 			btn_selar.add_theme_font_size_override("font_size", 10)
-			btn_selar.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.12, 0.05, 0.96), cor_tema))
+			btn_selar.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.12, 0.05, 0.96) if pode_nv1 else Color(0.08, 0.08, 0.10, 0.85), cor_tema if pode_nv1 else Color(0.32, 0.30, 0.30)))
 			btn_selar.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.28, 0.18, 0.07, 0.98), Color(1.0, 0.88, 0.52)))
 			btn_selar.pressed.connect(func() -> void: _selar_caminho(p, tid))
 			topo.add_child(btn_selar)
 		elif eh_escolhida:
 			if p.elder_path_nivel < ElderPathDB.MAX_NIVEL:
 				var prox_nv := p.elder_path_nivel + 1
+				var check := p.pode_evoluir_caminho_anciao(RunState.ouro)
+				var req_ouro := int(check.get("ouro", 0))
+				var req_ess := int(check.get("essencias", 0))
+				var pode_evo := bool(check.get("ok", false))
 				var btn_evo := Button.new()
-				btn_evo.text = "Evoluir para Nível %d" % prox_nv
-				btn_evo.custom_minimum_size = Vector2(180, 28)
+				btn_evo.text = "Evoluir Nv %d (%d Ouro · %d Ess.)" % [prox_nv, req_ouro, req_ess]
+				btn_evo.disabled = not pode_evo
+				btn_evo.tooltip_text = "Desbloquear Nível %d da maestria" % prox_nv if pode_evo else String(check.get("motivo", "Requisitos insuficientes"))
+				btn_evo.custom_minimum_size = Vector2(228, 28)
 				btn_evo.add_theme_font_size_override("font_size", 10)
-				btn_evo.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.22, 0.12, 0.96), Color(0.54, 0.88, 0.50)))
+				btn_evo.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
+					Color(0.14, 0.22, 0.12, 0.96) if pode_evo else Color(0.08, 0.08, 0.10, 0.85),
+					Color(0.54, 0.88, 0.50) if pode_evo else Color(0.32, 0.30, 0.30)
+				))
 				btn_evo.pressed.connect(func() -> void: _evoluir_caminho(p))
 				topo.add_child(btn_evo)
 			else:
@@ -601,14 +614,18 @@ func _reconstruir_modal_anciao() -> void:
 
 
 func _selar_caminho(p: PlayerCharacter, trilha_id: String) -> void:
-	var res := p.escolher_caminho_anciao(trilha_id)
+	var res := p.escolher_caminho_anciao(trilha_id, RunState.ouro)
+	if bool(res.get("ok", false)):
+		RunState.ouro = maxi(0, RunState.ouro - int(res.get("custo_ouro", 0)))
 	_mostrar_mensagem(String(res.get("texto", "")))
 	_atualizar_hud()
 	_reconstruir_modal_anciao()
 
 
 func _evoluir_caminho(p: PlayerCharacter) -> void:
-	var res := p.evoluir_caminho_anciao()
+	var res := p.evoluir_caminho_anciao(RunState.ouro)
+	if bool(res.get("ok", false)):
+		RunState.ouro = maxi(0, RunState.ouro - int(res.get("custo_ouro", 0)))
 	_mostrar_mensagem(String(res.get("texto", "")))
 	_atualizar_hud()
 	_reconstruir_modal_anciao()

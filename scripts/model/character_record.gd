@@ -57,6 +57,7 @@ var tolerancia_carne_monstro: float = 1.0
 
 var equipamentos_persistentes: Dictionary = {}
 var mochila_persistente: Array = []
+var ouro_pessoal: int = 80
 
 # Estado vital permanente (Permadeath)
 var vivo: bool = true
@@ -104,6 +105,7 @@ static func criar(p_classe_id: String, p_nome := "", p_protagonista := false, rn
 	rec.paladar_gosto_pessoal = String(pal.get("gosto_pessoal", ""))
 	rec.paladar_nojo_pessoal = String(pal.get("nojo_pessoal", ""))
 	rec.tolerancia_carne_monstro = float(pal.get("tolerancia_monstro", 1.0))
+	rec.ouro_pessoal = 0 if p_protagonista else rng.randi_range(75, 130)
 	return rec
 
 
@@ -146,6 +148,7 @@ func to_dict() -> Dictionary:
 		"tolerancia_carne_monstro": tolerancia_carne_monstro,
 		"equipamentos_persistentes": equipamentos_persistentes.duplicate(true),
 		"mochila_persistente": mochila_persistente.duplicate(true),
+		"ouro_pessoal": ouro_pessoal,
 		"vivo": vivo,
 		"causa_morte": causa_morte,
 		"local_morte": local_morte,
@@ -204,6 +207,7 @@ static func from_dict(d: Dictionary) -> CharacterRecord:
 	rec.tolerancia_carne_monstro = float(d.get("tolerancia_carne_monstro", 1.0))
 	rec.equipamentos_persistentes = Dictionary(d.get("equipamentos_persistentes", {})).duplicate(true)
 	rec.mochila_persistente = Array(d.get("mochila_persistente", [])).duplicate(true)
+	rec.ouro_pessoal = int(d.get("ouro_pessoal", 0 if rec.eh_protagonista else 85))
 	rec.vivo = bool(d.get("vivo", true))
 	rec.causa_morte = String(d.get("causa_morte", ""))
 	rec.local_morte = String(d.get("local_morte", ""))

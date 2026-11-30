@@ -50,7 +50,7 @@ const VARIANTES := {
     "hobgoblin": {
         "nome": "Hobgoblin",
         "mutacao": "Lendário",
-        "hp": 68.0,
+        "hp": 430.0,
         "dano": 12.0,
         "esquiva": 5,
         "xp": 220,
@@ -87,11 +87,11 @@ const PARTES := {
         {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.90},
     ],
     "hobgoblin": [
-        {"id": "braco_clava", "nome": "Braço da Clava", "tipo": "braco", "frac": 0.30, "arma": true},
-        {"id": "braco_escudo", "nome": "Braço do Escudo", "tipo": "braco", "frac": 0.30, "arma": true},
-        {"id": "pernas", "nome": "Pernas", "tipo": "pernas", "frac": 0.35},
-        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 0.78},
-        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.30},
+        {"id": "braco_clava", "nome": "Braço da Clava", "tipo": "braco", "frac": 0.26, "arma": true},
+        {"id": "braco_escudo", "nome": "Braço do Escudo", "tipo": "braco", "frac": 0.27, "arma": true},
+        {"id": "pernas", "nome": "Pernas", "tipo": "pernas", "frac": 0.27},
+        {"id": "tronco", "nome": "Tronco", "tipo": "tronco", "frac": 1.00},
+        {"id": "cabeca", "nome": "Cabeça", "tipo": "cabeca", "frac": 0.42},
     ],
 }
 

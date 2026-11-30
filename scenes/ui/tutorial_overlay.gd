@@ -16,7 +16,27 @@ signal etapa_concluida(indice: int)
 
 var tutorial_ativo: bool = true
 var etapa_atual: int = -1
+var _caverna_chave_atual: String = ""
 var _pausou_jogo: bool = false
+
+const BALOES_CAVERNA := {
+	"a": {
+		"titulo": "Caverna (1/4) · Exploração, Tocha & 7 Dias",
+		"texto": "Mova-se pela grade com WASD. Cada turno avança 30 min (ciclo de 7 dias) e consome Tocha e Fome. Use Giz [X] para marcar túneis — com um Patrulheiro no grupo, o mapa registra suas marcas.",
+	},
+	"b": {
+		"titulo": "Caverna (2/4) · 2 Ações & Dano Anatômico",
+		"texto": "Em combate, cada membro realiza até 2 ações ofensivas por turno. Mire Braços (cortam dano inimigo), Pernas (reduzem esquiva/movimento) e Tronco (abate o alvo).",
+	},
+	"c": {
+		"titulo": "Caverna (3/4) · Loot, Essências & Peso",
+		"texto": "Recolha saques e Essências [E] antes que se dissipem — aliados recolhem automaticamente Essências que combinem com sua build! Vigie o peso da mochila (ou largue-a com [B]).",
+	},
+	"d": {
+		"titulo": "Caverna (4/4) · Fogueira, Descanso & Comida",
+		"texto": "Use Acampar [F] para acender fogueira (assar carne de monstro sem perder Sanidade) ou descansar em grupo: toda a party recupera cansaço e vigor junta!",
+	},
+}
 
 var etapas := [
 	{
@@ -110,6 +130,31 @@ func mostrar_etapa(indice: int) -> void:
 		get_tree().paused = false
 
 
+func mostrar_balao_caverna(chave: String) -> bool:
+	var rs := _run_state()
+	if rs == null or not rs.tutorial_caverna_pendente(chave):
+		return false
+	if not BALOES_CAVERNA.has(chave):
+		return false
+	var dados: Dictionary = BALOES_CAVERNA[chave]
+	_caverna_chave_atual = chave
+	etapa_atual = -1
+	rs.marcar_tutorial_caverna(chave)
+	label_titulo.text = String(dados.get("titulo", ""))
+	label_texto.text = String(dados.get("texto", ""))
+	# Balão curto e não intrusivo: nunca pausa o jogo nem escurece a tela
+	if _pausou_jogo:
+		_pausou_jogo = false
+		var arvore := get_tree()
+		if arvore != null:
+			arvore.paused = false
+	fundo_pausa.visible = false
+	botao_entendi.visible = true
+	botao_entendi.text = "Entendi"
+	painel_dica.visible = true
+	return true
+
+
 func mostrar_etapa_se_pendente(indice: int) -> bool:
 	var rs := _run_state()
 	if rs == null:
@@ -151,6 +196,12 @@ func _ocultar_painel() -> void:
 func _ao_clicar_entendi() -> void:
 	var idx := etapa_atual
 	var rs := _run_state()
+	if _caverna_chave_atual != "":
+		if rs != null:
+			rs.marcar_tutorial_caverna(_caverna_chave_atual)
+		_caverna_chave_atual = ""
+		_ocultar_painel()
+		return
 	if rs != null and idx >= 0:
 		rs.marcar_tutorial_etapa(idx)
 	_ocultar_painel()

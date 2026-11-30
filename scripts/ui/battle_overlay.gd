@@ -46,6 +46,7 @@ var _auto_rodando := false
 var _auto_indice := -1
 var _auto_parte := ""
 var _membros_perdidos_inicio_auto := 0
+var _modo_tutorial := false
 
 var _cabecalho: PanelContainer
 var _subtitulo: Label
@@ -487,7 +488,11 @@ func _ao_passar_parte(indice: int, chave: String, dentro: bool) -> void:
     if e.parte_viva(chave):
         estado_parte = "%d/%d" % [roundi(parte.get("hp", 0)), roundi(parte.get("hp_max", 0))]
     var extra := ""
-    if String(parte.get("tipo", "")) == "cabeca":
+    var def_anat := _estado.multiplicador_defesa_anatomica(e, chave)
+    var dica_def := String(def_anat.get("dica", ""))
+    if dica_def != "":
+        extra = " - " + dica_def
+    elif String(parte.get("tipo", "")) == "cabeca":
         extra = " - dano letal" if e.pernas_cortadas() else " - alvo dificil"
     _dica_alvo.text = "%s - %s - acerto %d%%%s" % [String(parte.get("nome", chave)), estado_parte, chance, extra]
 
@@ -694,8 +699,22 @@ func _botao_encerrar() -> void:
     _executar_turno_inimigos()
 
 
+func definir_modo_tutorial(ativo: bool) -> void:
+    _modo_tutorial = ativo
+    if ativo:
+        _auto_rodando = false
+    if _aberto and _estado != null:
+        _atualizar_botoes()
+
+
 func _botao_auto() -> void:
     if _run == null or not _aberto:
+        return
+    if _modo_tutorial:
+        _auto_rodando = false
+        _logar("Auto-combate desativado durante o tutorial — selecione a parte e ataque manualmente!")
+        _dica_alvo.text = "Auto-combate bloqueado no tutorial. Clique numa parte do inimigo!"
+        _atualizar_botoes()
         return
     _run.ataque_automatico = not bool(_run.ataque_automatico)
     _run.salvar_configuracoes()
@@ -759,7 +778,7 @@ func _interromper_auto(motivo: String) -> void:
 
 
 func _executar_ciclo_automatico() -> void:
-    if _auto_rodando or not _pode_agir():
+    if _modo_tutorial or _auto_rodando or not _pode_agir():
         return
     var motivo_inicial := _motivo_interrupcao_auto()
     if motivo_inicial != "":
@@ -861,9 +880,9 @@ func abrir(estado: BattleState) -> void:
         await get_tree().create_timer(0.7).timeout
         if _aberto:
             _executar_turno_inimigos()
-    elif _run != null and bool(_run.ataque_automatico):
+    elif not _modo_tutorial and _run != null and bool(_run.ataque_automatico):
         await get_tree().create_timer(0.35).timeout
-        if _aberto and bool(_run.ataque_automatico):
+        if _aberto and not _modo_tutorial and bool(_run.ataque_automatico):
             _executar_ciclo_automatico()
 
 
@@ -907,13 +926,13 @@ func _executar_turno_inimigos() -> void:
         return
     _restaurar_dica()
     _atualizar()
-    if _run != null and bool(_run.ataque_automatico):
+    if not _modo_tutorial and _run != null and bool(_run.ataque_automatico):
         var motivo := _motivo_interrupcao_auto()
         if motivo != "":
             _interromper_auto(motivo)
         else:
             await get_tree().create_timer(0.25).timeout
-            if _aberto and bool(_run.ataque_automatico):
+            if _aberto and not _modo_tutorial and bool(_run.ataque_automatico):
                 _executar_ciclo_automatico()
 
 
@@ -1164,9 +1183,16 @@ func _atualizar_cartao(dados: Dictionary) -> void:
             botao.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.060, 0.030, 0.030, 0.85), Color(0.480, 0.180, 0.160)))
             continue
         var chance := _estado.chance_acerto(e, String(chave), _modo_chance())
+        var def_anat := _estado.multiplicador_defesa_anatomica(e, String(chave))
+        var tag_def := String(def_anat.get("tag", ""))
+        var dica_def := String(def_anat.get("dica", ""))
         var prefixo := "! " if telegrafo else ""
-        botao.text = "%s%s  %d%%" % [prefixo, nome_parte, chance]
-        botao.tooltip_text = "%s  -  %d/%d  -  acerto %d%%" % [String(parte.get("nome", chave)), roundi(hp), roundi(hp_max), chance]
+        var sufixo_def := (" " + tag_def) if tag_def != "" else ""
+        botao.text = "%s%s%s %d%%" % [prefixo, nome_parte, sufixo_def, chance]
+        botao.tooltip_text = "%s  -  %d/%d  -  acerto %d%%%s" % [
+            String(parte.get("nome", chave)), roundi(hp), roundi(hp_max), chance,
+            ("\n" + dica_def) if dica_def != "" else ""
+        ]
         botao.disabled = _ocupado or _auto_rodando or not _estado.turno_jogador or (_modo == "ataque" and not _estado.pode_atacar_no_turno())
         if telegrafo:
             botao.add_theme_color_override("font_color", Color(0.980, 0.400, 0.300))
@@ -1184,7 +1210,7 @@ func _atualizar_botoes() -> void:
     var pode_ofensivo := pode and _estado.pode_atacar_no_turno()
     for chave in _botoes:
         if chave == "auto":
-            (_botoes[chave] as Button).disabled = not _aberto or _estado.resultado != ""
+            (_botoes[chave] as Button).disabled = _modo_tutorial or not _aberto or _estado.resultado != ""
         elif chave == "atacar":
             (_botoes[chave] as Button).disabled = not pode_ofensivo
         else:
@@ -1197,12 +1223,18 @@ func _atualizar_botoes() -> void:
         bf.text = "5 FUGIR | %.0f" % _estado.custo_fugir()
     if _botoes.has("auto") and _run != null:
         var ba: Button = _botoes["auto"]
-        var ligado := bool(_run.ataque_automatico)
-        ba.text = "Auto: ON" if ligado else "Auto: OFF"
-        ba.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
-            Color(0.145, 0.115, 0.055, 0.96) if ligado else Color(0.048, 0.051, 0.062, 0.93),
-            ThemeFactory.COR_DESTAQUE if ligado else ThemeFactory.COR_BORDA
-        ))
+        if _modo_tutorial:
+            ba.text = "Auto: BLOQ."
+            ba.tooltip_text = "Auto-combate desativado durante o tutorial."
+            ba.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.055, 0.045, 0.050, 0.86), Color(0.36, 0.24, 0.24)))
+        else:
+            var ligado := bool(_run.ataque_automatico)
+            ba.text = "Auto: ON" if ligado else "Auto: OFF"
+            ba.tooltip_text = "Ataque Automático: repete ataques básicos na parte selecionada e encerra o turno. Pausa em telégrafos, morte/corte, HP < 35% ou amputação."
+            ba.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(
+                Color(0.145, 0.115, 0.055, 0.96) if ligado else Color(0.048, 0.051, 0.062, 0.93),
+                ThemeFactory.COR_DESTAQUE if ligado else ThemeFactory.COR_BORDA
+            ))
     for chave in ["atacar", "habilidade", "defender", "intimidar", "fugir"]:
         if not _botoes.has(chave):
             continue

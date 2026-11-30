@@ -70,8 +70,12 @@ const CONFIG_CLASSE := {
 	},
 }
 
+const CAMINHO_XAMA_FRENTE := "res://sprites/elders/shaman_npc.png"
+const CAMINHO_XAMA_COSTAS := "res://sprites/elders/shaman_npc_back.png"
+
 static var _cache_mapas: Dictionary = {}
 static var _cache_elders: Dictionary = {}
+static var _cache_xama: Dictionary = {}
 
 
 static func dados(classe_id: String) -> Dictionary:
@@ -117,4 +121,19 @@ static func textura_anciao(classe_id: String) -> Texture2D:
 		tex = _carregar_imagem(String(CONFIG_CLASSE["guerreiro"]["elder_sprite"]))
 	if tex != null:
 		_cache_elders[cid] = tex
+	return tex
+
+
+static func textura_xama(costas: bool = false) -> Texture2D:
+	var chave := "back" if costas else "front"
+	if _cache_xama.has(chave):
+		return _cache_xama[chave] as Texture2D
+	var caminho := CAMINHO_XAMA_COSTAS if costas else CAMINHO_XAMA_FRENTE
+	var tex := _carregar_imagem(caminho)
+	if tex == null and costas:
+		tex = _carregar_imagem(CAMINHO_XAMA_FRENTE)
+	if tex == null:
+		tex = CityArt.gerar_xama_npc()
+	if tex != null:
+		_cache_xama[chave] = tex
 	return tex

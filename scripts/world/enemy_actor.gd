@@ -5,6 +5,7 @@ extends Node2D
 
 const ESCALA_GOBLIN := 0.56
 const ESCALA_HOBGOBLIN := 0.60
+const ESCALA_CERBERO := 0.62
 
 var inimigo: Inimigo
 
@@ -26,7 +27,8 @@ func _ready() -> void:
 	_sombra = Sprite2D.new()
 	_sombra.texture = PixelArt.gerar_sombra()
 	_sombra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var esc_sombra := Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * (1.10 if _variante == "hobgoblin" else 0.85)
+	var mult_sombra := 1.55 if _variante == "cerbero" else (1.10 if _variante == "hobgoblin" else 0.85)
+	var esc_sombra := Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * mult_sombra
 	_sombra.scale = esc_sombra
 	_sombra.modulate = Color(1, 1, 1, 0.58)
 	_sombra.position = Vector2(0, 11)
@@ -36,10 +38,10 @@ func _ready() -> void:
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _variante == "cerbero":
 		_tex_frente = CerberoArt.gerar()
-		_tex_costas = _tex_frente
+		_tex_costas = CerberoArt.gerar_costas()
 		_sprite.texture = _tex_frente
-		_sprite.scale = Vector2(Consts.TILE, Consts.TILE) / float(Consts.ART_TILE) * 1.9
-		_y_base = -3.0
+		_sprite.scale = Vector2(ESCALA_CERBERO, ESCALA_CERBERO)
+		_y_base = -14.0
 	else:
 		_tex_frente = GoblinArt.gerar(_variante)
 		_tex_costas = GoblinArt.gerar_costas(_variante)
@@ -64,7 +66,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if inimigo == null:
 		return
-	var y_barra := -38.0 if _variante == "hobgoblin" else -29.0
+	var y_barra := -44.0 if _variante == "cerbero" else (-38.0 if _variante == "hobgoblin" else -29.0)
 	if inimigo.barra_visivel() and _variante != "cerbero":
 		var largura := 28.0 if _variante == "hobgoblin" else 24.0
 		draw_rect(Rect2(-largura * 0.5 - 1.0, y_barra, largura + 2.0, 5.0), Color(0, 0, 0, 0.78), true)
@@ -76,7 +78,7 @@ func _draw() -> void:
 
 
 func atualizar_direcao(dir: Vector2i) -> void:
-	if _sprite == null or _variante == "cerbero" or dir == Vector2i.ZERO:
+	if _sprite == null or dir == Vector2i.ZERO:
 		return
 	if absf(float(dir.y)) > absf(float(dir.x)):
 		if dir.y < 0:
@@ -84,11 +86,11 @@ func atualizar_direcao(dir: Vector2i) -> void:
 			_sprite.flip_h = false
 		else:
 			_sprite.texture = _tex_frente
-			_sprite.flip_h = GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
+			_sprite.flip_h = CerberoArt.flip_h_para_direcao(_olhando_x) if _variante == "cerbero" else GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
 	else:
 		_olhando_x = -1 if dir.x < 0 else 1
 		_sprite.texture = _tex_frente
-		_sprite.flip_h = GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
+		_sprite.flip_h = CerberoArt.flip_h_para_direcao(_olhando_x) if _variante == "cerbero" else GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
 
 
 func mover_para(destino: Vector2, dir_grid := Vector2i.ZERO) -> void:

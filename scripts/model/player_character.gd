@@ -56,6 +56,7 @@ var nivel: int = 1
 var xp: int = 0
 var bestiario_abatidos: Dictionary = {}
 var reputacao: int = 0
+var ouro_pessoal: int = 80
 var cicatrizes: Array[String] = []
 
 var peso_atual: float = 0.0
@@ -155,6 +156,7 @@ static func criar_de_record(rec: CharacterRecord, _rng_ref: RandomNumberGenerato
 	p.cicatrizes = rec.cicatrizes.duplicate()
 	p.cicatrizes_membros = rec.cicatrizes_membros.duplicate(true)
 	p.reputacao = rec.reputacao
+	p.ouro_pessoal = rec.ouro_pessoal
 	p.paladar_gostos = rec.paladar_gostos.duplicate()
 	p.paladar_nojos = rec.paladar_nojos.duplicate()
 	p.paladar_gosto_pessoal = rec.paladar_gosto_pessoal
@@ -197,6 +199,7 @@ func sincronizar_para_record(dia_atual := 1, local := "Cavernas dos Goblins") ->
 	record.cicatrizes = cicatrizes.duplicate()
 	record.cicatrizes_membros = cicatrizes_membros.duplicate(true)
 	record.reputacao = reputacao
+	record.ouro_pessoal = ouro_pessoal
 	record.dias_sobrevividos = maxi(record.dias_sobrevividos, dia_atual)
 	if hp_atual <= 0.0:
 		record.vivo = false
@@ -229,26 +232,64 @@ func nome_caminho_anciao() -> String:
 	return "%s (Nv %d/%d)" % [ElderPathDB.nome_trilha(classe_id, elder_path_id), elder_path_nivel, ElderPathDB.MAX_NIVEL]
 
 
-func escolher_caminho_anciao(trilha_id: String) -> Dictionary:
+func escolher_caminho_anciao(trilha_id: String, ouro_disponivel: int = -1) -> Dictionary:
 	if tem_caminho_anciao():
-		return {"ok": false, "texto": "Seu Caminho do Ancião já foi selado de forma irreversível."}
+		return {"ok": false, "custo_ouro": 0, "texto": "Seu Caminho do Ancião já foi selado de forma irreversível."}
 	var d := ElderPathDB.dados_trilha(classe_id, trilha_id)
 	if d.is_empty():
-		return {"ok": false, "texto": "Trilha inválida para a classe %s." % classe_base}
+		return {"ok": false, "custo_ouro": 0, "texto": "Trilha inválida para a classe %s." % classe_base}
+	var custo := ElderPathDB.custo_selar_nivel_1()
+	if ouro_disponivel >= 0 and ouro_disponivel < custo:
+		return {"ok": false, "custo_ouro": custo, "texto": "Ouro insuficiente para selar o Nível 1 (%d Ouro necessários)." % custo}
 	elder_path_id = trilha_id
 	elder_path_nivel = 1
 	sincronizar_para_record()
-	return {"ok": true, "texto": "Caminho do Ancião selado: %s (Nível 1)." % String(d.get("nome", trilha_id))}
+	return {
+		"ok": true,
+		"custo_ouro": custo,
+		"texto": "Caminho do Ancião selado: %s (Nível 1 · -%d Ouro)." % [String(d.get("nome", trilha_id)), custo],
+	}
 
 
-func evoluir_caminho_anciao() -> Dictionary:
+func pode_evoluir_caminho_anciao(ouro_disponivel: int) -> Dictionary:
 	if not tem_caminho_anciao():
-		return {"ok": false, "texto": "Escolha primeiro uma trilha do Ancião."}
+		return {"ok": false, "motivo": "Sele primeiro o Nível 1 de uma trilha.", "ouro": 0, "essencias": 0}
 	if elder_path_nivel >= ElderPathDB.MAX_NIVEL:
-		return {"ok": false, "texto": "Você atingiu o nível máximo (%d) desta trilha." % ElderPathDB.MAX_NIVEL}
+		return {"ok": false, "motivo": "Maestria máxima atingida.", "ouro": 0, "essencias": 0}
+	var prox := elder_path_nivel + 1
+	var custo := ElderPathDB.custo_evolucao(prox)
+	var req_ouro := int(custo.get("ouro", 150))
+	var req_ess := int(custo.get("essencias", 1))
+	var ess_atual := essencias_preenchidas()
+	if ess_atual < req_ess:
+		return {
+			"ok": false,
+			"motivo": "Requer %d Essência(s) absorvida(s) (atual: %d)." % [req_ess, ess_atual],
+			"ouro": req_ouro,
+			"essencias": req_ess,
+		}
+	if ouro_disponivel >= 0 and ouro_disponivel < req_ouro:
+		return {
+			"ok": false,
+			"motivo": "Requer %d Ouro (atual: %d)." % [req_ouro, ouro_disponivel],
+			"ouro": req_ouro,
+			"essencias": req_ess,
+		}
+	return {"ok": true, "motivo": "", "ouro": req_ouro, "essencias": req_ess}
+
+
+func evoluir_caminho_anciao(ouro_disponivel: int = -1) -> Dictionary:
+	var check := pode_evoluir_caminho_anciao(ouro_disponivel)
+	if not bool(check.get("ok", false)):
+		return {"ok": false, "custo_ouro": 0, "texto": String(check.get("motivo", "Requisitos insuficientes."))}
 	elder_path_nivel += 1
 	sincronizar_para_record()
-	return {"ok": true, "texto": "%s evoluiu para o Nível %d!" % [ElderPathDB.nome_trilha(classe_id, elder_path_id), elder_path_nivel]}
+	var custo_ouro := int(check.get("ouro", 0))
+	return {
+		"ok": true,
+		"custo_ouro": custo_ouro,
+		"texto": "%s evoluiu para o Nível %d! (-%d Ouro)" % [ElderPathDB.nome_trilha(classe_id, elder_path_id), elder_path_nivel, custo_ouro],
+	}
 
 
 func bonus_anciao(tipo: String) -> float:
@@ -840,10 +881,127 @@ func custo_remocao_essencia(ess_id: String) -> int:
 	return CUSTO_REMOCAO_BASE * int(pow(2.0, float(copias - 1)))
 
 
+func remover_essencia_slot(slot_idx: int, ouro_disponivel: int, custo_override: int = -1) -> Dictionary:
+	if slot_idx < 0 or slot_idx >= essencias.size() or essencias[slot_idx] == null:
+		return {"ok": false, "custo_ouro": 0, "texto": "Slot vazio — nenhuma Essência para extrair."}
+	var ess_id := String(essencias[slot_idx])
+	var custo := custo_override if custo_override >= 0 else custo_remocao_essencia(ess_id)
+	if ouro_disponivel >= 0 and ouro_disponivel < custo:
+		return {"ok": false, "custo_ouro": custo, "texto": "Ouro insuficiente para extrair %s (%d Ouro)." % [EssenciaDB.nome(ess_id), custo]}
+	var dados := EssenciaDB.dados(ess_id)
+	var bonus: Dictionary = dados.get("bonus", {})
+	for chave in bonus:
+		match chave:
+			"FOR":
+				forca = maxi(1, forca - int(bonus[chave]))
+			"VIT":
+				vitalidade = maxi(1, vitalidade - int(bonus[chave]))
+			"AGI":
+				agilidade = maxi(1, agilidade - int(bonus[chave]))
+			"INT":
+				inteligencia = maxi(1, inteligencia - int(bonus[chave]))
+			"PER":
+				percepcao = maxi(1, percepcao - int(bonus[chave]))
+	essencias[slot_idx] = null
+	hp_atual = minf(hp_atual, hp_maximo())
+	estamina_atual = minf(estamina_atual, estamina_maxima())
+	sincronizar_para_record()
+	return {
+		"ok": true,
+		"custo_ouro": custo,
+		"essencia_id": ess_id,
+		"slot": slot_idx,
+		"texto": "Xamã extraiu %s do Slot %d de %s (-%d Ouro)." % [EssenciaDB.nome(ess_id), slot_idx + 1, nome, custo],
+	}
+
+
+func essencia_combina_build(ess_id: String) -> bool:
+	if not EssenciaDB.existe(ess_id) or slots_livres() <= 0:
+		return false
+	if quantidade_essencia(ess_id) >= 2:
+		return false
+	match classe_id:
+		"guerreiro":
+			return ess_id in ["hobgoblin", "cerbero", "comum"]
+		"ladino":
+			return ess_id in ["comum", "cacador", "arqueiro"]
+		"patrulheiro":
+			return ess_id in ["arqueiro", "cacador", "comum"]
+		"sacerdote":
+			if ess_id == "xama":
+				return eh_sacerdote_corrompido()
+			return ess_id in ["arqueiro", "comum"]
+	return ess_id == "comum"
+
+
+func aceita_comprar_item(entrada: Dictionary) -> Dictionary:
+	if entrada.is_empty():
+		return {"aceita": false, "preco": 0, "motivo": "Item inválido."}
+	var iid := String(entrada.get("id", ""))
+	if iid == "":
+		return {"aceita": false, "preco": 0, "motivo": "Item desconhecido."}
+	if bool(entrada.get("amaldicoado", false)):
+		return {"aceita": false, "preco": 0, "motivo": "%s recusa comprar itens amaldiçoados." % nome}
+	if FoodDB.eh_comida(iid):
+		var estado_c := String(entrada.get("estado", "Fresca"))
+		if estado_c == "Estragada":
+			return {"aceita": false, "preco": 0, "motivo": "%s recusa comida estragada." % nome}
+		var tags: Array = FoodDB.dados(iid).get("tags", [])
+		for tg in tags:
+			if paladar_nojos.has(String(tg)):
+				return {"aceita": false, "preco": 0, "motivo": "%s tem nojo deste alimento." % nome}
+	var preco := ItemDB.valor_ouro(iid)
+	if preco <= 0 and FoodDB.eh_comida(iid):
+		preco = 16
+	elif preco <= 0 and iid == "pocao":
+		preco = 35
+	preco = maxi(4, preco)
+	if ouro_pessoal < preco:
+		return {"aceita": false, "preco": preco, "motivo": "%s só tem %d Ouro (precisa %d)." % [nome, ouro_pessoal, preco]}
+	var slot_i := String(ItemDB.dados(iid).get("slot", ""))
+	if slot_i != "":
+		var req_cls: Array = ItemDB.dados(iid).get("classes", [])
+		if not req_cls.is_empty() and not req_cls.has(classe_id):
+			return {"aceita": false, "preco": preco, "motivo": "%s (%s) não usa este equipamento." % [nome, classe_base]}
+		if slot_i == "mao_principal" and not membro_intacto("braco_dir"):
+			return {"aceita": false, "preco": preco, "motivo": "%s não pode empunhar arma na mão principal." % nome}
+		if slot_i == "mao_secundaria" and not membro_intacto("braco_esq"):
+			return {"aceita": false, "preco": preco, "motivo": "%s não pode usar a mão secundária." % nome}
+	return {"aceita": true, "preco": preco, "motivo": ""}
+
+
 # ---------------------------------------------------------------- progressão
 
 func xp_para_proximo() -> int:
 	return 100 * nivel
+
+
+func auto_distribuir_atributos_por_classe() -> String:
+	if pontos_atributo <= 0:
+		return ""
+	var prioridades: Array[String] = ["VIT", "FOR"]
+	match classe_id:
+		"guerreiro":
+			prioridades = ["VIT", "FOR"]
+		"ladino":
+			prioridades = ["AGI", "PER"]
+		"patrulheiro":
+			prioridades = ["PER", "AGI"]
+		"sacerdote":
+			prioridades = ["INT", "VIT"]
+	var ganhos := {}
+	var idx := 0
+	while pontos_atributo > 0:
+		var chave: String = prioridades[idx % prioridades.size()]
+		if not gastar_ponto(chave):
+			break
+		ganhos[chave] = int(ganhos.get(chave, 0)) + 1
+		idx += 1
+	var partes: Array[String] = []
+	for k in prioridades:
+		if int(ganhos.get(k, 0)) > 0:
+			partes.append("+%d %s" % [int(ganhos[k]), k])
+	return ", ".join(partes)
 
 
 func ganhar_xp(variante: String, valor_cheio: int) -> Dictionary:
@@ -860,7 +1018,20 @@ func ganhar_xp(variante: String, valor_cheio: int) -> Dictionary:
 		hp_atual = minf(hp_maximo(), hp_atual + hp_maximo() * 0.25)
 		estamina_atual = minf(estamina_maxima(), estamina_atual + estamina_maxima() * 0.25)
 		niveis += 1
-	return {"ganho": ganho, "novo": novo, "niveis": niveis}
+	var auto_upou := false
+	var resumo_auto := ""
+	if niveis > 0 and not eh_protagonista:
+		resumo_auto = auto_distribuir_atributos_por_classe()
+		auto_upou = true
+	sincronizar_para_record()
+	return {
+		"ganho": ganho,
+		"novo": novo,
+		"niveis": niveis,
+		"auto_upou": auto_upou,
+		"resumo_auto": resumo_auto,
+		"poder_total": total_power(),
+	}
 
 
 func gastar_ponto(chave: String) -> bool:
@@ -882,6 +1053,7 @@ func gastar_ponto(chave: String) -> bool:
 		_:
 			return false
 	pontos_atributo -= 1
+	sincronizar_para_record()
 	return true
 
 

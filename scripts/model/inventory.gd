@@ -71,9 +71,19 @@ func adicionar_entrada(entrada: Dictionary) -> void:
     var qtd := int(entrada.get("qtd", 1))
     var identificado := bool(entrada.get("identificado", true))
     var amaldicoado := bool(entrada.get("amaldicoado", false))
-    if ItemDB.empilhavel(id) and identificado and not amaldicoado:
+    var favorito := bool(entrada.get("favorito", false))
+    var missao := bool(entrada.get("missao", false))
+    var rar_ent := String(entrada.get("raridade", ""))
+    if ItemDB.empilhavel(id) and identificado and not amaldicoado and not favorito and not missao and rar_ent == "":
         for e in mochila:
-            if String(e.get("id", "")) == id and bool(e.get("identificado", true)) and not bool(e.get("amaldicoado", false)):
+            if (
+                String(e.get("id", "")) == id
+                and bool(e.get("identificado", true))
+                and not bool(e.get("amaldicoado", false))
+                and not bool(e.get("favorito", false))
+                and not bool(e.get("missao", false))
+                and String(e.get("raridade", "")) == ""
+            ):
                 e["qtd"] = int(e.get("qtd", 1)) + qtd
                 return
     var copia := entrada.duplicate(true)

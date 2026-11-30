@@ -4,6 +4,16 @@ extends RefCounted
 ## escolha irreversível de 1 trilha por personagem, níveis 1 a 5 (2-5 ocultos até evoluir).
 
 const MAX_NIVEL := 5
+const CUSTO_SELAR_NV1 := 80
+
+## Custo obrigatório para evoluir do nível anterior ao próximo (Nv 1 exige Ouro inicial; Nv 2..5 exigem Ouro + Essências absorvidas).
+const CUSTOS_EVOLUCAO := {
+	1: {"ouro": CUSTO_SELAR_NV1, "essencias": 0},
+	2: {"ouro": 150, "essencias": 1},
+	3: {"ouro": 320, "essencias": 2},
+	4: {"ouro": 580, "essencias": 3},
+	5: {"ouro": 950, "essencias": 4},
+}
 
 const TRILHAS := {
 	"guerreiro": [
@@ -326,6 +336,14 @@ static func valor_bonus(classe_id: String, trilha_id: String, nivel: int, tipo_e
 	return float(vals[idx])
 
 
+static func custo_selar_nivel_1() -> int:
+	return CUSTO_SELAR_NV1
+
+
+static func custo_evolucao(proximo_nivel: int) -> Dictionary:
+	return CUSTOS_EVOLUCAO.get(proximo_nivel, {"ouro": 9999, "essencias": 5})
+
+
 static func texto_nivel(classe_id: String, trilha_id: String, nivel_slot: int, nivel_atual: int) -> String:
 	var d := dados_trilha(classe_id, trilha_id)
 	if d.is_empty():
@@ -337,4 +355,5 @@ static func texto_nivel(classe_id: String, trilha_id: String, nivel_slot: int, n
 	# Nível 1 é sempre visível; Níveis 2-5 ficam ocultos (???) até alcançados.
 	if nivel_slot == 1 or nivel_slot <= nivel_atual:
 		return String(lista[idx])
-	return "??? (Desbloqueado ao evoluir no Ancião)"
+	var custo := custo_evolucao(nivel_slot)
+	return "??? (Requer %d Ouro e %d Essência(s) no Santuário)" % [int(custo["ouro"]), int(custo["essencias"])]

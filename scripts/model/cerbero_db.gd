@@ -7,7 +7,7 @@ const VARIANTE := "cerbero"
 const DADOS := {
     "nome": "Cérbero da Caverna",
     "mutacao": "Boss do Andar",
-    "hp": 240.0,
+    "hp": 1000.0,
     "dano": 13.0,
     "esquiva": 6,
     "xp": 500,
@@ -15,13 +15,15 @@ const DADOS := {
 }
 
 ## As três cabeças regeneram 2 turnos inimigos depois de cortadas.
+## Enquanto qualquer cabeça estiver ativa, o Corpo recebe -50% de dano.
+## Neutralizar todas as 3 cabeças ao mesmo tempo expõe o Corpo (+50% de dano).
 ## Destruir o Corpo mata; as cabeças sozinhas nunca matam.
 const PARTES := [
-    {"id": "cabeca_rubra", "nome": "Cabeça Rubra", "tipo": "cabeca", "frac": 0.22},
-    {"id": "cabeca_putrida", "nome": "Cabeça Pútrida", "tipo": "cabeca", "frac": 0.20},
-    {"id": "cabeca_sombria", "nome": "Cabeça Sombria", "tipo": "cabeca", "frac": 0.20},
-    {"id": "patas", "nome": "Patas", "tipo": "pernas", "frac": 0.34},
-    {"id": "corpo", "nome": "Corpo", "tipo": "tronco", "frac": 0.90},
+    {"id": "cabeca_rubra", "nome": "Cabeça Rubra", "tipo": "cabeca", "frac": 0.18},
+    {"id": "cabeca_putrida", "nome": "Cabeça Pútrida", "tipo": "cabeca", "frac": 0.18},
+    {"id": "cabeca_sombria", "nome": "Cabeça Sombria", "tipo": "cabeca", "frac": 0.18},
+    {"id": "patas", "nome": "Patas", "tipo": "pernas", "frac": 0.28},
+    {"id": "corpo", "nome": "Corpo", "tipo": "tronco", "frac": 1.00},
 ]
 
 const CABECAS := ["cabeca_rubra", "cabeca_putrida", "cabeca_sombria"]

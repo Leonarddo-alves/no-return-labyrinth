@@ -25,6 +25,8 @@ var _local: Label
 var _mov: Label
 var _dificuldade: Label
 var _alerta: Label
+var _aviso_levelup: Label
+var _aviso_aliado_cansado: Label
 var _tempo := 0.0
 var _anatomia: AnatomyUI
 var _combate: Label
@@ -55,6 +57,10 @@ func _process(delta: float) -> void:
     _tempo += delta
     if _alerta != null and _alerta.visible:
         _alerta.modulate.a = 0.62 + 0.38 * (0.5 + 0.5 * sin(_tempo * 5.0))
+    if _aviso_levelup != null and _aviso_levelup.visible:
+        _aviso_levelup.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo * 4.5))
+    if _aviso_aliado_cansado != null and _aviso_aliado_cansado.visible:
+        _aviso_aliado_cansado.modulate.a = 0.68 + 0.32 * (0.5 + 0.5 * sin(_tempo * 4.2))
     if _combate != null and _combate.visible:
         _combate.modulate.a = 0.70 + 0.30 * (0.5 + 0.5 * sin(_tempo * 4.0))
     if _cerco != null and _cerco.visible:
@@ -242,6 +248,16 @@ func _montar() -> void:
     _alerta.visible = false
     avisos.add_child(_alerta)
 
+    _aviso_levelup = ThemeFactory.titulo("", 12, Color(1.0, 0.86, 0.36), 3)
+    _aviso_levelup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _aviso_levelup.visible = false
+    avisos.add_child(_aviso_levelup)
+
+    _aviso_aliado_cansado = ThemeFactory.titulo("", 11, Color(0.95, 0.58, 0.30), 2)
+    _aviso_aliado_cansado.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _aviso_aliado_cansado.visible = false
+    avisos.add_child(_aviso_aliado_cansado)
+
     _combate = ThemeFactory.titulo("EM COMBATE", 12, Color(0.860, 0.340, 0.300), 4)
     _combate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _combate.visible = false
@@ -302,6 +318,7 @@ func _criar_hotbar() -> void:
         ["giz", "Giz", "X", "Marcar pedra com Giz [X] (Shift+X alterna símbolo)", Color(0.86, 0.84, 0.78), false],
         ["acampar", "Acampar", "F", "Acampar / Descansar [F] — Acender Fogueira ou Dormir", Color(0.96, 0.64, 0.28), false],
         ["menu", "Menu", "I", "Menu Unificado [I / TAB] — Inventário, Essências, Anatomia e Mapa", Color(0.88, 0.76, 0.44), false],
+        ["guia", "Guia", "?", "Guia Rápido — Sobrevivência, Combate, Essências e Paladar", Color(0.62, 0.82, 0.96), false],
         ["encerrar_turno", "Turno", "Espaço", "Encerrar Turno [Espaço]", Color(0.98, 0.84, 0.42), true],
     ]
 
@@ -463,6 +480,30 @@ func atualizar(run) -> void:
     _dificuldade.text = run.nome_dificuldade()
     _alerta.visible = s.em_exaustao_severa()
 
+    var prot: PlayerCharacter = run.protagonista()
+    if _aviso_levelup != null:
+        if prot != null and prot.pontos_atributo > 0:
+            _aviso_levelup.text = "✦ LEVEL UP! +%d pts de atributo — abra a Ficha [I / TAB]" % prot.pontos_atributo
+            _aviso_levelup.visible = true
+        else:
+            _aviso_levelup.visible = false
+
+    if _aviso_aliado_cansado != null:
+        var pior_aliado: PlayerCharacter = null
+        var pior_can := 0.0
+        for m_c in run.party_vivos():
+            if m_c == null or m_c.eh_protagonista:
+                continue
+            var sm_c: SurvivalState = run.survival_de(m_c)
+            if sm_c != null and sm_c.cansaco >= 70.0 and sm_c.cansaco > pior_can:
+                pior_can = sm_c.cansaco
+                pior_aliado = m_c
+        if pior_aliado != null:
+            _aviso_aliado_cansado.text = "⚠ ALIADO CANSADO: %s (%d%%) — descanse em grupo [F]!" % [pior_aliado.nome, roundi(pior_can)]
+            _aviso_aliado_cansado.visible = true
+        else:
+            _aviso_aliado_cansado.visible = false
+
     if _anatomia != null:
         _anatomia.atualizar(p)
 
@@ -476,8 +517,16 @@ func atualizar(run) -> void:
         (_hotbar_botoes["giz"] as Button).tooltip_text = "Marcar pedra com Giz [X] (%d usos · símbolo: %s)" % [run.giz_usos, run.NOMES_GIZ[estilo]]
     if _hotbar_badges.has("menu"):
         var sobrec := p.sobrecarregado()
-        (_hotbar_badges["menu"] as Label).text = "PESO!" if sobrec else "Menu"
-        (_hotbar_badges["menu"] as Label).add_theme_color_override("font_color", Color(0.95, 0.40, 0.32) if sobrec else ThemeFactory.COR_TEXTO)
+        var tem_pts := prot != null and prot.pontos_atributo > 0
+        if sobrec:
+            (_hotbar_badges["menu"] as Label).text = "PESO!"
+            (_hotbar_badges["menu"] as Label).add_theme_color_override("font_color", Color(0.95, 0.40, 0.32))
+        elif tem_pts:
+            (_hotbar_badges["menu"] as Label).text = "UP! +%d" % prot.pontos_atributo
+            (_hotbar_badges["menu"] as Label).add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
+        else:
+            (_hotbar_badges["menu"] as Label).text = "Menu"
+            (_hotbar_badges["menu"] as Label).add_theme_color_override("font_color", ThemeFactory.COR_TEXTO)
         (_hotbar_botoes["menu"] as Button).tooltip_text = "Menu Unificado [I / TAB] · Essências %d/%d · Mochila %.1f/%d kg" % [
             p.essencias_preenchidas(), p.essencias_slots_max, p.peso_mochila(), roundi(p.capacidade_peso())
         ]
@@ -640,6 +689,19 @@ static func _gerar_icone_hotbar(id: String, cor: Color) -> ImageTexture:
                 img.set_pixel(x, 8, escuro)
             img.set_pixel(7, 9, claro)
             img.set_pixel(8, 9, claro)
+        "guia":
+            # Pergaminho / ponto de interrogação '?'
+            for x in range(5, 11):
+                img.set_pixel(x, 3, claro)
+            img.set_pixel(5, 4, cor)
+            img.set_pixel(10, 4, cor)
+            img.set_pixel(10, 5, cor)
+            img.set_pixel(9, 6, cor)
+            img.set_pixel(8, 7, cor)
+            img.set_pixel(7, 8, claro)
+            img.set_pixel(7, 9, cor)
+            img.set_pixel(7, 12, claro)
+            img.set_pixel(8, 12, claro)
         "encerrar_turno":
             # Ampulheta / próximo turno
             for x in range(4, 12):

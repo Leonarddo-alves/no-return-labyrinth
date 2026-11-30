@@ -950,25 +950,39 @@ func _atualizar_aba_essencias(p: PlayerCharacter) -> void:
 		tit_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		topo.add_child(tit_t)
 		if not p.tem_caminho_anciao():
+			var custo_nv1 := ElderPathDB.custo_selar_nivel_1()
+			var ouro_disp_s := int(_run.ouro) if _run != null else 0
+			var em_cidade_s := _run != null and bool(_run.em_cidade)
+			var pode_nv1 := em_cidade_s and ouro_disp_s >= custo_nv1
 			var b_esc := Button.new()
-			b_esc.text = "Escolher (Nv ≥ 2)" if p.nivel < 2 else "Escolher Trilha"
-			b_esc.disabled = p.nivel < 2
+			b_esc.text = "Selar Nv 1 (%d Ouro · Irreversível)" % custo_nv1
+			b_esc.disabled = not pode_nv1
+			b_esc.tooltip_text = "Selar Nível 1 por %d Ouro" % custo_nv1 if pode_nv1 else ("Requer %d Ouro (atual: %d)" % [custo_nv1, ouro_disp_s] if em_cidade_s else "Retorne à cidade/Santuário para selar o juramento (%d Ouro)." % custo_nv1)
 			b_esc.add_theme_font_size_override("font_size", 9)
 			var alvo_tid := tid
 			b_esc.pressed.connect(func() -> void:
-				var r := p.escolher_caminho_anciao(alvo_tid)
+				var r := p.escolher_caminho_anciao(alvo_tid, int(_run.ouro))
+				if bool(r.get("ok", false)):
+					_run.ouro = maxi(0, int(_run.ouro) - int(r.get("custo_ouro", 0)))
 				evento.emit(String(r.get("texto", "")))
 				_depois()
 			)
 			topo.add_child(b_esc)
 		elif escolhida and p.elder_path_nivel < ElderPathDB.MAX_NIVEL:
-			var pode_ev := p.elder_path_nivel < mini(ElderPathDB.MAX_NIVEL, p.nivel - 1)
+			var prox_nv := p.elder_path_nivel + 1
+			var ouro_disp := int(_run.ouro) if _run != null else 0
+			var check := p.pode_evoluir_caminho_anciao(ouro_disp)
+			var em_cidade_ok := _run != null and bool(_run.em_cidade)
+			var pode_ev := em_cidade_ok and bool(check.get("ok", false))
 			var b_ev := Button.new()
-			b_ev.text = "Evoluir Nv %d" % (p.elder_path_nivel + 1)
+			b_ev.text = "Evoluir Nv %d (%d Ouro · %d Ess.)" % [prox_nv, int(check.get("ouro", 0)), int(check.get("essencias", 0))]
 			b_ev.disabled = not pode_ev
+			b_ev.tooltip_text = "Evoluir maestria no Santuário/Guilda" if pode_ev else (String(check.get("motivo", "")) if em_cidade_ok else "Retorne ao Santuário na cidade para evoluir (requer Ouro e Essências).")
 			b_ev.add_theme_font_size_override("font_size", 9)
 			b_ev.pressed.connect(func() -> void:
-				var r := p.evoluir_caminho_anciao()
+				var r := p.evoluir_caminho_anciao(int(_run.ouro))
+				if bool(r.get("ok", false)):
+					_run.ouro = maxi(0, int(_run.ouro) - int(r.get("custo_ouro", 0)))
 				evento.emit(String(r.get("texto", "")))
 				_depois()
 			)
@@ -1083,6 +1097,10 @@ func _ao_clique_direito_mochila(_origem: String, _slot_id: String, entrada: Dict
 		_equipar(entrada)
 	elif id == "mapa_cadaver":
 		descartar_mapa.emit(entrada)
+	else:
+		var res_d: Dictionary = _run.descartar_item(entrada)
+		evento.emit(String(res_d.get("texto", "")))
+		_depois()
 
 
 func _ao_soltar_no_equip(dados: Dictionary, _destino_slot: String) -> void:

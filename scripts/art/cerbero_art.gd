@@ -1,6 +1,10 @@
 class_name CerberoArt
 extends RefCounted
-## Pixel art do Cérberus da Caverna: 32x32, três cabeças de cores distintas.
+## Pixel art do Cérberus da Caverna (Chefe do Andar 1): sprites 112x112 frente e costas
+## em Nearest, com fallback procedural preservado.
+
+const CAMINHO_FRENTE := "res://sprites/enemies/cerberus_boss.png"
+const CAMINHO_COSTAS := "res://sprites/enemies/cerberus_boss_back.png"
 
 const C_PELO := Color(0.170, 0.140, 0.150)
 const C_PELO_CLARO := Color(0.270, 0.215, 0.205)
@@ -12,8 +16,50 @@ const C_OLHO := Color(1.000, 0.760, 0.240)
 const C_DENTE := Color(0.900, 0.880, 0.790)
 const C_OSSO := Color(0.620, 0.580, 0.500)
 
+static var _cache_frente: Texture2D = null
+static var _cache_costas: Texture2D = null
 
-static func gerar() -> ImageTexture:
+
+static func _carregar_png(caminho: String) -> Texture2D:
+    if ResourceLoader.exists(caminho):
+        var res := ResourceLoader.load(caminho)
+        if res is Texture2D:
+            return res as Texture2D
+    var abs_p := ProjectSettings.globalize_path(caminho)
+    if FileAccess.file_exists(abs_p):
+        var img := Image.load_from_file(abs_p)
+        if img != null and not img.is_empty():
+            return ImageTexture.create_from_image(img)
+    return null
+
+
+static func flip_h_para_direcao(dir_x: int) -> bool:
+    # cerberus_boss.png olha naturalmente para a direita (+1)
+    return dir_x < 0
+
+
+static func gerar() -> Texture2D:
+    if _cache_frente != null:
+        return _cache_frente
+    var tex := _carregar_png(CAMINHO_FRENTE)
+    if tex != null:
+        _cache_frente = tex
+        return _cache_frente
+    _cache_frente = _gerar_procedural()
+    return _cache_frente
+
+
+static func gerar_costas() -> Texture2D:
+    if _cache_costas != null:
+        return _cache_costas
+    var tex := _carregar_png(CAMINHO_COSTAS)
+    if tex != null:
+        _cache_costas = tex
+        return _cache_costas
+    return gerar()
+
+
+static func _gerar_procedural() -> ImageTexture:
     var img := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
     img.fill(Color(0, 0, 0, 0))
     _rect(img, 7, 16, 18, 9, C_PELO)

@@ -269,8 +269,12 @@ func escolher_melhor_parte_auto() -> Dictionary:
             var tipo := String(parte.get("tipo", ""))
             var letal := 0
             if tipo == "tronco" or (tipo == "cabeca" and e.variante != "cerbero"):
-                letal = 2
-            elif tipo == "cabeca":
+                var def_auto := multiplicador_defesa_anatomica(e, id_parte)
+                if float(def_auto.get("mult", 1.0)) < 0.99:
+                    letal = 0
+                else:
+                    letal = 2
+            elif tipo == "cabeca" or (e.variante == "hobgoblin" and tipo == "braco"):
                 letal = 1
             var hp_parte := float(parte.get("hp", 0.0))
             var supera := false
@@ -438,7 +442,9 @@ func habilidade(indice: int, parte_id: String) -> Dictionary:
                 var id_tr := alvo_e.id_tronco()
                 var parte_tr: Dictionary = alvo_e.parte(id_tr)
                 if not parte_tr.is_empty():
-                    parte_tr["hp"] = maxf(0.0, float(parte_tr.get("hp", 0.0)) - dano_sombrio)
+                    var def_pr := multiplicador_defesa_anatomica(alvo_e, id_tr)
+                    var dano_tr := maxf(1.0, roundf(dano_sombrio * float(def_pr.get("mult", 1.0))))
+                    parte_tr["hp"] = maxf(0.0, float(parte_tr.get("hp", 0.0)) - dano_tr)
                     alvo_e.partes[id_tr] = parte_tr
                     if float(parte_tr["hp"]) <= 0.0:
                         _matar(alvo_e, "prece profana")
@@ -532,8 +538,9 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
             fator = 0.85
     var p: PlayerCharacter = run.player
     var mult_alvo := multiplicador
-    if e.variante == "cerbero" and parte_id == "corpo" and corpo_vulneravel(e):
-        mult_alvo *= 1.5
+    var def_anat := multiplicador_defesa_anatomica(e, parte_id)
+    var mult_def_anat := float(def_anat.get("mult", 1.0))
+    mult_alvo *= mult_def_anat
     if p.tem_passiva("Impacto Pesado") and (tipo == "braco" or tipo == "pernas" or tipo == "mao"):
         mult_alvo *= 1.0 + 0.30 * EssenciaDB.extracao("hobgoblin", p)
     var critico := false
@@ -549,7 +556,12 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
     var real := maxf(1.0, roundf(dano * fator * mult_alvo * rng.randf_range(0.94, 1.06)))
     parte["hp"] = maxf(0.0, float(parte.get("hp", 0.0)) - real)
     e.partes[parte_id] = parte
-    registrar("%s %s (-%d%s)." % [verbo, String(parte.get("nome", "o corpo")), roundi(real), " CRÍTICO" if critico else ""])
+    var tag_def := ""
+    if mult_def_anat < 0.99:
+        tag_def = " [RESISTIDO -%d%%]" % roundi((1.0 - mult_def_anat) * 100.0)
+    elif mult_def_anat > 1.01:
+        tag_def = " [VULNERÁVEL +%d%%]" % roundi((mult_def_anat - 1.0) * 100.0)
+    registrar("%s %s (-%d%s)%s." % [verbo, String(parte.get("nome", "o corpo")), roundi(real), " CRÍTICO" if critico else "", tag_def])
     if critico and crit_sang and e.vivo:
         if rng.randf() < 0.5:
             e.sangramento_turnos = maxi(e.sangramento_turnos, 3)
@@ -567,6 +579,12 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
         if e.telegrafo.get("parte", "") == parte_id:
             e.telegrafo.clear()
             registrar("O golpe telegrafado se desfaz com o membro cortado!")
+        if e.variante == "hobgoblin" and tipo == "braco":
+            var br_rest := bracos_hobgoblin_ativos(e)
+            if br_rest == 0:
+                registrar("GUARDA QUEBRADA! O Tronco do Hobgoblin perdeu toda a armadura física!")
+            else:
+                registrar("A guarda do Hobgoblin cede (resistência do Tronco caiu para -25%).")
     var matou := false
     if cortou and e.variante == "cerbero":
         if tipo == "tronco":
@@ -575,6 +593,8 @@ func _resolver_golpe(e: Inimigo, parte_id: String, dano: float, modo: String, mu
         elif tipo == "cabeca":
             e.regeneracao[parte_id] = 2
             registrar("%s CORTADA — Regenera em 2t" % String(parte.get("nome", "Cabeça")))
+            if cabecas_cerbero_ativas(e) == 0:
+                registrar("COURAÇA ROMPIDA! Todas as 3 cabeças neutralizadas — o Corpo do Cérbero está VULNERÁVEL (+50% dano)!")
     elif cortou and (tipo == "cabeca" or tipo == "tronco"):
         matou = true
         _matar(e, String(parte.get("nome", "corpo")))
@@ -1178,17 +1198,71 @@ func resumo_partes(e: Inimigo) -> Array[Dictionary]:
         lista.append(e.partes[chave])
     return lista
 
-# ---------------------------------------------------------------- Cérberus
+# ---------------------------------------------------------------- Defesa Anatômica (Hobgoblin & Cérberus)
 
-func corpo_vulneravel(e: Inimigo) -> bool:
-    if e == null:
-        return false
-    var cabecas_cortadas := true
+func bracos_hobgoblin_ativos(e: Inimigo) -> int:
+    if e == null or e.variante != "hobgoblin":
+        return 0
+    var ativos := 0
+    if e.parte_viva("braco_clava"):
+        ativos += 1
+    if e.parte_viva("braco_escudo"):
+        ativos += 1
+    return ativos
+
+
+func cabecas_cerbero_ativas(e: Inimigo) -> int:
+    if e == null or e.variante != "cerbero":
+        return 0
+    var ativas := 0
     for id in CerberoDB.CABECAS:
         if e.parte_viva(id):
-            cabecas_cortadas = false
-            break
-    return cabecas_cortadas or e.parte_cortada("patas")
+            ativas += 1
+    return ativas
+
+
+func multiplicador_defesa_anatomica(e: Inimigo, parte_id: String) -> Dictionary:
+    if e == null:
+        return {"mult": 1.0, "tag": "", "dica": ""}
+    if e.variante == "hobgoblin" and parte_id == "tronco":
+        var br := bracos_hobgoblin_ativos(e)
+        if br >= 2:
+            return {
+                "mult": 0.50,
+                "tag": "[-50%]",
+                "dica": "Armadura de Guarda (-50% dano): corte os braços para romper a proteção do Tronco.",
+            }
+        if br == 1:
+            return {
+                "mult": 0.75,
+                "tag": "[-25%]",
+                "dica": "Guarda Parcial (-25% dano): corte o braço restante para expor o Tronco.",
+            }
+        return {
+            "mult": 1.0,
+            "tag": "",
+            "dica": "Tronco exposto (sem braços intactos — dano físico integral).",
+        }
+    if e.variante == "cerbero" and parte_id == "corpo":
+        var cab := cabecas_cerbero_ativas(e)
+        if cab > 0:
+            return {
+                "mult": 0.50,
+                "tag": "[-50%]",
+                "dica": "Couraça das 3 Cabeças (-50%% dano · %d/3 cabeças ativas): neutralize todas as 3 cabeças ao mesmo tempo!" % cab,
+            }
+        return {
+            "mult": 1.50,
+            "tag": "[+50%]",
+            "dica": "VULNERÁVEL (+50% dano)! Todas as 3 cabeças neutralizadas — ataque o Corpo agora!",
+        }
+    return {"mult": 1.0, "tag": "", "dica": ""}
+
+
+func corpo_vulneravel(e: Inimigo) -> bool:
+    if e == null or e.variante != "cerbero":
+        return false
+    return cabecas_cerbero_ativas(e) == 0
 
 
 func _telegrafo_cerbero(e: Inimigo) -> Dictionary:

@@ -100,22 +100,22 @@ const DEFS := {
     # Equipamentos dropados por monstros do Andar 1
     "adaga_enferrujada": {
         "nome": "Adaga Enferrujada", "tipo": "arma", "slot": "mao_principal", "peso": 0.8, "maos": 1,
-        "durabilidade_max": 36, "valor_ouro": 22,
+        "durabilidade_max": 36, "valor_ouro": 22, "sucata": true,
         "aptidao": {"atributo": "AGI", "valor": 3}, "descricao": "Lâmina corroída de goblin comum.",
     },
     "espada_curta_lascada": {
         "nome": "Espada Curta Lascada", "tipo": "arma", "slot": "mao_principal", "peso": 1.8, "maos": 1,
-        "durabilidade_max": 42, "valor_ouro": 30,
+        "durabilidade_max": 42, "valor_ouro": 30, "sucata": true,
         "aptidao": {"atributo": "FOR", "valor": 4}, "descricao": "Fio denteado, mas ainda corta carne.",
     },
     "arco_curto_gasto": {
         "nome": "Arco Curto Gasto", "tipo": "arma", "slot": "mao_principal", "peso": 1.7, "maos": 2,
-        "durabilidade_max": 40, "valor_ouro": 36,
+        "durabilidade_max": 40, "valor_ouro": 36, "sucata": true,
         "aptidao": {"atributo": "AGI", "valor": 4}, "descricao": "Madeira ressecada. Ocupa as duas mãos.",
     },
     "adaga_leve": {
         "nome": "Adaga Leve", "tipo": "arma", "slot": "mao_principal", "peso": 0.6, "maos": 1,
-        "durabilidade_max": 44, "valor_ouro": 32,
+        "durabilidade_max": 44, "valor_ouro": 32, "sucata": true,
         "aptidao": {"atributo": "AGI", "valor": 4}, "descricao": "Lâmina secundária dos arqueiros goblins.",
     },
     "couro_remendado": {
@@ -171,11 +171,11 @@ const DEFS := {
         "descricao": "Especiarias raras da cidade. Ao assar carne na fogueira, corta em mais 50% a perda de Sanidade e bloqueia vômito por nojo.",
     },
     "pedra_magica_pequena": {
-        "nome": "Pedra Mágica Pequena", "tipo": "tesouro", "peso": 0.2, "empilhavel": true, "valor_ouro": 15,
+        "nome": "Pedra Mágica Pequena", "tipo": "tesouro", "peso": 0.2, "empilhavel": true, "valor_ouro": 15, "sucata": true,
         "descricao": "Lasca luminosa pequena. Vale ouro na cidade.",
     },
     "pedra_magica": {
-        "nome": "Pedra Mágica", "tipo": "tesouro", "peso": 0.3, "empilhavel": true, "valor_ouro": 30,
+        "nome": "Pedra Mágica", "tipo": "tesouro", "peso": 0.3, "empilhavel": true, "valor_ouro": 30, "sucata": true,
         "descricao": "Fragmento luminoso. Vale ouro na cidade.",
     },
     "pedra_magica_media": {
@@ -330,6 +330,44 @@ static func nome_raridade(rar: String) -> String:
 
 static func cor_raridade(id: String) -> Color:
     return CORES_RARIDADE.get(raridade(id), CORES_RARIDADE["comum"])
+
+
+## Filtragem segura para "Vender Sucata": retorna true APENAS para sucata/espólio comum
+## ou comida estragada (1 gold), protegendo estritamente itens úteis, raros, favoritos,
+## equipados, não-identificados, de missão, médicos, comidas frescas/rações, tochas, giz e essências.
+static func eh_sucata_vendavel(entrada: Dictionary) -> bool:
+    if entrada.is_empty():
+        return false
+    var id := String(entrada.get("id", ""))
+    if id == "":
+        return false
+    # Proteções estritas prioritárias
+    if bool(entrada.get("equipado", false)) or bool(entrada.get("favorito", false)) or bool(entrada.get("missao", false)):
+        return false
+    if not bool(entrada.get("identificado", true)) or id == "item_desconhecido":
+        return false
+    if nomeado(id):
+        return false
+    var t := tipo(id)
+    if t in ["tocha", "oleo", "bandagem", "pocao", "giz", "mapa", "tempero", "frasco", "essencia_guardada", "essencia", "desconhecido", "missao"]:
+        return false
+    if id in ["tocha", "oleo_tocha", "bandagem", "pocao", "giz", "tempero_caro", "mapa_cadaver", "frasco_essencia", "essencia_guardada"]:
+        return false
+    if id.find("chave") >= 0 or id.find("catalisador") >= 0:
+        return false
+    # Comidas: protege estritamente comidas frescas/passadas/rações; libera APENAS carne/comida podre (Estragada = 1 gold)
+    if FoodDB.eh_comida(id):
+        return String(entrada.get("estado", "Fresca")) == "Estragada"
+    # Protege qualquer raridade superior a Comum (Incomum/Verde, Raro/Azul, Épico/Roxo, Lendário/Laranja, Nomeado)
+    var rar := String(entrada.get("raridade", raridade(id))).to_lower()
+    if rar != "comum":
+        return false
+    # Elegíveis: marcados como sucata/espólio ou tesouro comum de venda
+    if bool(entrada.get("sucata", false)) or bool(dados(id).get("sucata", false)):
+        return true
+    if t in ["sucata", "espolio", "tesouro"]:
+        return true
+    return false
 
 
 static func sigla_item(id: String) -> String:
