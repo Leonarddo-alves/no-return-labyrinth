@@ -529,12 +529,12 @@ func _atualizar_party_strip(run) -> void:
         var ativo: bool = m == run.player
         var vivo: bool = m.esta_vivo()
         var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
-        b.text = "%d %d%%" % [i + 1, hp_pct] if vivo else "%d †" % (i + 1)
+        b.text = "%d" % (i + 1) if vivo else "%d†" % (i + 1)
         b.icon = CharacterArt.textura_classe(m.classe_id)
         b.expand_icon = true
         b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
         b.disabled = not vivo
-        b.tooltip_text = "[%d] %s (%s) · HP %d/%d" % [i + 1, m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo())]
+        b.tooltip_text = "[%d] %s (%s) · HP %d/%d (%d%%)" % [i + 1, m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo()), hp_pct]
         if not vivo:
             b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.08, 0.05, 0.05, 0.85), Color(0.32, 0.16, 0.16)))
         elif ativo:
