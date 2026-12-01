@@ -13,6 +13,7 @@ extends Node2D
 @onready var faiscas: CPUParticles2D = $Faiscas
 @onready var fumaca: CPUParticles2D = $Fumaca
 @onready var luz: PointLight2D = $LuzFogo
+@onready var som_fogo: AudioStreamPlayer2D = get_node_or_null("SomFogo") as AudioStreamPlayer2D
 
 static var _mat_aditivo: CanvasItemMaterial
 static var _tex_glow_suave: ImageTexture
@@ -52,6 +53,16 @@ func _aplicar_visual() -> void:
 	var eh_fog := estilo == "fogueira" or estilo == "chama_fogueira"
 	var mat_add := _material_aditivo()
 	var tex_glow := _textura_glow()
+
+	# 0. Áudio espacial de crepitar da chama (AudioStreamPlayer2D no barramento SFX)
+	if som_fogo != null:
+		som_fogo.bus = "SFX"
+		som_fogo.volume_db = -13.0 if eh_fog else -19.0
+		som_fogo.max_distance = 360.0 if eh_fog else 240.0
+		if som_fogo.stream is AudioStreamWAV:
+			(som_fogo.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		if not som_fogo.playing:
+			som_fogo.play()
 
 	# 1. Luz dinâmica quente com flicker suave no chão ao redor
 	if luz != null:

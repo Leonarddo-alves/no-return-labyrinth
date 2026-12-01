@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/animated_fire.gd" id="1_fire"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/fire_loop.wav" id="2_fire_sfx"]
 
 [node name="AnimatedFire" type="Node2D"]
 script = ExtResource("1_fire")
@@ -15,3 +16,11 @@ z_index = 2
 z_index = 3
 
 [node name="LuzFogo" type="PointLight2D" parent="."]
+
+[node name="SomFogo" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("2_fire_sfx")
+volume_db = -14.0
+autoplay = true
+max_distance = 320.0
+attenuation = 1.8
+bus = &"SFX"
