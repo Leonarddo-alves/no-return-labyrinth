@@ -83,6 +83,7 @@ func _ready() -> void:
 	_conectar_areas()
 	_sincronizar_seguidores(true)
 	_atualizar_hud()
+	AudioManager.play_music("tavern_ambience", -5.0)
 	_atualizar_beacon_tutorial()
 	_tutorial = CENA_TUTORIAL.instantiate() as TutorialOverlay
 	add_child(_tutorial)

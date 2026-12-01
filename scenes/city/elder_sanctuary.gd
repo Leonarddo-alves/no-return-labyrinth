@@ -100,6 +100,7 @@ func _ready() -> void:
 	_conectar_areas()
 	_aplicar_classe_santuario(classe_ref)
 	_atualizar_hud()
+	AudioManager.play_music("sanctuary_ambience", -5.0)
 	var d := ElderArt.dados(_classe_atual)
 	_mostrar_mensagem("Você entrou no %s. Aproxime-se do %s e pressione E." % [
 		String(d.get("titulo", "Santuário")),

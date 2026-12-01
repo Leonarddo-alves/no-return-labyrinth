@@ -28,6 +28,7 @@ func _ready() -> void:
 	_montar_titulo_e_botoes()
 	_montar_modal_config()
 	_atualizar_botao_continuar()
+	AudioManager.play_music("main_theme", -4.0)
 
 
 func _montar_fundo() -> void:

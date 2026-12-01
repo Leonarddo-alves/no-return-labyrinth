@@ -28,6 +28,7 @@ func _ready() -> void:
 	_montar_fundo()
 	_montar_conteudo()
 	_atualizar_resumo()
+	AudioManager.play_music("main_theme", -4.0)
 
 
 func _montar_fundo() -> void:

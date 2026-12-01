@@ -561,13 +561,15 @@ func _ao_clicar_parte(indice: int, chave: String) -> void:
 
 func _consumir_resultado(indice: int, chave: String, resultado: Dictionary, modo_exec: String = "ataque") -> void:
     if not bool(resultado.get("ok", false)):
+        AudioManager.play_sfx("ui_error", false, -4.5)
         _logar(String(resultado.get("texto", "")))
         _cancelar_modo()
         _atualizar()
         return
     if indice >= 0:
         _animar_ataque_jogador()
-        AudioManager.tocar_ataque(bool(resultado.get("acertou", false)), bool(resultado.get("critico", false)), bool(resultado.get("cortou", false)))
+        var cid_atq: String = String(_estado.jogador.classe_id) if (_estado != null and _estado.jogador != null) else "guerreiro"
+        AudioManager.tocar_ataque_classe(cid_atq, bool(resultado.get("acertou", false)), bool(resultado.get("critico", false)), bool(resultado.get("cortou", false)), modo_exec == "habilidade")
     if bool(resultado.get("acertou", false)):
         var dano := float(resultado.get("dano", 0.0))
         var critico := bool(resultado.get("critico", false))
@@ -605,6 +607,10 @@ func _emitir_morte(e) -> void:
     if e == null or _mortos_emitidos.has(e):
         return
     _mortos_emitidos.append(e)
+    if e.variante == "cerbero" or e.variante == "wyvern_noturno":
+        AudioManager.play_sfx("boss_roar", false, -1.5)
+    else:
+        AudioManager.play_sfx("enemy_death", true, -2.5)
     inimigo_morto.emit(e)
 
 

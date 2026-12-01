@@ -343,7 +343,7 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 	_tocar("andar_" + _nome_direcao(dir))
 	var am_p := get_node_or_null("/root/AudioManager")
 	if am_p != null:
-		am_p.tocar_passo()
+		am_p.tocar_passo_bioma(_mapa.bioma if _mapa != null else "pedra")
 	var alvo := _mapa.celula_para_mundo(celula)
 	var tw := create_tween()
 	_tween_mov = tw

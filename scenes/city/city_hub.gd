@@ -134,6 +134,7 @@ func _ready() -> void:
 	_sincronizar_seguidores(true)
 	_sincronizar_kaelen_tutorial()
 	_atualizar_hud()
+	AudioManager.play_music("city_hub", -5.0)
 	if not RunState.tutorial_concluido:
 		_mostrar_mensagem("Ancião Kaelen aguarda no centro da praça [E] para iniciar sua preparação.")
 	else:
@@ -1593,6 +1594,7 @@ func _coletar_essencia_treino() -> void:
 		_tutorial.notificar_acao("essencia_coletada")
 	_sincronizar_kaelen_tutorial()
 	_atualizar_hud()
+	AudioManager.play_music("city_hub", -5.0)
 	_atualizar_prompt()
 	_sincronizar_tutorial_undertale()
 	_mostrar_mensagem("Essência absorvida! Agora visite o XAMÃ DAS ESSÊNCIAS [E] logo acima para aprender a extraí-la.")

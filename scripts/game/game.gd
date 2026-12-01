@@ -111,6 +111,7 @@ func _ready() -> void:
 				RunState.clock.turno = 12 # 06:00 — Neblina Matinal
 	_iniciar_caverna()
 	hud.configurar_minimapa(mapa, RunState)
+	AudioManager.play_music("forest_ambience" if (mapa != null and mapa.bioma == "floresta") else "cave_ambience", -5.0)
 
 	tela_fim.reiniciar.connect(_reiniciar)
 	tela_fim.voltar_menu.connect(_voltar_menu)
@@ -1222,6 +1223,16 @@ func _iniciar_batalha(inimigo: Inimigo, iniciativa_jogador: bool) -> void:
 	_prompt.visible = false
 	hud.visible = false
 	batalha.abrir(_batalha_estado)
+	var tem_chefe := false
+	for e_b in lista:
+		if e_b != null and (e_b.variante == "cerbero" or e_b.variante == "wyvern_noturno"):
+			tem_chefe = true
+			break
+	if tem_chefe:
+		AudioManager.play_sfx("boss_roar", false, -1.5)
+		AudioManager.play_music("boss_battle", -3.0, 0.45)
+	else:
+		AudioManager.play_music("battle_theme", -4.0, 0.45)
 	hud.registrar_evento(_batalha_estado.iniciativa_texto)
 	hud.atualizar(RunState)
 
@@ -1245,6 +1256,7 @@ func _registrar_morte_batalha(inimigo: Inimigo) -> void:
 			else:
 				hud.registrar_evento("+1 XP — criatura já conhecida.")
 			if int(res_m.get("niveis", 0)) > 0:
+				AudioManager.play_sfx("level_up", false, -1.5)
 				hud.registrar_evento("✦ LEVEL UP! Você subiu para o Nível %d (+2 pts) — distribua na Ficha [I / TAB]!" % membro.nivel)
 				_mostrar_banner("LEVEL UP — NÍVEL %d" % membro.nivel, "+2 pontos de atributo disponíveis! Abra a Ficha [I / TAB].", 2.8)
 		elif int(res_m.get("niveis", 0)) > 0:
@@ -1277,6 +1289,7 @@ func _batalha_encerrada(resultado: String) -> void:
 	var estado := _batalha_estado
 	_batalha_estado = null
 	hud.visible = true
+	AudioManager.play_music("forest_ambience" if (mapa != null and mapa.bioma == "floresta") else "cave_ambience", -5.0, 0.7)
 	var eventos: Dictionary = {}
 	if resultado != "morte":
 		var rondas := maxi(1, estado.turno)
