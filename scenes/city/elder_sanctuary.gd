@@ -8,8 +8,8 @@ const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const LIMITES_SANTUARIO := Rect2(26.0, 26.0, 1388.0, 752.0)
 const POS_INICIAL_JOGADOR := Vector2(720.0, 686.0)
-const BASE_Y_ANCIAO := -26.0
-const ESCALA_ANCIAO := 0.64
+const BASE_Y_ANCIAO := -13.0
+const ESCALA_ANCIAO := 1.25
 
 ## Multiplicador de escala somente para o Ancião (ajuste no Inspetor, ex: 1.75 ou 2.0)
 @export var escala_anciao: float = 1.75

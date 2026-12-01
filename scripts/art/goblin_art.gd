@@ -21,15 +21,17 @@ const CAMINHOS_COSTAS := {
 
 ## true = arte frontal original olha/aponta para a esquerda; false = para a direita.
 const OLHA_ESQUERDA_PADRAO := {
-    "comum": true,
+    "comum": false,
     "arqueiro": false,
-    "cacador": true,
-    "xama": true,
-    "hobgoblin": true,
+    "cacador": false,
+    "xama": false,
+    "hobgoblin": false,
 }
 
 static var _cache_frente: Dictionary = {}
 static var _cache_costas: Dictionary = {}
+static var _cache_sheet_frente: Dictionary = {}
+static var _cache_sheet_costas: Dictionary = {}
 
 const C_PELE := Color(0.380, 0.520, 0.300)
 const C_PELE_ESCURA := Color(0.235, 0.335, 0.190)
@@ -63,7 +65,7 @@ static func flip_h_para_direcao(variante: String, dir_x: int) -> bool:
     return false
 
 
-static func _carregar_textura(caminho: String) -> ImageTexture:
+static func _carregar_imagem(caminho: String) -> Image:
     var img: Image = null
     if ResourceLoader.exists(caminho):
         var res := ResourceLoader.load(caminho)
@@ -83,15 +85,50 @@ static func _carregar_textura(caminho: String) -> ImageTexture:
         img.decompress()
     if img.get_format() != Image.FORMAT_RGBA8:
         img.convert(Image.FORMAT_RGBA8)
+    return img
+
+
+static func _primeiro_quadro(img: Image) -> ImageTexture:
+    var w := img.get_width()
+    var h := img.get_height()
+    if h > 0 and w >= h * 2 and (w % h == 0):
+        var sub := Image.create_empty(h, h, false, Image.FORMAT_RGBA8)
+        sub.blit_rect(img, Rect2i(0, 0, h, h), Vector2i.ZERO)
+        return ImageTexture.create_from_image(sub)
     return ImageTexture.create_from_image(img)
+
+
+static func gerar_sheet(variante: String) -> ImageTexture:
+    var v := normalizar_variante(variante)
+    if _cache_sheet_frente.has(v):
+        return _cache_sheet_frente[v] as ImageTexture
+    var img := _carregar_imagem(String(CAMINHOS_FRENTE[v]))
+    if img != null:
+        var tex := ImageTexture.create_from_image(img)
+        _cache_sheet_frente[v] = tex
+        return tex
+    return _gerar_procedural(v)
+
+
+static func gerar_sheet_costas(variante: String) -> ImageTexture:
+    var v := normalizar_variante(variante)
+    if _cache_sheet_costas.has(v):
+        return _cache_sheet_costas[v] as ImageTexture
+    var img := _carregar_imagem(String(CAMINHOS_COSTAS[v]))
+    if img != null:
+        var tex := ImageTexture.create_from_image(img)
+        _cache_sheet_costas[v] = tex
+        return tex
+    return gerar_sheet(v)
 
 
 static func gerar(variante: String) -> ImageTexture:
     var v := normalizar_variante(variante)
     if _cache_frente.has(v):
         return _cache_frente[v] as ImageTexture
-    var tex := _carregar_textura(String(CAMINHOS_FRENTE[v]))
-    if tex != null:
+    var img := _carregar_imagem(String(CAMINHOS_FRENTE[v]))
+    if img != null:
+        var tex := _primeiro_quadro(img)
         _cache_frente[v] = tex
         return tex
     return _gerar_procedural(v)
@@ -101,8 +138,9 @@ static func gerar_costas(variante: String) -> ImageTexture:
     var v := normalizar_variante(variante)
     if _cache_costas.has(v):
         return _cache_costas[v] as ImageTexture
-    var tex := _carregar_textura(String(CAMINHOS_COSTAS[v]))
-    if tex != null:
+    var img := _carregar_imagem(String(CAMINHOS_COSTAS[v]))
+    if img != null:
+        var tex := _primeiro_quadro(img)
         _cache_costas[v] = tex
         return tex
     return gerar(v)

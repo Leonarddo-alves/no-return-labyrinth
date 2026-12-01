@@ -1,29 +1,34 @@
 class_name FlorestaArt
 extends RefCounted
 ## Pixel art do Andar 2 ("Floresta Sombria"):
-## - Carrega os sprites de res://sprites/enemies/map_2/ com recorte de fundo branco por flood-fill
-## - Sprites procedurais para Lobo Cinzento e Javali de Espinhos
+## - Carrega os spritesheets PNG transparentes animados (4 frames) de res://sprites/enemies/map_2/
 ## - Texturas de chão da floresta, copa densa das árvores, POIs (Pedestal, Carcaça, Fonte, Esqueleto, Armadilha de Urso)
 ## - Ícones 16x16 de horário (Neblina, Dia, Crepúsculo, Noite) para o HUD.
 
 const CAMINHOS_FRENTE := {
-	"wyvern_noturno": "res://sprites/enemies/map_2/wyvern.jpg",
-	"predador_lunar": "res://sprites/enemies/map_2/werewolf.jpg",
-	"espectro_bosque": "res://sprites/enemies/map_2/Woodland_Specter.jpg",
-	"cacador_sem_rosto": "res://sprites/enemies/map_2/Faceless_Hunter.jpg",
-	"ente_jovem": "res://sprites/enemies/map_2/Young_Treant.jpg",
+	"wyvern_noturno": "res://sprites/enemies/map_2/wyvern.png",
+	"predador_lunar": "res://sprites/enemies/map_2/werewolf.png",
+	"espectro_bosque": "res://sprites/enemies/map_2/Woodland_Specter.png",
+	"cacador_sem_rosto": "res://sprites/enemies/map_2/Faceless_Hunter.png",
+	"ente_jovem": "res://sprites/enemies/map_2/Young_Treant.png",
+	"lobo_cinzento": "res://sprites/enemies/map_2/grey_wolf.png",
+	"javali_espinhos": "res://sprites/enemies/map_2/thorn_boar.png",
 }
 
 const CAMINHOS_COSTAS := {
-	"wyvern_noturno": "res://sprites/enemies/map_2/Wyvern_back.jpg",
-	"predador_lunar": "res://sprites/enemies/map_2/werewolf_back.jpg",
-	"espectro_bosque": "res://sprites/enemies/map_2/Woodland_Specter_back.jpg",
-	"cacador_sem_rosto": "res://sprites/enemies/map_2/Faceless_Hunter_back.jpg",
-	"ente_jovem": "res://sprites/enemies/map_2/Young_Treant_back.jpg",
+	"wyvern_noturno": "res://sprites/enemies/map_2/wyvern_back.png",
+	"predador_lunar": "res://sprites/enemies/map_2/werewolf_back.png",
+	"espectro_bosque": "res://sprites/enemies/map_2/Woodland_Specter_back.png",
+	"cacador_sem_rosto": "res://sprites/enemies/map_2/Faceless_Hunter_back.png",
+	"ente_jovem": "res://sprites/enemies/map_2/Young_Treant_back.png",
+	"lobo_cinzento": "res://sprites/enemies/map_2/grey_wolf_back.png",
+	"javali_espinhos": "res://sprites/enemies/map_2/thorn_boar_back.png",
 }
 
 static var _cache_frente: Dictionary = {}
 static var _cache_costas: Dictionary = {}
+static var _cache_sheet_frente: Dictionary = {}
+static var _cache_sheet_costas: Dictionary = {}
 static var _cache_pois: Dictionary = {}
 static var _cache_clima: Dictionary = {}
 
@@ -32,13 +37,70 @@ static func flip_h_para_direcao(_variante: String, dir_x: int) -> bool:
 	return dir_x < 0
 
 
+static func _carregar_imagem_png(caminho: String) -> Image:
+	var img: Image = null
+	if ResourceLoader.exists(caminho):
+		var res := ResourceLoader.load(caminho)
+		if res is Texture2D:
+			img = (res as Texture2D).get_image()
+	if img == null or img.is_empty():
+		var abs_p := ProjectSettings.globalize_path(caminho)
+		if FileAccess.file_exists(abs_p):
+			img = Image.load_from_file(abs_p)
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+static func _primeiro_quadro(img: Image) -> ImageTexture:
+	var w := img.get_width()
+	var h := img.get_height()
+	if h > 0 and w >= h * 2 and (w % h == 0):
+		var sub := Image.create_empty(h, h, false, Image.FORMAT_RGBA8)
+		sub.blit_rect(img, Rect2i(0, 0, h, h), Vector2i.ZERO)
+		return ImageTexture.create_from_image(sub)
+	return ImageTexture.create_from_image(img)
+
+
+static func gerar_sheet(variante: String) -> Texture2D:
+	if _cache_sheet_frente.has(variante):
+		return _cache_sheet_frente[variante] as Texture2D
+	if CAMINHOS_FRENTE.has(variante):
+		var img := _carregar_imagem_png(String(CAMINHOS_FRENTE[variante]))
+		if img != null:
+			var tex := ImageTexture.create_from_image(img)
+			_cache_sheet_frente[variante] = tex
+			return tex
+	var proc := _gerar_procedural(variante, false)
+	_cache_sheet_frente[variante] = proc
+	return proc
+
+
+static func gerar_sheet_costas(variante: String) -> Texture2D:
+	if _cache_sheet_costas.has(variante):
+		return _cache_sheet_costas[variante] as Texture2D
+	if CAMINHOS_COSTAS.has(variante):
+		var img := _carregar_imagem_png(String(CAMINHOS_COSTAS[variante]))
+		if img != null:
+			var tex := ImageTexture.create_from_image(img)
+			_cache_sheet_costas[variante] = tex
+			return tex
+	var proc := _gerar_procedural(variante, true)
+	_cache_sheet_costas[variante] = proc
+	return proc
+
+
 static func gerar(variante: String) -> Texture2D:
 	if _cache_frente.has(variante):
 		return _cache_frente[variante] as Texture2D
 	if CAMINHOS_FRENTE.has(variante):
-		var tam := 112 if variante == "wyvern_noturno" else (96 if variante == "cacador_sem_rosto" or variante == "predador_lunar" else 88)
-		var tex := _carregar_recortado(String(CAMINHOS_FRENTE[variante]), tam)
-		if tex != null:
+		var img := _carregar_imagem_png(String(CAMINHOS_FRENTE[variante]))
+		if img != null:
+			var tex := _primeiro_quadro(img)
 			_cache_frente[variante] = tex
 			return tex
 	var proc := _gerar_procedural(variante, false)
@@ -50,95 +112,14 @@ static func gerar_costas(variante: String) -> Texture2D:
 	if _cache_costas.has(variante):
 		return _cache_costas[variante] as Texture2D
 	if CAMINHOS_COSTAS.has(variante):
-		var tam := 112 if variante == "wyvern_noturno" else (96 if variante == "cacador_sem_rosto" or variante == "predador_lunar" else 88)
-		var tex := _carregar_recortado(String(CAMINHOS_COSTAS[variante]), tam)
-		if tex != null:
+		var img := _carregar_imagem_png(String(CAMINHOS_COSTAS[variante]))
+		if img != null:
+			var tex := _primeiro_quadro(img)
 			_cache_costas[variante] = tex
 			return tex
 	var proc := _gerar_procedural(variante, true)
 	_cache_costas[variante] = proc
 	return proc
-
-
-static func _carregar_recortado(caminho: String, tamanho_alvo: int) -> Texture2D:
-	var img: Image = null
-	var abs_p := ProjectSettings.globalize_path(caminho)
-	if FileAccess.file_exists(abs_p):
-		img = Image.load_from_file(abs_p)
-	elif ResourceLoader.exists(caminho):
-		var res := ResourceLoader.load(caminho)
-		if res is Texture2D:
-			img = (res as Texture2D).get_image()
-	if img == null or img.is_empty():
-		return null
-	img.convert(Image.FORMAT_RGBA8)
-	# Reduz primeiro com NEAREST para tamanho pixel-art gerenciável antes do flood-fill (rápido e nítido)
-	var lado_proc := clampi(tamanho_alvo * 2, 128, 256)
-	if img.get_width() > lado_proc or img.get_height() > lado_proc:
-		img.resize(lado_proc, lado_proc, Image.INTERPOLATE_NEAREST)
-	_remover_fundo_branco_bordas(img)
-	# Recorta padding transparente mantendo aspecto quadrado centralizado
-	var usado := img.get_used_rect()
-	if usado.size.x > 0 and usado.size.y > 0:
-		var lado := maxi(usado.size.x, usado.size.y)
-		var pad := maxi(2, int(lado * 0.04))
-		var quad := Image.create_empty(lado + pad * 2, lado + pad * 2, false, Image.FORMAT_RGBA8)
-		quad.fill(Color(0, 0, 0, 0))
-		var ox := pad + int((lado - usado.size.x) * 0.5)
-		var oy := pad + int((lado - usado.size.y) * 0.5)
-		quad.blit_rect(img, usado, Vector2i(ox, oy))
-		img = quad
-	if img.get_width() != tamanho_alvo or img.get_height() != tamanho_alvo:
-		img.resize(tamanho_alvo, tamanho_alvo, Image.INTERPOLATE_NEAREST)
-	return ImageTexture.create_from_image(img)
-
-
-static func _remover_fundo_branco_bordas(img: Image) -> void:
-	var w := img.get_width()
-	var h := img.get_height()
-	if w <= 0 or h <= 0:
-		return
-	var visitado := PackedByteArray()
-	visitado.resize(w * h)
-	visitado.fill(0)
-	var fila := PackedInt32Array()
-	var sementes: Array[Vector2i] = [
-		Vector2i(0, 0), Vector2i(w - 1, 0),
-		Vector2i(0, h - 1), Vector2i(w - 1, h - 1),
-		Vector2i(int(w * 0.5), 0), Vector2i(int(w * 0.5), h - 1),
-		Vector2i(0, int(h * 0.5)), Vector2i(w - 1, int(h * 0.5)),
-	]
-	for s: Vector2i in sementes:
-		var idx := s.y * w + s.x
-		if visitado[idx] == 0 and _eh_pixel_fundo_claro(img.get_pixel(s.x, s.y)):
-			visitado[idx] = 1
-			fila.append(idx)
-	var head := 0
-	while head < fila.size():
-		var cur := fila[head]
-		head += 1
-		var cx := cur % w
-		var cy := int(cur / w)
-		img.set_pixel(cx, cy, Color(0, 0, 0, 0))
-		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var nx := cx + d.x
-			var ny := cy + d.y
-			if nx < 0 or ny < 0 or nx >= w or ny >= h:
-				continue
-			var nidx := ny * w + nx
-			if visitado[nidx] != 0:
-				continue
-			if _eh_pixel_fundo_claro(img.get_pixel(nx, ny)):
-				visitado[nidx] = 1
-				fila.append(nidx)
-
-
-static func _eh_pixel_fundo_claro(c: Color) -> bool:
-	if c.a < 0.1:
-		return true
-	var min_rgb := minf(c.r, minf(c.g, c.b))
-	var max_rgb := maxf(c.r, maxf(c.g, c.b))
-	return min_rgb >= 0.80 and (max_rgb - min_rgb) <= 0.14
 
 
 static func _gerar_procedural(variante: String, costas: bool) -> ImageTexture:
@@ -214,12 +195,85 @@ static func _gerar_procedural(variante: String, costas: bool) -> ImageTexture:
 
 # ---------------------------------------------------------------- terreno e árvores da Floresta Sombria
 
+const CAMINHO_TILESET_FLORESTA := "res://sprites/tilesets/forest_tileset.png"
+const TILE_FLORESTA_PX := 32
+const TILESET_FLORESTA_COLS := 8
+
+static var _tileset_floresta_img: Image = null
+static var _tileset_floresta_tentado: bool = false
+
+
+static func _obter_tileset_floresta() -> Image:
+	if _tileset_floresta_tentado:
+		return _tileset_floresta_img
+	_tileset_floresta_tentado = true
+	var img := _carregar_imagem_png(CAMINHO_TILESET_FLORESTA)
+	if img != null and not img.is_empty():
+		_tileset_floresta_img = img
+	return _tileset_floresta_img
+
+
+static func _rect_tile_floresta(idx: int) -> Rect2i:
+	var col := idx % TILESET_FLORESTA_COLS
+	var row := idx / TILESET_FLORESTA_COLS
+	return Rect2i(col * TILE_FLORESTA_PX, row * TILE_FLORESTA_PX, TILE_FLORESTA_PX, TILE_FLORESTA_PX)
+
+
 static func gerar_chao_floresta(mapa: Caverna) -> ImageTexture:
-	var t := Consts.ART_TILE
-	var w := mapa.largura * t
-	var h := mapa.altura * t
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.030, 0.048, 0.036, 1.0))
+	var ts := _obter_tileset_floresta()
+	if ts != null:
+		var t := TILE_FLORESTA_PX
+		var img := Image.create_empty(mapa.largura * t, mapa.altura * t, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.059, 0.106, 0.075, 1.0))
+		for cy in mapa.altura:
+			for cx in mapa.largura:
+				var tipo := mapa.get_celula(Vector2i(cx, cy))
+				if tipo == Caverna.Celula.ROCHA:
+					continue
+				var dist_ped := Vector2(cx, cy).distance_to(Vector2(mapa.pedestal))
+				var em_pedestal := dist_ped <= 3.6
+				var eh_trilha := _eh_trilha_floresta(mapa, Vector2i(cx, cy))
+				var hv := _hash(cx, cy, mapa.semente + 31)
+				var tile_idx := 0
+				if em_pedestal:
+					if dist_ped <= 1.6:
+						tile_idx = 14 # runa antiga no centro do pedestal
+					elif dist_ped >= 2.8:
+						tile_idx = 15 # borda do pedestal
+					else:
+						tile_idx = 12 if (hv % 3 != 0) else 13
+				elif eh_trilha:
+					tile_idx = 8 + (hv % 4) # 8..11 trilhas de terra
+				else:
+					var r := hv % 100
+					if r < 34:
+						tile_idx = 0
+					elif r < 56:
+						tile_idx = 1
+					elif r < 70:
+						tile_idx = 2
+					elif r < 80:
+						tile_idx = 3
+					elif r < 88:
+						tile_idx = 6
+					elif r < 94:
+						tile_idx = 7
+					elif r < 97:
+						tile_idx = 5
+					else:
+						tile_idx = 4
+				var dst := Vector2i(cx * t, cy * t)
+				img.blit_rect(ts, _rect_tile_floresta(tile_idx), dst)
+				if not em_pedestal and not eh_trilha and (hv % 47 == 0):
+					var deco := 28 if (hv % 3 == 0) else (29 if (hv % 3 == 1) else 31)
+					img.blend_rect(ts, _rect_tile_floresta(deco), dst)
+		return ImageTexture.create_from_image(img)
+
+	var t_fb := Consts.ART_TILE
+	var w := mapa.largura * t_fb
+	var h := mapa.altura * t_fb
+	var img_fb := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img_fb.fill(Color(0.030, 0.048, 0.036, 1.0))
 
 	var pal_grama := [
 		Color(0.088, 0.145, 0.086),
@@ -246,10 +300,10 @@ static func gerar_chao_floresta(mapa: Caverna) -> ImageTexture:
 			var dist_ped := Vector2(cx, cy).distance_to(Vector2(mapa.pedestal))
 			var em_pedestal := dist_ped <= 3.6
 			var eh_trilha := _eh_trilha_floresta(mapa, Vector2i(cx, cy))
-			var ox := cx * t
-			var oy := cy * t
-			for py in t:
-				for px in t:
+			var ox := cx * t_fb
+			var oy := cy * t_fb
+			for py in t_fb:
+				for px in t_fb:
 					var hval := _hash(cx * 31 + px, cy * 47 + py, mapa.semente)
 					var cor: Color
 					if em_pedestal:
@@ -266,16 +320,49 @@ static func gerar_chao_floresta(mapa: Caverna) -> ImageTexture:
 							cor = Color(0.155, 0.225, 0.128) # tufo de musgo claro
 						elif hval % 67 == 0:
 							cor = Color(0.240, 0.200, 0.130) # folha seca
-					img.set_pixel(ox + px, oy + py, cor)
-	return ImageTexture.create_from_image(img)
+					img_fb.set_pixel(ox + px, oy + py, cor)
+	return ImageTexture.create_from_image(img_fb)
 
 
 static func gerar_arvores_floresta(mapa: Caverna) -> ImageTexture:
-	var t := Consts.ART_TILE
-	var w := mapa.largura * t
-	var h := mapa.altura * t
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
+	var ts := _obter_tileset_floresta()
+	if ts != null:
+		var t := TILE_FLORESTA_PX
+		var img := Image.create_empty(mapa.largura * t, mapa.altura * t, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		for cy in mapa.altura:
+			for cx in mapa.largura:
+				var tipo := mapa.get_celula(Vector2i(cx, cy))
+				var dst := Vector2i(cx * t, cy * t)
+				var hv := _hash(cx, cy, mapa.semente + 73)
+				if tipo == Caverna.Celula.ROCHA:
+					var open_s := mapa.get_celula(Vector2i(cx, cy + 1)) != Caverna.Celula.ROCHA
+					var open_n := mapa.get_celula(Vector2i(cx, cy - 1)) != Caverna.Celula.ROCHA
+					var open_w := mapa.get_celula(Vector2i(cx - 1, cy)) != Caverna.Celula.ROCHA
+					var open_e := mapa.get_celula(Vector2i(cx + 1, cy)) != Caverna.Celula.ROCHA
+					var tile_idx := 16
+					if open_s:
+						tile_idx = 20 if (hv % 3 == 0) else 19
+					elif open_n:
+						tile_idx = 21
+					elif open_w:
+						tile_idx = 22
+					elif open_e:
+						tile_idx = 23
+					else:
+						tile_idx = 16 + (hv % 3)
+					img.blit_rect(ts, _rect_tile_floresta(tile_idx), dst)
+				elif tipo == Caverna.Celula.ESTALAGMITE:
+					var obs_tiles := [24, 25, 26, 27, 30]
+					var oidx: int = obs_tiles[hv % obs_tiles.size()]
+					img.blend_rect(ts, _rect_tile_floresta(oidx), dst)
+		return ImageTexture.create_from_image(img)
+
+	var t_fb := Consts.ART_TILE
+	var w := mapa.largura * t_fb
+	var h := mapa.altura * t_fb
+	var img_fb := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img_fb.fill(Color(0, 0, 0, 0))
 
 	var copa_esc := Color(0.036, 0.068, 0.044, 1.0)
 	var copa_med := Color(0.058, 0.106, 0.064, 1.0)
@@ -286,12 +373,11 @@ static func gerar_arvores_floresta(mapa: Caverna) -> ImageTexture:
 	for cy in mapa.altura:
 		for cx in mapa.largura:
 			var tipo := mapa.get_celula(Vector2i(cx, cy))
-			var ox := cx * t
-			var oy := cy * t
+			var ox := cx * t_fb
+			var oy := cy * t_fb
 			if tipo == Caverna.Celula.ROCHA:
-				# Árvores densas dark fantasy
-				for py in t:
-					for px in t:
+				for py in t_fb:
+					for px in t_fb:
 						var hv := _hash(cx * 17 + px, cy * 29 + py, mapa.semente + 11)
 						var cor := copa_esc
 						var dist_c := Vector2(px - 7.5, py - 6.5).length()
@@ -301,13 +387,12 @@ static func gerar_arvores_floresta(mapa: Caverna) -> ImageTexture:
 							cor = copa_med if hv % 2 == 0 else copa_esc
 						if py >= 12 and px >= 6 and px <= 9 and mapa.get_celula(Vector2i(cx, cy + 1)) == Caverna.Celula.CHAO:
 							cor = tronco
-						img.set_pixel(ox + px, oy + py, cor)
+						img_fb.set_pixel(ox + px, oy + py, cor)
 			elif tipo == Caverna.Celula.ESTALAGMITE:
-				# Tronco caído / pedra com musgo bloqueando célula isolada
-				_rect(img, ox + 3, oy + 5, 10, 8, pedra_obs.darkened(0.35))
-				_rect(img, ox + 4, oy + 6, 8, 6, pedra_obs)
-				_rect(img, ox + 4, oy + 5, 6, 2, copa_cla)
-	return ImageTexture.create_from_image(img)
+				_rect(img_fb, ox + 3, oy + 5, 10, 8, pedra_obs.darkened(0.35))
+				_rect(img_fb, ox + 4, oy + 6, 8, 6, pedra_obs)
+				_rect(img_fb, ox + 4, oy + 5, 6, 2, copa_cla)
+	return ImageTexture.create_from_image(img_fb)
 
 
 static func _eh_trilha_floresta(mapa: Caverna, c: Vector2i) -> bool:

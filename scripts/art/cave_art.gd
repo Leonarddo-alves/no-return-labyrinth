@@ -3,6 +3,10 @@ extends RefCounted
 ## Arte procedural da caverna grande (90x90): chão em tiles variados, paredes com
 ## bordas orgânicas, portais, fenda oculta, giz e partículas.
 
+const CAMINHO_TILESET := "res://sprites/tilesets/cave_tileset.png"
+const TILE_PX := 32
+const TILESET_COLS := 8
+
 const C_ROCHA_FUNDO := Color(0.070, 0.068, 0.076)
 const C_ROCHA := Color(0.130, 0.126, 0.136)
 const C_ROCHA_CLARA := Color(0.235, 0.230, 0.240)
@@ -10,12 +14,79 @@ const C_ROCHA_ESCURA := Color(0.040, 0.039, 0.046)
 
 static var _variantes_chao: Array = []
 static var _variantes_rocha: Array = []
+static var _tileset_img: Image = null
+static var _tileset_tentado: bool = false
+
+
+static func _obter_tileset() -> Image:
+    if _tileset_tentado:
+        return _tileset_img
+    _tileset_tentado = true
+    var img: Image = null
+    if ResourceLoader.exists(CAMINHO_TILESET):
+        var res := ResourceLoader.load(CAMINHO_TILESET)
+        if res is Texture2D:
+            img = (res as Texture2D).get_image()
+    if img == null or img.is_empty():
+        var abs_p := ProjectSettings.globalize_path(CAMINHO_TILESET)
+        if FileAccess.file_exists(abs_p):
+            img = Image.load_from_file(abs_p)
+    if img != null and not img.is_empty():
+        if img.is_compressed():
+            img.decompress()
+        if img.get_format() != Image.FORMAT_RGBA8:
+            img.convert(Image.FORMAT_RGBA8)
+        _tileset_img = img
+    return _tileset_img
+
+
+static func _rect_tile(idx: int) -> Rect2i:
+    var col := idx % TILESET_COLS
+    var row := idx / TILESET_COLS
+    return Rect2i(col * TILE_PX, row * TILE_PX, TILE_PX, TILE_PX)
 
 
 static func gerar_chao(mapa: Caverna) -> ImageTexture:
-    var t := Consts.ART_TILE
-    var img := Image.create_empty(mapa.largura * t, mapa.altura * t, false, Image.FORMAT_RGBA8)
-    img.fill(Color(0.020, 0.019, 0.022, 1.0))
+    var ts := _obter_tileset()
+    if ts != null:
+        var t := TILE_PX
+        var img := Image.create_empty(mapa.largura * t, mapa.altura * t, false, Image.FORMAT_RGBA8)
+        img.fill(Color(0.055, 0.043, 0.070, 1.0))
+        for y in mapa.altura:
+            for x in mapa.largura:
+                var tipo := mapa.get_celula(Vector2i(x, y))
+                if tipo == Caverna.Celula.ROCHA:
+                    continue
+                var h0 := NoiseUtil.hash01(x, y, 211)
+                var idx_chao := 0
+                if h0 < 0.34:
+                    idx_chao = 0
+                elif h0 < 0.56:
+                    idx_chao = 1
+                elif h0 < 0.70:
+                    idx_chao = 3
+                elif h0 < 0.80:
+                    idx_chao = 5
+                elif h0 < 0.88:
+                    idx_chao = 4
+                elif h0 < 0.94:
+                    idx_chao = 2
+                elif h0 < 0.98:
+                    idx_chao = 6
+                else:
+                    idx_chao = 7
+                var dst := Vector2i(x * t, y * t)
+                img.blit_rect(ts, _rect_tile(idx_chao), dst)
+                # Detalhes raros sutis sobre o chão (cogumelos, ossos, grade ou cascalho)
+                var hd := NoiseUtil.hash01(x * 13 + 7, y * 17 + 3, 307)
+                if hd > 0.975 and Vector2i(x, y) != mapa.spawn and Vector2i(x, y) != mapa.portal_azul and Vector2i(x, y) != mapa.portal_vermelho:
+                    var deco := 27 + (int(hd * 1000.0) % 4) # 27..30
+                    img.blend_rect(ts, _rect_tile(deco), dst)
+        return ImageTexture.create_from_image(img)
+
+    var t_fb := Consts.ART_TILE
+    var img_fb := Image.create_empty(mapa.largura * t_fb, mapa.altura * t_fb, false, Image.FORMAT_RGBA8)
+    img_fb.fill(Color(0.020, 0.019, 0.022, 1.0))
     var variantes := _obter_variantes_chao()
     for y in mapa.altura:
         for x in mapa.largura:
@@ -23,8 +94,8 @@ static func gerar_chao(mapa: Caverna) -> ImageTexture:
             if tipo == Caverna.Celula.ROCHA:
                 continue
             var v := int(NoiseUtil.hash01(x, y, 211) * float(variantes.size())) % variantes.size()
-            img.blit_rect(variantes[v], Rect2i(0, 0, t, t), Vector2i(x * t, y * t))
-    return ImageTexture.create_from_image(img)
+            img_fb.blit_rect(variantes[v], Rect2i(0, 0, t_fb, t_fb), Vector2i(x * t_fb, y * t_fb))
+    return ImageTexture.create_from_image(img_fb)
 
 
 static func _obter_variantes_chao() -> Array:
@@ -84,9 +155,61 @@ static func _criar_variante_chao(variante: int) -> Image:
 
 
 static func gerar_paredes(mapa: Caverna) -> ImageTexture:
-    var t := Consts.ART_TILE
-    var img := Image.create_empty(mapa.largura * t, mapa.altura * t, false, Image.FORMAT_RGBA8)
-    img.fill(Color(0, 0, 0, 0))
+    var ts := _obter_tileset()
+    if ts != null:
+        var t := TILE_PX
+        var img := Image.create_empty(mapa.largura * t, mapa.altura * t, false, Image.FORMAT_RGBA8)
+        img.fill(Color(0, 0, 0, 0))
+        for y in mapa.altura:
+            for x in mapa.largura:
+                var c := Vector2i(x, y)
+                if mapa.get_celula(c) != Caverna.Celula.ROCHA:
+                    continue
+                var open_n := mapa.get_celula(Vector2i(x, y - 1)) != Caverna.Celula.ROCHA
+                var open_s := mapa.get_celula(Vector2i(x, y + 1)) != Caverna.Celula.ROCHA
+                var open_w := mapa.get_celula(Vector2i(x - 1, y)) != Caverna.Celula.ROCHA
+                var open_e := mapa.get_celula(Vector2i(x + 1, y)) != Caverna.Celula.ROCHA
+                var h0 := NoiseUtil.hash01(x, y, 223)
+                var tile_idx := 8
+                if open_n and open_s and open_w and open_e:
+                    tile_idx = 20
+                elif open_n and open_s:
+                    tile_idx = 21
+                elif open_w and open_e:
+                    tile_idx = 22
+                elif open_s and open_w:
+                    tile_idx = 18
+                elif open_s and open_e:
+                    tile_idx = 19
+                elif open_s:
+                    tile_idx = 12 if h0 > 0.65 else 11
+                elif open_n and open_w:
+                    tile_idx = 16
+                elif open_n and open_e:
+                    tile_idx = 17
+                elif open_n:
+                    tile_idx = 13
+                elif open_w:
+                    tile_idx = 14
+                elif open_e:
+                    tile_idx = 15
+                else:
+                    if not _tem_vizinho_aberto(mapa, c):
+                        tile_idx = 23 if h0 < 0.45 else (8 if h0 < 0.78 else (9 if h0 < 0.92 else 10))
+                    else:
+                        tile_idx = 8 if h0 < 0.60 else (9 if h0 < 0.85 else 10)
+                img.blit_rect(ts, _rect_tile(tile_idx), Vector2i(x * t, y * t))
+        for e in mapa.estalagmites:
+            var eh := int(NoiseUtil.hash01(e.x, e.y, 419) * 100.0)
+            var prop_idx := 24 if (eh % 3 == 0) else (25 if (eh % 3 == 1) else 26)
+            if eh % 11 == 0:
+                prop_idx = 31 # cristal mineral raro
+            img.blend_rect(ts, _rect_tile(prop_idx), Vector2i(e.x * t, e.y * t))
+        return ImageTexture.create_from_image(img)
+
+    var t_fb := Consts.ART_TILE
+    var img_fb := Image.create_empty(mapa.largura * t_fb, mapa.altura * t_fb, false, Image.FORMAT_RGBA8)
+    img_fb.fill(Color(0, 0, 0, 0))
     var interior := _obter_variantes_rocha()
     for y in mapa.altura:
         for x in mapa.largura:
@@ -94,17 +217,17 @@ static func gerar_paredes(mapa: Caverna) -> ImageTexture:
             if mapa.get_celula(c) != Caverna.Celula.ROCHA:
                 continue
             if _tem_vizinho_aberto(mapa, c):
-                _pintar_borda(img, mapa, x * t, y * t)
+                _pintar_borda(img_fb, mapa, x * t_fb, y * t_fb)
             else:
                 var v := int(NoiseUtil.hash01(x, y, 223) * float(interior.size())) % interior.size()
-                img.blit_rect(interior[v], Rect2i(0, 0, t, t), Vector2i(x * t, y * t))
+                img_fb.blit_rect(interior[v], Rect2i(0, 0, t_fb, t_fb), Vector2i(x * t_fb, y * t_fb))
                 for i in 4:
-                    var sx := x * t + int(NoiseUtil.hash01(x, y * 9 + i, 61) * 15.0)
-                    var sy := y * t + int(NoiseUtil.hash01(x * 5 + i, y, 67) * 15.0)
-                    PixelArt._pintar(img, sx, sy, C_ROCHA.lightened(0.10))
+                    var sx := x * t_fb + int(NoiseUtil.hash01(x, y * 9 + i, 61) * 15.0)
+                    var sy := y * t_fb + int(NoiseUtil.hash01(x * 5 + i, y, 67) * 15.0)
+                    PixelArt._pintar(img_fb, sx, sy, C_ROCHA.lightened(0.10))
     for e in mapa.estalagmites:
-        PixelArt._desenhar_estalagmite(img, e)
-    return ImageTexture.create_from_image(img)
+        PixelArt._desenhar_estalagmite(img_fb, e)
+    return ImageTexture.create_from_image(img_fb)
 
 
 static func _obter_variantes_rocha() -> Array:

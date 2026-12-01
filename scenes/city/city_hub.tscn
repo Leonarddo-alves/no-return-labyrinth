@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
 [ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="3_ficha"]
 [ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="4_inv"]
-[ext_resource type="Texture2D" path="res://sprites/environment/city_hub_ref.jpg" id="5_mapa"]
+[ext_resource type="Texture2D" path="res://sprites/environment/city_hub_ref.png" id="5_mapa"]
 
 [sub_resource type="CircleShape2D" id="Shape_Interacao"]
 radius = 70.0
@@ -25,7 +25,7 @@ z_index = -5
 
 [node name="MapaCidade" type="Sprite2D" parent="World/ChaoLayer"]
 texture_filter = 1
-scale = Vector2(0.523256, 0.523438)
+scale = Vector2(2, 2)
 texture = ExtResource("5_mapa")
 centered = false
 

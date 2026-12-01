@@ -120,7 +120,7 @@ func _configurar_npcs_e_luz() -> void:
 			sombra_t.modulate = Color(1, 1, 1, 0.68)
 		var corpo_t := npc_taverneiro.get_node_or_null("Corpo") as Sprite2D
 		if corpo_t != null:
-			corpo_t.texture = CityArt.gerar_taverneiro()
+			corpo_t.texture = ElderArt.textura_taverneiro()
 			corpo_t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			var anim_tav := SpriteAnimator2D.new()
 			anim_tav.name = "SpriteAnimator2D"
@@ -881,17 +881,19 @@ func _sincronizar_seguidores(resetar_rastro: bool) -> void:
 		sh.position = Vector2(0.0, 5.0)
 		sh.modulate = Color(1, 1, 1, 0.65)
 		no.add_child(sh)
-		var sp := Sprite2D.new()
-		sp.texture = CharacterArt.textura_classe(m.classe_id)
+		var sp := AnimatedSprite2D.new()
+		sp.name = "Corpo"
+		sp.sprite_frames = CharacterArt.frames_classe(m.classe_id)
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sp.scale = Vector2(0.84, 0.84)
+		sp.scale = Vector2(1.55, 1.55)
 		sp.position = Vector2(0.0, -20.0)
+		sp.play("parado_baixo")
 		no.add_child(sp)
 		var anim_s := SpriteAnimator2D.new()
 		anim_s.name = "SpriteAnimator2D"
 		no.add_child(anim_s)
 		anim_s.configurar(sp, no, float(i) * 1.4)
-		anim_s.atualizar_base(Vector2(0.84, 0.84), Vector2(0.0, -20.0))
+		anim_s.atualizar_base(Vector2(1.55, 1.55), Vector2(0.0, -20.0))
 		_seguidores.append(no)
 
 

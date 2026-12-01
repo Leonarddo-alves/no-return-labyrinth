@@ -43,7 +43,9 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
     chao.name = "Chao"
     chao.texture = FlorestaArt.gerar_chao_floresta(mapa) if eh_floresta else CaveArt.gerar_chao(mapa)
     chao.centered = true
-    chao.scale = escala
+    var tam_mundo := Vector2(float(mapa.largura * Consts.TILE), float(mapa.altura * Consts.TILE))
+    var tam_chao := chao.texture.get_size() if chao.texture != null else Vector2.ONE
+    chao.scale = Vector2(tam_mundo.x / maxf(1.0, tam_chao.x), tam_mundo.y / maxf(1.0, tam_chao.y))
     chao.position = centro
     chao.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     chao.z_index = 0
@@ -76,7 +78,8 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
     paredes.name = "Paredes"
     paredes.texture = FlorestaArt.gerar_arvores_floresta(mapa) if eh_floresta else CaveArt.gerar_paredes(mapa)
     paredes.centered = true
-    paredes.scale = escala
+    var tam_par := paredes.texture.get_size() if paredes.texture != null else Vector2.ONE
+    paredes.scale = Vector2(tam_mundo.x / maxf(1.0, tam_par.x), tam_mundo.y / maxf(1.0, tam_par.y))
     paredes.position = centro
     paredes.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     paredes.z_index = 2

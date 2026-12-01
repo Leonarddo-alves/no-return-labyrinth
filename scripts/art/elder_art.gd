@@ -8,7 +8,7 @@ const CONFIG_CLASSE := {
 		"titulo": "SANTUÁRIO DO GUERREIRO",
 		"anciao_nome": "Ancião Kaelen, Lâmina Quebrada",
 		"fala": "Aço sem juramento se parte no primeiro golpe. Escolha a trilha que moldará sua carne e sua guarda — não há retorno após selá-la.",
-		"mapa": "res://sprites/sanctuaries/sanctuary_warrior.jpg",
+		"mapa": "res://sprites/sanctuaries/sanctuary_warrior.png",
 		"elder_sprite": "res://sprites/elders/elder_warrior.png",
 		"cor_tema": Color(0.96, 0.74, 0.36, 1.0),
 		"braseiros": [
@@ -72,10 +72,12 @@ const CONFIG_CLASSE := {
 
 const CAMINHO_XAMA_FRENTE := "res://sprites/elders/shaman_npc.png"
 const CAMINHO_XAMA_COSTAS := "res://sprites/elders/shaman_npc_back.png"
+const CAMINHO_TAVERNEIRO := "res://sprites/elders/tavernkeeper.png"
 
 static var _cache_mapas: Dictionary = {}
 static var _cache_elders: Dictionary = {}
 static var _cache_xama: Dictionary = {}
+static var _cache_taverneiro: Texture2D = null
 
 
 static func dados(classe_id: String) -> Dictionary:
@@ -136,4 +138,15 @@ static func textura_xama(costas: bool = false) -> Texture2D:
 		tex = CityArt.gerar_xama_npc()
 	if tex != null:
 		_cache_xama[chave] = tex
+	return tex
+
+
+static func textura_taverneiro() -> Texture2D:
+	if _cache_taverneiro != null:
+		return _cache_taverneiro
+	var tex := _carregar_imagem(CAMINHO_TAVERNEIRO)
+	if tex == null:
+		tex = CityArt.gerar_taverneiro()
+	if tex != null:
+		_cache_taverneiro = tex
 	return tex

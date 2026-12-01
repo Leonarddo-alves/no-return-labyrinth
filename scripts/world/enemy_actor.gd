@@ -3,9 +3,10 @@ extends Node2D
 ## Corpo visual de um inimigo no labirinto: sprites frente/costas em pixel art Nearest,
 ## orientação direcional (cima=_back, baixo=frente, esquerda/direita=flip_h), barra de vida e alerta.
 
-const ESCALA_GOBLIN := 0.56
-const ESCALA_HOBGOBLIN := 0.60
-const ESCALA_CERBERO := 0.62
+const ESCALA_GOBLIN := 1.25
+const ESCALA_HOBGOBLIN := 1.45
+const ESCALA_CERBERO := 1.35
+const ESCALA_WYVERN := 1.45
 
 var inimigo: Inimigo
 
@@ -40,34 +41,34 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _variante == "cerbero":
-		_tex_frente = CerberoArt.gerar()
-		_tex_costas = CerberoArt.gerar_costas()
+		_tex_frente = CerberoArt.gerar_sheet()
+		_tex_costas = CerberoArt.gerar_sheet_costas()
 		_sprite.texture = _tex_frente
 		_sprite.scale = Vector2(ESCALA_CERBERO, ESCALA_CERBERO)
-		_y_base = -14.0
+		_y_base = -16.0
 	elif FlorestaDB.eh_variante_floresta(_variante):
-		_tex_frente = FlorestaArt.gerar(_variante)
-		_tex_costas = FlorestaArt.gerar_costas(_variante)
+		_tex_frente = FlorestaArt.gerar_sheet(_variante)
+		_tex_costas = FlorestaArt.gerar_sheet_costas(_variante)
 		_sprite.texture = _tex_frente
 		if _variante == "wyvern_noturno":
-			_sprite.scale = Vector2(0.76, 0.76)
-			_y_base = -18.0
+			_sprite.scale = Vector2(ESCALA_WYVERN, ESCALA_WYVERN)
+			_y_base = -20.0
 		elif _variante == "cacador_sem_rosto" or _variante == "predador_lunar":
-			_sprite.scale = Vector2(0.62, 0.62)
+			_sprite.scale = Vector2(1.42, 1.42)
 			_y_base = -11.0
 		else:
-			_sprite.scale = Vector2(0.56, 0.56)
+			_sprite.scale = Vector2(1.25, 1.25)
 			_y_base = -8.0
 	else:
-		_tex_frente = GoblinArt.gerar(_variante)
-		_tex_costas = GoblinArt.gerar_costas(_variante)
+		_tex_frente = GoblinArt.gerar_sheet(_variante)
+		_tex_costas = GoblinArt.gerar_sheet_costas(_variante)
 		_sprite.texture = _tex_frente
 		if _variante == "hobgoblin":
 			_sprite.scale = Vector2(ESCALA_HOBGOBLIN, ESCALA_HOBGOBLIN)
 			_y_base = -10.0
 		else:
 			_sprite.scale = Vector2(ESCALA_GOBLIN, ESCALA_GOBLIN)
-			_y_base = -6.0
+			_y_base = -8.0
 	_sprite.position = Vector2(0, _y_base)
 	_escala_base = _sprite.scale
 	add_child(_sprite)
@@ -76,6 +77,18 @@ func _ready() -> void:
 	animador.name = "SpriteAnimator2D"
 	add_child(animador)
 	animador.configurar(_sprite, self)
+	if _tex_frente != null:
+		var tw := _tex_frente.get_width()
+		var th := _tex_frente.get_height()
+		if th > 0 and tw >= th * 2 and (tw % th == 0):
+			var cols := tw / th
+			var fps_anim := 5.5 if eh_chefe_grande else 6.0
+			var anims_sheet := {
+				"idle": [0, 1, 2, 3] if cols >= 4 else [0],
+				"ataque": [1, 2, 3, 0] if cols >= 4 else [0],
+				"dano": [3, 0] if cols >= 4 else [0],
+			}
+			animador.configurar_spritesheet(_sprite, _tex_frente, cols, 1, anims_sheet, fps_anim)
 	animador.atualizar_base(_escala_base, Vector2(0, _y_base))
 	animador.idle_velocidade = 2.0 if eh_chefe_grande else (2.4 if eh_medio_grande else 2.8)
 	animador.idle_amp_y = 1.2 if eh_chefe_grande else 0.75
@@ -128,10 +141,16 @@ func atualizar_direcao(dir: Vector2i) -> void:
 		return
 	if absf(float(dir.y)) > absf(float(dir.x)):
 		if dir.y < 0:
-			_sprite.texture = _tex_costas
+			if animador != null:
+				animador.trocar_textura_spritesheet(_tex_costas)
+			else:
+				_sprite.texture = _tex_costas
 			_sprite.flip_h = false
 		else:
-			_sprite.texture = _tex_frente
+			if animador != null:
+				animador.trocar_textura_spritesheet(_tex_frente)
+			else:
+				_sprite.texture = _tex_frente
 			if _variante == "cerbero":
 				_sprite.flip_h = CerberoArt.flip_h_para_direcao(_olhando_x)
 			elif FlorestaDB.eh_variante_floresta(_variante):
@@ -140,8 +159,16 @@ func atualizar_direcao(dir: Vector2i) -> void:
 				_sprite.flip_h = GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
 	else:
 		_olhando_x = -1 if dir.x < 0 else 1
-		_sprite.texture = _tex_frente
-		_sprite.flip_h = CerberoArt.flip_h_para_direcao(_olhando_x) if _variante == "cerbero" else GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
+		if animador != null:
+			animador.trocar_textura_spritesheet(_tex_frente)
+		else:
+			_sprite.texture = _tex_frente
+		if _variante == "cerbero":
+			_sprite.flip_h = CerberoArt.flip_h_para_direcao(_olhando_x)
+		elif FlorestaDB.eh_variante_floresta(_variante):
+			_sprite.flip_h = FlorestaArt.flip_h_para_direcao(_variante, _olhando_x)
+		else:
+			_sprite.flip_h = GoblinArt.flip_h_para_direcao(_variante, _olhando_x)
 
 
 func mover_para(destino: Vector2, dir_grid := Vector2i.ZERO) -> void:

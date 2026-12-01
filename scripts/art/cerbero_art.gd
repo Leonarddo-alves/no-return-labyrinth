@@ -18,32 +18,70 @@ const C_OSSO := Color(0.620, 0.580, 0.500)
 
 static var _cache_frente: Texture2D = null
 static var _cache_costas: Texture2D = null
+static var _cache_sheet_frente: Texture2D = null
+static var _cache_sheet_costas: Texture2D = null
 
 
-static func _carregar_png(caminho: String) -> Texture2D:
+static func _carregar_imagem(caminho: String) -> Image:
+    var img: Image = null
     if ResourceLoader.exists(caminho):
         var res := ResourceLoader.load(caminho)
         if res is Texture2D:
-            return res as Texture2D
-    var abs_p := ProjectSettings.globalize_path(caminho)
-    if FileAccess.file_exists(abs_p):
-        var img := Image.load_from_file(abs_p)
-        if img != null and not img.is_empty():
-            return ImageTexture.create_from_image(img)
-    return null
+            img = (res as Texture2D).get_image()
+    if img == null or img.is_empty():
+        var abs_p := ProjectSettings.globalize_path(caminho)
+        if FileAccess.file_exists(abs_p):
+            img = Image.load_from_file(abs_p)
+    if img == null or img.is_empty():
+        return null
+    if img.is_compressed():
+        img.decompress()
+    if img.get_format() != Image.FORMAT_RGBA8:
+        img.convert(Image.FORMAT_RGBA8)
+    return img
+
+
+static func _primeiro_quadro(img: Image) -> ImageTexture:
+    var w := img.get_width()
+    var h := img.get_height()
+    if h > 0 and w >= h * 2 and (w % h == 0):
+        var sub := Image.create_empty(h, h, false, Image.FORMAT_RGBA8)
+        sub.blit_rect(img, Rect2i(0, 0, h, h), Vector2i.ZERO)
+        return ImageTexture.create_from_image(sub)
+    return ImageTexture.create_from_image(img)
 
 
 static func flip_h_para_direcao(dir_x: int) -> bool:
-    # cerberus_boss.png olha naturalmente para a direita (+1)
     return dir_x < 0
+
+
+static func gerar_sheet() -> Texture2D:
+    if _cache_sheet_frente != null:
+        return _cache_sheet_frente
+    var img := _carregar_imagem(CAMINHO_FRENTE)
+    if img != null:
+        _cache_sheet_frente = ImageTexture.create_from_image(img)
+        return _cache_sheet_frente
+    _cache_sheet_frente = _gerar_procedural()
+    return _cache_sheet_frente
+
+
+static func gerar_sheet_costas() -> Texture2D:
+    if _cache_sheet_costas != null:
+        return _cache_sheet_costas
+    var img := _carregar_imagem(CAMINHO_COSTAS)
+    if img != null:
+        _cache_sheet_costas = ImageTexture.create_from_image(img)
+        return _cache_sheet_costas
+    return gerar_sheet()
 
 
 static func gerar() -> Texture2D:
     if _cache_frente != null:
         return _cache_frente
-    var tex := _carregar_png(CAMINHO_FRENTE)
-    if tex != null:
-        _cache_frente = tex
+    var img := _carregar_imagem(CAMINHO_FRENTE)
+    if img != null:
+        _cache_frente = _primeiro_quadro(img)
         return _cache_frente
     _cache_frente = _gerar_procedural()
     return _cache_frente
@@ -52,9 +90,9 @@ static func gerar() -> Texture2D:
 static func gerar_costas() -> Texture2D:
     if _cache_costas != null:
         return _cache_costas
-    var tex := _carregar_png(CAMINHO_COSTAS)
-    if tex != null:
-        _cache_costas = tex
+    var img := _carregar_imagem(CAMINHO_COSTAS)
+    if img != null:
+        _cache_costas = _primeiro_quadro(img)
         return _cache_costas
     return gerar()
 
