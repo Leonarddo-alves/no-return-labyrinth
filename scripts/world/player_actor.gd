@@ -8,8 +8,12 @@ signal movimento_concluido
 @onready var sombra: Sprite2D = $Sombra
 @onready var tocha: PointLight2D = $Tocha
 
-const CORPO_Y_BASE := -8.0
-const ESCALA_SPRITE_CLASSE := 1.25
+const CORPO_Y_CIDADE := -16.0
+const CORPO_Y_LABIRINTO := -11.0
+const ALTURA_SPRITE_CIDADE := 54.0
+const ALTURA_SPRITE_LABIRINTO := 44.0
+const CORPO_Y_BASE := -11.0
+const ESCALA_SPRITE_CLASSE := 0.72
 
 @export var is_in_city := false
 @export var velocidade_cidade := 160.0
@@ -64,7 +68,7 @@ func _ready() -> void:
 	animador.name = "SpriteAnimator2D"
 	add_child(animador)
 	animador.configurar(corpo, self, 0.0)
-	animador.atualizar_base(Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), Vector2(0, CORPO_Y_BASE))
+	_aplicar_escala_corpo()
 	_tocar("parado_baixo")
 	if is_in_city:
 		definir_modo_cidade(true, limites_cidade)
@@ -154,16 +158,33 @@ func _colide_cidade(p: Vector2) -> bool:
 	return false
 
 
+func _escala_corpo_atual() -> float:
+	var alvo_h := ALTURA_SPRITE_CIDADE if is_in_city else ALTURA_SPRITE_LABIRINTO
+	return CharacterArt.escala_para_altura(_classe_id, alvo_h)
+
+
+func _y_corpo_atual() -> float:
+	return CORPO_Y_CIDADE if is_in_city else CORPO_Y_LABIRINTO
+
+
+func _aplicar_escala_corpo() -> void:
+	if corpo == null:
+		return
+	var esc := _escala_corpo_atual()
+	var y_base := _y_corpo_atual()
+	corpo.scale = Vector2(esc, esc)
+	corpo.position = Vector2(0, y_base)
+	if animador != null:
+		animador.atualizar_base(Vector2(esc, esc), Vector2(0, y_base))
+
+
 func definir_classe(classe_id: String) -> void:
 	_classe_id = CharacterArt.normalizar_classe(classe_id)
 	if corpo == null:
 		return
 	corpo.sprite_frames = CharacterArt.frames_classe(_classe_id)
 	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
-	corpo.position = Vector2(0, CORPO_Y_BASE)
-	if animador != null:
-		animador.atualizar_base(Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), Vector2(0, CORPO_Y_BASE))
+	_aplicar_escala_corpo()
 	_aplicar_orientacao_horizontal(_olhando_x)
 	_tocar("parado_" + _nome_direcao(_direcao))
 
@@ -174,10 +195,7 @@ func definir_spritesheet(textura: Texture2D, hframes: int, vframes: int = 1, lin
 		return
 	corpo.sprite_frames = SpriteAnimator2D.criar_frames_de_spritesheet(textura, hframes, vframes, linhas_anim, fps)
 	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
-	corpo.position = Vector2(0, CORPO_Y_BASE)
-	if animador != null:
-		animador.atualizar_base(Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), Vector2(0, CORPO_Y_BASE))
+	_aplicar_escala_corpo()
 	if corpo.sprite_frames.has_animation("idle"):
 		corpo.play("idle")
 
@@ -192,6 +210,7 @@ func _aplicar_orientacao_horizontal(dir_x: int) -> void:
 func definir_modo_cidade(ativo: bool, limites := Rect2(80.0, 80.0, 1120.0, 640.0)) -> void:
 	is_in_city = ativo
 	limites_cidade = limites
+	_aplicar_escala_corpo()
 	if _mov_label != null:
 		_mov_label.visible = not ativo
 	if tocha != null:
@@ -210,7 +229,7 @@ func teletransportar_cidade(destino: Vector2) -> void:
 	if _tween_passo != null and _tween_passo.is_valid():
 		_tween_passo.kill()
 	_movendo = false
-	corpo.position = Vector2(0, CORPO_Y_BASE)
+	corpo.position = Vector2(0, _y_corpo_atual())
 	position = Vector2(
 		clampf(destino.x, limites_cidade.position.x, limites_cidade.position.x + limites_cidade.size.x),
 		clampf(destino.y, limites_cidade.position.y, limites_cidade.position.y + limites_cidade.size.y)
@@ -223,7 +242,7 @@ func _criar_indicador_movimento() -> void:
 	_mov_label.name = "IndicadorMovimento"
 	_mov_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mov_label.custom_minimum_size = Vector2(128, 0)
-	_mov_label.position = Vector2(-64, -32)
+	_mov_label.position = Vector2(-64, -40)
 	_mov_label.z_index = 12
 	_mov_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mov_label.add_theme_font_size_override("font_size", 9)
@@ -307,8 +326,9 @@ func _processar_movimento_livre_cidade(delta: float) -> void:
 			elif _direcao == Vector2i.DOWN:
 				_aplicar_orientacao_horizontal(_olhando_x)
 		if corpo != null:
-			corpo.position.y = CORPO_Y_BASE - absf(sin(_tempo * 11.0)) * 2.4
-			corpo.scale = Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE)
+			var esc_c := _escala_corpo_atual()
+			corpo.position.y = _y_corpo_atual() - absf(sin(_tempo * 11.0)) * 2.4
+			corpo.scale = Vector2(esc_c, esc_c)
 		_passo_som_cd -= delta
 		if _passo_som_cd <= 0.0:
 			_passo_som_cd = 0.30
@@ -331,7 +351,9 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 		_tween_mov.kill()
 	if _tween_passo != null and _tween_passo.is_valid():
 		_tween_passo.kill()
-	corpo.position = Vector2(0, CORPO_Y_BASE)
+	var y_b := _y_corpo_atual()
+	var esc_b := _escala_corpo_atual()
+	corpo.position = Vector2(0, y_b)
 	_movendo = true
 	_direcao = dir
 	if dir == Vector2i.UP and corpo != null:
@@ -352,10 +374,10 @@ func mover_para(celula: Vector2i, dir: Vector2i) -> void:
 	var passo := create_tween()
 	_tween_passo = passo
 	passo.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	passo.tween_property(corpo, "position:y", CORPO_Y_BASE - 3.4, 0.06)
-	passo.parallel().tween_property(corpo, "scale", Vector2(ESCALA_SPRITE_CLASSE * 0.95, ESCALA_SPRITE_CLASSE * 1.06), 0.06)
-	passo.tween_property(corpo, "position:y", CORPO_Y_BASE, 0.07)
-	passo.parallel().tween_property(corpo, "scale", Vector2(ESCALA_SPRITE_CLASSE, ESCALA_SPRITE_CLASSE), 0.07)
+	passo.tween_property(corpo, "position:y", y_b - 3.4, 0.06)
+	passo.parallel().tween_property(corpo, "scale", Vector2(esc_b * 0.95, esc_b * 1.06), 0.06)
+	passo.tween_property(corpo, "position:y", y_b, 0.07)
+	passo.parallel().tween_property(corpo, "scale", Vector2(esc_b, esc_b), 0.07)
 	await tw.finished
 	if _tween_mov == tw:
 		_movendo = false

@@ -16,8 +16,8 @@ const LIMITES_CIDADE := Rect2(26.0, 26.0, 1388.0, 752.0)
 const POS_KAELEN_PRACA := Vector2(618.0, 466.0)
 const POS_ESSENCIA_TREINO := Vector2(666.0, 514.0)
 const POS_XAMA := Vector2(884.0, 446.0)
-const ESCALA_KAELEN_PRACA := 2.05
-const ESCALA_XAMA := 2.15
+const ESCALA_KAELEN_PRACA := 1.06
+const ESCALA_XAMA := 1.12
 
 const CATALOGO_LOJA := [
 	{"id": "pocao", "nome": "Poção de Cura", "preco": 35, "dica": "Recupera 40% Vida e +12 Sanidade fora de combate."},
@@ -83,10 +83,12 @@ var _mapa_overlay: Control
 var _tutorial: TutorialOverlay
 var _kaelen_npc: Node2D = null
 var _kaelen_corpo: Sprite2D = null
+var _kaelen_anim: SpriteAnimator2D = null
 var _kaelen_placa: Node2D = null
 var _kaelen_placa_sub: Label = null
 var _xama_npc: Node2D = null
 var _xama_corpo: Sprite2D = null
+var _xama_anim: SpriteAnimator2D = null
 var _xama_placa: Node2D = null
 var _xama_placa_sub: Label = null
 var _xama_destaque: Node2D = null
@@ -198,11 +200,11 @@ func _construir_cenario_cidade() -> void:
 	# (posicionadas com margem segura para não cortar nas bordas nem sobrepor a HUD superior)
 	_adicionar_placa_area(Vector2(436.0, 214.0), "TAVERNA", "Entrar · Boatos, Recrutamento & Descanso", Color(1.0, 0.82, 0.44))
 	_criar_destaque_taverna()
-	_adicionar_placa_area(Vector2(1048.0, 232.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.96, 0.86, 0.50))
+	_adicionar_placa_area(Vector2(1048.0, 242.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.96, 0.86, 0.50))
 	_criar_destaque_mercador()
 	_adicionar_placa_area(Vector2(368.0, 524.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.76, 0.90, 1.0))
 	_adicionar_placa_area(Vector2(1188.0, 524.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1/2)", Color(1.0, 0.78, 0.36))
-	_adicionar_placa_area(Vector2(720.0, 126.0), "CAMINHO DOS ANCIÕES", "Santuário de Classe", Color(0.98, 0.86, 0.46))
+	_adicionar_placa_area(Vector2(720.0, 198.0), "CAMINHO DOS ANCIÕES", "Santuário de Classe", Color(0.98, 0.86, 0.46))
 
 	# 5. NPC Ancião Kaelen no centro da praça/cemitério (ativo durante o tutorial guiado)
 	_criar_kaelen_praca()
@@ -272,11 +274,21 @@ func _criar_xama_cidade() -> void:
 
 	_xama_corpo = Sprite2D.new()
 	_xama_corpo.name = "Corpo"
-	_xama_corpo.texture = ElderArt.textura_xama(false)
+	var xama_sheet := ElderArt.textura_xama_sheet(false)
+	var xama_hf := ElderArt.contar_hframes(xama_sheet)
+	var xama_esc := ElderArt.escala_para_altura(xama_sheet, 72.0)
+	_xama_corpo.texture = xama_sheet
 	_xama_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_xama_corpo.scale = Vector2(ESCALA_XAMA, ESCALA_XAMA)
-	_xama_corpo.position = Vector2(0.0, -14.0 * ESCALA_XAMA)
+	_xama_corpo.scale = Vector2(xama_esc, xama_esc)
+	_xama_corpo.position = Vector2(0.0, -30.0)
 	_xama_npc.add_child(_xama_corpo)
+	_xama_anim = SpriteAnimator2D.new()
+	_xama_anim.name = "SpriteAnimator2D"
+	_xama_npc.add_child(_xama_anim)
+	_xama_anim.configurar(_xama_corpo, _xama_npc, 1.2)
+	_xama_anim.atualizar_base(Vector2(xama_esc, xama_esc), Vector2(0.0, -30.0))
+	if xama_hf > 1:
+		_xama_anim.configurar_spritesheet(_xama_corpo, xama_sheet, xama_hf, 1, {"idle": [0, 1, 2, 3]}, 4.5)
 	_xama_costas_ativo = false
 
 	# Chama espiritual ciano do cajado iluminando o chão ao redor do Xamã
@@ -370,11 +382,21 @@ func _criar_kaelen_praca() -> void:
 
 	_kaelen_corpo = Sprite2D.new()
 	_kaelen_corpo.name = "Corpo"
-	_kaelen_corpo.texture = ElderArt.textura_anciao("guerreiro")
+	var kaelen_sheet := ElderArt.textura_anciao_sheet("guerreiro")
+	var kaelen_hf := ElderArt.contar_hframes(kaelen_sheet)
+	var kaelen_esc := ElderArt.escala_para_altura(kaelen_sheet, 68.0)
+	_kaelen_corpo.texture = kaelen_sheet
 	_kaelen_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_kaelen_corpo.scale = Vector2(ESCALA_KAELEN_PRACA, ESCALA_KAELEN_PRACA)
-	_kaelen_corpo.position = Vector2(0.0, -13.5 * ESCALA_KAELEN_PRACA)
+	_kaelen_corpo.scale = Vector2(kaelen_esc, kaelen_esc)
+	_kaelen_corpo.position = Vector2(0.0, -28.0)
 	_kaelen_npc.add_child(_kaelen_corpo)
+	_kaelen_anim = SpriteAnimator2D.new()
+	_kaelen_anim.name = "SpriteAnimator2D"
+	_kaelen_npc.add_child(_kaelen_anim)
+	_kaelen_anim.configurar(_kaelen_corpo, _kaelen_npc, 0.0)
+	_kaelen_anim.atualizar_base(Vector2(kaelen_esc, kaelen_esc), Vector2(0.0, -28.0))
+	if kaelen_hf > 1:
+		_kaelen_anim.configurar_spritesheet(_kaelen_corpo, kaelen_sheet, kaelen_hf, 1, {"idle": [0, 1, 2, 3]}, 4.0)
 
 	_kaelen_placa = Node2D.new()
 	_kaelen_placa.name = "Placa_AnciaoKaelen"
@@ -542,9 +564,10 @@ func _adicionar_placa_area(pos: Vector2, titulo: String, subtitulo: String, cor_
 	estilo.content_margin_top = 4
 	estilo.content_margin_bottom = 4
 	placa.add_theme_stylebox_override("panel", estilo)
-	placa.custom_minimum_size = Vector2(176, 0)
-	placa.position = Vector2(-88, -20)
-	ancora.position = Vector2(clampf(ancora.position.x, 140.0, 1300.0), clampf(ancora.position.y, 114.0, 742.0))
+	placa.custom_minimum_size = Vector2(184, 0)
+	placa.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	placa.position = Vector2(-92, -20)
+	ancora.position = Vector2(clampf(ancora.position.x, 150.0, 1280.0), clampf(ancora.position.y, 134.0, 742.0))
 	ancora.add_child(placa)
 
 	var vb := VBoxContainer.new()
@@ -948,19 +971,16 @@ func _process(delta: float) -> void:
 	if _nevoa_cemiterio_2 != null:
 		_nevoa_cemiterio_2.position = Vector2(376.0 + cos(_tempo_cidade * 0.31) * 18.0, 648.0 + sin(_tempo_cidade * 0.24) * 5.0)
 		_nevoa_cemiterio_2.modulate.a = 0.50 + 0.18 * cos(_tempo_cidade * 0.48)
-	# Respiração idle suave do Ancião Kaelen na praça durante o tutorial
-	if _kaelen_corpo != null and _kaelen_npc != null and _kaelen_npc.visible:
-		var resp_k := sin(_tempo_cidade * 2.2)
-		_kaelen_corpo.position.y = -13.5 * ESCALA_KAELEN_PRACA + resp_k * 1.15
-		_kaelen_corpo.scale = Vector2(ESCALA_KAELEN_PRACA, ESCALA_KAELEN_PRACA * (1.0 + resp_k * 0.018))
+	# Troca frente/costas do Xamã (a animação de 4 frames e respiração idle rodam via SpriteAnimator2D)
 	if _xama_corpo != null and _xama_npc != null:
-		var resp_x := sin(_tempo_cidade * 2.4 + 1.2)
-		_xama_corpo.position.y = -14.0 * ESCALA_XAMA + resp_x * 1.1
-		_xama_corpo.scale = Vector2(ESCALA_XAMA, ESCALA_XAMA * (1.0 + resp_x * 0.015))
 		var mostrar_costas := player_actor != null and player_actor.position.y < _xama_npc.position.y - 12.0
 		if mostrar_costas != _xama_costas_ativo:
 			_xama_costas_ativo = mostrar_costas
-			_xama_corpo.texture = ElderArt.textura_xama(mostrar_costas)
+			var nova_tex := ElderArt.textura_xama_sheet(mostrar_costas)
+			if _xama_anim != null:
+				_xama_anim.trocar_textura_spritesheet(nova_tex)
+			else:
+				_xama_corpo.texture = nova_tex
 	if _xama_destaque != null and _xama_destaque.visible:
 		_xama_destaque.position.y = POS_XAMA.y - 112.0 + sin(_tempo_cidade * 5.0) * 4.0
 		_xama_destaque.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_tempo_cidade * 5.5))

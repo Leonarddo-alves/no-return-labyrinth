@@ -35,7 +35,12 @@ func configurar(p_id: String, p_nome: String, p_classe_id: String, p_alvo: Node2
 	_montar_visual()
 
 
+var _escala_corpo: float = 0.78
+const _Y_CORPO_BASE: float = -15.0
+
+
 func _montar_visual() -> void:
+	_escala_corpo = CharacterArt.escala_para_altura(classe_id, 50.0)
 	if _sombra == null:
 		_sombra = Sprite2D.new()
 		_sombra.texture = PixelArt.gerar_sombra()
@@ -47,22 +52,26 @@ func _montar_visual() -> void:
 	if _corpo == null:
 		_corpo = AnimatedSprite2D.new()
 		_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_corpo.scale = Vector2(0.58, 0.58)
-		_corpo.position = Vector2(0, -6)
+		_corpo.scale = Vector2(_escala_corpo, _escala_corpo)
+		_corpo.position = Vector2(0, _Y_CORPO_BASE)
 		add_child(_corpo)
 	_corpo.sprite_frames = CharacterArt.frames_classe(classe_id)
+	_corpo.scale = Vector2(_escala_corpo, _escala_corpo)
+	_corpo.position = Vector2(0, _Y_CORPO_BASE)
 	_corpo.modulate = Color.WHITE
 	if _animador == null:
 		_animador = SpriteAnimator2D.new()
 		_animador.name = "SpriteAnimator2D"
 		add_child(_animador)
 		_animador.configurar(_corpo, self)
-		_animador.atualizar_base(Vector2(0.58, 0.58), Vector2(0, -6))
+		_animador.atualizar_base(Vector2(_escala_corpo, _escala_corpo), Vector2(0, _Y_CORPO_BASE))
+	else:
+		_animador.atualizar_base(Vector2(_escala_corpo, _escala_corpo), Vector2(0, _Y_CORPO_BASE))
 	if _rotulo == null:
 		_rotulo = Label.new()
 		_rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rotulo.custom_minimum_size = Vector2(120, 0)
-		_rotulo.position = Vector2(-60, -34)
+		_rotulo.position = Vector2(-60, -48)
 		_rotulo.z_index = 10
 		_rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rotulo.add_theme_font_size_override("font_size", 9)
@@ -109,8 +118,8 @@ func _process(delta: float) -> void:
 			_dir = Vector2i.RIGHT if dir_vec.x > 0.0 else Vector2i.LEFT
 		else:
 			_dir = Vector2i.DOWN if dir_vec.y > 0.0 else Vector2i.UP
-		_corpo.position.y = -6.0 - absf(sin(_tempo_passo * 11.0)) * 2.2
-		_corpo.scale = Vector2(0.58, 0.58)
+		_corpo.position.y = _Y_CORPO_BASE - absf(sin(_tempo_passo * 11.0)) * 2.2
+		_corpo.scale = Vector2(_escala_corpo, _escala_corpo)
 		_tocar("andar_" + _nome_dir(_dir))
 	else:
 		if _animador != null:

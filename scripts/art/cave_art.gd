@@ -77,7 +77,29 @@ static func gerar_chao(mapa: Caverna) -> ImageTexture:
                     idx_chao = 7
                 var dst := Vector2i(x * t, y * t)
                 img.blit_rect(ts, _rect_tile(idx_chao), dst)
-                # Detalhes raros sutis sobre o chão (cogumelos, ossos, grade ou cascalho)
+                # Sombreamento de oclusão ambiental (AO) e sombra projetada das paredes no chão
+                var rock_n := mapa.get_celula(Vector2i(x, y - 1)) == Caverna.Celula.ROCHA
+                var rock_s := mapa.get_celula(Vector2i(x, y + 1)) == Caverna.Celula.ROCHA
+                var rock_w := mapa.get_celula(Vector2i(x - 1, y)) == Caverna.Celula.ROCHA
+                var rock_e := mapa.get_celula(Vector2i(x + 1, y)) == Caverna.Celula.ROCHA
+                var macro_var := 0.92 + NoiseUtil.fbm(float(x) * 0.24, float(y) * 0.24, 3) * 0.16
+                if rock_n or rock_s or rock_w or rock_e or absf(macro_var - 1.0) > 0.01:
+                    for py in t:
+                        var s_n := (1.0 - float(py) / 11.0) * 0.56 if (rock_n and py < 11) else 0.0
+                        var s_s := (1.0 - float(t - 1 - py) / 5.0) * 0.28 if (rock_s and py >= t - 5) else 0.0
+                        for px in t:
+                            var s_w := (1.0 - float(px) / 7.0) * 0.42 if (rock_w and px < 7) else 0.0
+                            var s_e := (1.0 - float(t - 1 - px) / 6.0) * 0.34 if (rock_e and px >= t - 6) else 0.0
+                            var ao := maxf(maxf(s_n, s_s), maxf(s_w, s_e))
+                            var mult := macro_var * (1.0 - ao)
+                            var cur := img.get_pixel(dst.x + px, dst.y + py)
+                            img.set_pixel(dst.x + px, dst.y + py, Color(
+                                clampf(cur.r * mult, 0.0, 1.0),
+                                clampf(cur.g * mult, 0.0, 1.0),
+                                clampf(cur.b * mult * (1.0 + ao * 0.12), 0.0, 1.0),
+                                1.0
+                            ))
+                # Detalhes raros sutis sobre o chão (fungos bioluminescentes, ossos antigos, grade enferrujada ou cascalho)
                 var hd := NoiseUtil.hash01(x * 13 + 7, y * 17 + 3, 307)
                 if hd > 0.975 and Vector2i(x, y) != mapa.spawn and Vector2i(x, y) != mapa.portal_azul and Vector2i(x, y) != mapa.portal_vermelho:
                     var deco := 27 + (int(hd * 1000.0) % 4) # 27..30

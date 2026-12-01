@@ -121,13 +121,20 @@ func _configurar_npcs_e_luz() -> void:
 			sombra_t.modulate = Color(1, 1, 1, 0.68)
 		var corpo_t := npc_taverneiro.get_node_or_null("Corpo") as Sprite2D
 		if corpo_t != null:
-			corpo_t.texture = ElderArt.textura_taverneiro()
+			var sheet_t := ElderArt.textura_taverneiro_sheet()
+			var hf_t := ElderArt.contar_hframes(sheet_t)
+			var esc_t := ElderArt.escala_para_altura(sheet_t, 58.0)
+			corpo_t.texture = sheet_t
 			corpo_t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			corpo_t.scale = Vector2(esc_t, esc_t)
+			corpo_t.position = Vector2(0.0, -24.0)
 			var anim_tav := SpriteAnimator2D.new()
 			anim_tav.name = "SpriteAnimator2D"
 			npc_taverneiro.add_child(anim_tav)
 			anim_tav.configurar(corpo_t, npc_taverneiro, 0.3)
-			anim_tav.atualizar_base(corpo_t.scale, corpo_t.position)
+			anim_tav.atualizar_base(Vector2(esc_t, esc_t), Vector2(0.0, -24.0))
+			if hf_t > 1:
+				anim_tav.configurar_spritesheet(corpo_t, sheet_t, hf_t, 1, {"idle": [0, 1, 2, 3]}, 4.2)
 
 	# Placa [E] Boatos à frente do balcão
 	_adicionar_placa(area_boatos.position + Vector2(0.0, -14.0), "TAVERNEIRO", "[E] Boatos & Rumores", Color(1.0, 0.84, 0.42))
@@ -167,13 +174,16 @@ func _configurar_npcs_e_luz() -> void:
 			sr.modulate = Color(1, 1, 1, 0.65)
 		var cr := npc_r.get_node_or_null("Corpo") as Sprite2D
 		if cr != null:
+			var esc_r := CharacterArt.escala_para_altura(cid, 54.0)
 			cr.texture = CharacterArt.textura_classe(cid)
 			cr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			cr.scale = Vector2(esc_r, esc_r)
+			cr.position = Vector2(0.0, -22.0)
 			var anim_r := SpriteAnimator2D.new()
 			anim_r.name = "SpriteAnimator2D"
 			npc_r.add_child(anim_r)
 			anim_r.configurar(cr, npc_r, float(i + 1) * 1.15)
-			anim_r.atualizar_base(cr.scale, cr.position)
+			anim_r.atualizar_base(Vector2(esc_r, esc_r), Vector2(0.0, -22.0))
 		var tag_r := Label.new()
 		tag_r.text = "%s · Nv.1 · PT %d" % [String(dados_c["nome"]), preview_p.total_power()]
 		tag_r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -882,19 +892,20 @@ func _sincronizar_seguidores(resetar_rastro: bool) -> void:
 		sh.position = Vector2(0.0, 5.0)
 		sh.modulate = Color(1, 1, 1, 0.65)
 		no.add_child(sh)
+		var esc_s := CharacterArt.escala_para_altura(m.classe_id, 52.0)
 		var sp := AnimatedSprite2D.new()
 		sp.name = "Corpo"
 		sp.sprite_frames = CharacterArt.frames_classe(m.classe_id)
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sp.scale = Vector2(1.55, 1.55)
-		sp.position = Vector2(0.0, -20.0)
+		sp.scale = Vector2(esc_s, esc_s)
+		sp.position = Vector2(0.0, -18.0)
 		sp.play("parado_baixo")
 		no.add_child(sp)
 		var anim_s := SpriteAnimator2D.new()
 		anim_s.name = "SpriteAnimator2D"
 		no.add_child(anim_s)
 		anim_s.configurar(sp, no, float(i) * 1.4)
-		anim_s.atualizar_base(Vector2(1.55, 1.55), Vector2(0.0, -20.0))
+		anim_s.atualizar_base(Vector2(esc_s, esc_s), Vector2(0.0, -18.0))
 		_seguidores.append(no)
 
 

@@ -76,8 +76,11 @@ const CAMINHO_TAVERNEIRO := "res://sprites/elders/tavernkeeper.png"
 
 static var _cache_mapas: Dictionary = {}
 static var _cache_elders: Dictionary = {}
+static var _cache_elders_sheet: Dictionary = {}
 static var _cache_xama: Dictionary = {}
+static var _cache_xama_sheet: Dictionary = {}
 static var _cache_taverneiro: Texture2D = null
+static var _cache_taverneiro_sheet: Texture2D = null
 
 
 static func dados(classe_id: String) -> Dictionary:
@@ -98,6 +101,35 @@ static func _carregar_imagem(caminho: String) -> Texture2D:
 	return null
 
 
+static func contar_hframes(tex: Texture2D) -> int:
+	if tex == null:
+		return 1
+	var w := int(tex.get_width())
+	var h := int(tex.get_height())
+	if h > 0 and w >= h * 2 and (w % h == 0):
+		return w / h
+	return 1
+
+
+static func _primeiro_quadro(tex: Texture2D) -> Texture2D:
+	if tex == null:
+		return null
+	var hf := contar_hframes(tex)
+	if hf <= 1:
+		return tex
+	var h := float(tex.get_height())
+	var atlas := AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = Rect2(0.0, 0.0, h, h)
+	return atlas
+
+
+static func escala_para_altura(tex: Texture2D, altura_desejada: float) -> float:
+	if tex == null or tex.get_height() <= 0:
+		return 1.0
+	return altura_desejada / float(tex.get_height())
+
+
 static func textura_mapa(classe_id: String) -> Texture2D:
 	var cid := CharacterArt.normalizar_classe(classe_id)
 	if _cache_mapas.has(cid):
@@ -112,24 +144,34 @@ static func textura_mapa(classe_id: String) -> Texture2D:
 	return tex
 
 
-static func textura_anciao(classe_id: String) -> Texture2D:
+static func textura_anciao_sheet(classe_id: String) -> Texture2D:
 	var cid := CharacterArt.normalizar_classe(classe_id)
-	if _cache_elders.has(cid):
-		return _cache_elders[cid] as Texture2D
+	if _cache_elders_sheet.has(cid):
+		return _cache_elders_sheet[cid] as Texture2D
 	var d := dados(cid)
 	var caminho := String(d.get("elder_sprite", ""))
 	var tex := _carregar_imagem(caminho)
 	if tex == null and cid != "guerreiro":
 		tex = _carregar_imagem(String(CONFIG_CLASSE["guerreiro"]["elder_sprite"]))
 	if tex != null:
+		_cache_elders_sheet[cid] = tex
+	return tex
+
+
+static func textura_anciao(classe_id: String) -> Texture2D:
+	var cid := CharacterArt.normalizar_classe(classe_id)
+	if _cache_elders.has(cid):
+		return _cache_elders[cid] as Texture2D
+	var tex := _primeiro_quadro(textura_anciao_sheet(cid))
+	if tex != null:
 		_cache_elders[cid] = tex
 	return tex
 
 
-static func textura_xama(costas: bool = false) -> Texture2D:
+static func textura_xama_sheet(costas: bool = false) -> Texture2D:
 	var chave := "back" if costas else "front"
-	if _cache_xama.has(chave):
-		return _cache_xama[chave] as Texture2D
+	if _cache_xama_sheet.has(chave):
+		return _cache_xama_sheet[chave] as Texture2D
 	var caminho := CAMINHO_XAMA_COSTAS if costas else CAMINHO_XAMA_FRENTE
 	var tex := _carregar_imagem(caminho)
 	if tex == null and costas:
@@ -137,16 +179,35 @@ static func textura_xama(costas: bool = false) -> Texture2D:
 	if tex == null:
 		tex = CityArt.gerar_xama_npc()
 	if tex != null:
+		_cache_xama_sheet[chave] = tex
+	return tex
+
+
+static func textura_xama(costas: bool = false) -> Texture2D:
+	var chave := "back" if costas else "front"
+	if _cache_xama.has(chave):
+		return _cache_xama[chave] as Texture2D
+	var tex := _primeiro_quadro(textura_xama_sheet(costas))
+	if tex != null:
 		_cache_xama[chave] = tex
+	return tex
+
+
+static func textura_taverneiro_sheet() -> Texture2D:
+	if _cache_taverneiro_sheet != null:
+		return _cache_taverneiro_sheet
+	var tex := _carregar_imagem(CAMINHO_TAVERNEIRO)
+	if tex == null:
+		tex = CityArt.gerar_taverneiro()
+	if tex != null:
+		_cache_taverneiro_sheet = tex
 	return tex
 
 
 static func textura_taverneiro() -> Texture2D:
 	if _cache_taverneiro != null:
 		return _cache_taverneiro
-	var tex := _carregar_imagem(CAMINHO_TAVERNEIRO)
-	if tex == null:
-		tex = CityArt.gerar_taverneiro()
+	var tex := _primeiro_quadro(textura_taverneiro_sheet())
 	if tex != null:
 		_cache_taverneiro = tex
 	return tex

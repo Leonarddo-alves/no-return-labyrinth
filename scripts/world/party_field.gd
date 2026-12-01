@@ -4,8 +4,8 @@ extends Node2D
 ## usa os sprites pixel art de cada classe, acompanha o histórico de tiles do líder sem bloquear
 ## colisão, exibe indicador pulsante de turno ativo e vira marcador de cadáver se o aliado morrer.
 
-const ESCALA_ALIADO := 1.15
-const CORPO_Y_BASE := -8.0
+const ALTURA_ALIADO := 40.0
+const CORPO_Y_BASE := -10.0
 
 var _mapa: Caverna
 var _unidades: Dictionary = {} # char_id -> Dictionary(no, corpo, sombra, cadaver, indicador, rotulo, celula, tween)
@@ -67,10 +67,11 @@ func _criar_unidade(m: PlayerCharacter, run) -> void:
 	indicador.add_child(seta)
 	raiz.add_child(indicador)
 
+	var esc_al := CharacterArt.escala_para_altura(m.classe_id, ALTURA_ALIADO)
 	var corpo := AnimatedSprite2D.new()
 	corpo.sprite_frames = CharacterArt.frames_classe(m.classe_id)
 	corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	corpo.scale = Vector2(ESCALA_ALIADO, ESCALA_ALIADO)
+	corpo.scale = Vector2(esc_al, esc_al)
 	corpo.position = Vector2(0, CORPO_Y_BASE)
 	corpo.play("parado_baixo")
 	raiz.add_child(corpo)
@@ -79,7 +80,7 @@ func _criar_unidade(m: PlayerCharacter, run) -> void:
 	anim.name = "SpriteAnimator2D"
 	raiz.add_child(anim)
 	anim.configurar(corpo, raiz, float(_unidades.size() + 1) * 1.35)
-	anim.atualizar_base(Vector2(ESCALA_ALIADO, ESCALA_ALIADO), Vector2(0, CORPO_Y_BASE))
+	anim.atualizar_base(Vector2(esc_al, esc_al), Vector2(0, CORPO_Y_BASE))
 
 	var cadaver := Sprite2D.new()
 	cadaver.name = "MarcadorCadaver"

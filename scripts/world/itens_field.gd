@@ -59,7 +59,8 @@ func _process(delta: float) -> void:
 			var trem := sin(_tempo * 8.5) * 0.08 + sin(_tempo * 14.3) * 0.05
 			luz.energy = 1.15 + trem
 			if spr != null:
-				spr.scale = Vector2(1.85 + trem * 0.4, 1.85 - trem * 0.35)
+				var base_s := _escala_fogueira(spr.texture)
+				spr.scale = Vector2(base_s * (1.0 + trem * 0.14), base_s * (1.0 - trem * 0.12))
 
 
 func sincronizar(run) -> void:
@@ -206,11 +207,40 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 	no.name = "POI_" + tipo
 	no.z_index = 1
 	var sprite := Sprite2D.new()
-	sprite.texture = _tex_pois.get(tipo, _tex_saque)
+	var tex_poi: Texture2D = _tex_pois.get(tipo, _tex_saque)
+	sprite.texture = tex_poi
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.scale = Vector2(1.75, 1.75)
-	sprite.position = Vector2(0, 2)
+	var target_h := 28.0
+	var sprite_y := 2.0
+	var label_y := -22.0
+	match tipo:
+		"pedestal":
+			target_h = 48.0
+			sprite_y = -6.0
+			label_y = -34.0
+		"esqueleto_aventureiro", "cadaver", "carcaca_wyvern":
+			target_h = 44.0
+			sprite_y = 0.0
+			label_y = -26.0
+		"fonte_descanso", "fogueira_floresta", "acampamento":
+			target_h = 42.0
+			sprite_y = -2.0
+			label_y = -27.0
+	var tex_h := maxf(1.0, float(tex_poi.get_height()) if tex_poi != null else 16.0)
+	var s := target_h / tex_h
+	sprite.scale = Vector2(s, s)
+	sprite.position = Vector2(0, sprite_y)
 	no.add_child(sprite)
+
+	if tipo == "fogueira_floresta":
+		var luz_f := PointLight2D.new()
+		luz_f.name = "LuzFogueiraPOI"
+		luz_f.texture = PixelArt.gerar_textura_luz(64)
+		luz_f.color = Color(1.00, 0.56, 0.22)
+		luz_f.energy = 1.05
+		luz_f.texture_scale = 3.0
+		luz_f.shadow_enabled = false
+		no.add_child(luz_f)
 
 	var texto := "Ponto (E)"
 	var cor := Color(0.86, 0.78, 0.56)
@@ -252,7 +282,7 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 	rot.add_theme_constant_override("outline_size", 4)
 	rot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rot.custom_minimum_size = Vector2(116, 0)
-	rot.position = Vector2(-58, -22)
+	rot.position = Vector2(-58, label_y)
 	rot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	no.add_child(rot)
 
@@ -279,8 +309,9 @@ func _sincronizar_fogueiras(run) -> void:
 		var rot: Label = no.get_node_or_null("Rotulo")
 		if spr != null:
 			spr.texture = _tex_fogueira_acesa if acesa else _tex_brasas
+			var base_s := _escala_fogueira(spr.texture)
 			if not acesa:
-				spr.scale = Vector2(1.75, 1.75)
+				spr.scale = Vector2(base_s, base_s)
 		if luz != null:
 			luz.enabled = acesa
 		if part != null:
@@ -310,8 +341,9 @@ func _criar_fogueira() -> Node2D:
 	spr.name = "Chama"
 	spr.texture = _tex_fogueira_acesa
 	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	spr.scale = Vector2(1.85, 1.85)
-	spr.position = Vector2(0, 1)
+	var s_fog := _escala_fogueira(_tex_fogueira_acesa)
+	spr.scale = Vector2(s_fog, s_fog)
+	spr.position = Vector2(0, -2)
 	no.add_child(spr)
 
 	var luz := PointLight2D.new()
@@ -357,7 +389,27 @@ func _criar_fogueira() -> Node2D:
 	return no
 
 
+func _carregar_poi_hd(path: String) -> ImageTexture:
+	var res: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	var img_hd: Image = res.get_image() if res != null else null
+	if img_hd == null:
+		var abs_p := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_p):
+			img_hd = Image.load_from_file(abs_p)
+	if img_hd != null and not img_hd.is_empty():
+		return ImageTexture.create_from_image(img_hd)
+	return null
+
+
+func _escala_fogueira(tex: Texture2D) -> float:
+	var tex_h := maxf(1.0, float(tex.get_height()) if tex != null else 14.0)
+	return 42.0 / tex_h
+
+
 func _gerar_fogueira_acesa() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_fogueira_acesa.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var pedra := Color(0.34, 0.32, 0.35)
@@ -396,6 +448,9 @@ func _gerar_fogueira_acesa() -> ImageTexture:
 
 
 func _gerar_brasas() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_brasas.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var pedra := Color(0.28, 0.27, 0.30)
@@ -480,6 +535,9 @@ func _gerar_saque() -> ImageTexture:
 
 
 func _gerar_cadaver() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_cadaver.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var capa := Color(0.28, 0.25, 0.22)
@@ -545,6 +603,9 @@ func _gerar_cogumelo() -> ImageTexture:
 
 
 func _gerar_acampamento() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_acampamento.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var giz := Color(0.82, 0.80, 0.74, 0.75)

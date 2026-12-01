@@ -42,6 +42,22 @@ static func normalizar_classe(classe_id: String) -> String:
 	return "guerreiro"
 
 
+static func tamanho_quadro(classe_id: String) -> Vector2:
+	var tex := textura_classe(classe_id)
+	if tex != null:
+		var s := tex.get_size()
+		if s.x > 0.0 and s.y > 0.0:
+			return s
+	return Vector2(64.0, 64.0)
+
+
+static func escala_para_altura(classe_id: String, altura_desejada: float) -> float:
+	var h := tamanho_quadro(classe_id).y
+	if h <= 0.0:
+		return 1.0
+	return altura_desejada / h
+
+
 static func flip_h_para_direcao(classe_id: String, dir_x: int) -> bool:
 	var cid := normalizar_classe(classe_id)
 	var olha_esq := bool(OLHA_ESQUERDA_PADRAO.get(cid, false))
@@ -223,6 +239,18 @@ static func _deslocar_y(orig: Image, dy: int) -> Image:
 
 static func textura_cadaver() -> ImageTexture:
 	if _cache_cadaver != null:
+		return _cache_cadaver
+	var path := "res://sprites/environment/pois/poi_cadaver.png"
+	var res: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	var img_hd: Image = res.get_image() if res != null else null
+	if img_hd == null:
+		var abs_p := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_p):
+			img_hd = Image.load_from_file(abs_p)
+	if img_hd != null and not img_hd.is_empty():
+		var resized: Image = img_hd.duplicate()
+		resized.resize(36, 36, Image.INTERPOLATE_NEAREST)
+		_cache_cadaver = ImageTexture.create_from_image(resized)
 		return _cache_cadaver
 	var img := Image.create_empty(28, 24, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))

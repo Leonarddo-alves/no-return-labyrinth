@@ -236,8 +236,8 @@ static func gerar_chao_floresta(mapa: Caverna) -> ImageTexture:
 				var hv := _hash(cx, cy, mapa.semente + 31)
 				var tile_idx := 0
 				if em_pedestal:
-					if dist_ped <= 1.6:
-						tile_idx = 14 # runa antiga no centro do pedestal
+					if cx == mapa.pedestal.x and cy == mapa.pedestal.y:
+						tile_idx = 14 # círculo rúnico sob o pedestal central
 					elif dist_ped >= 2.8:
 						tile_idx = 15 # borda do pedestal
 					else:
@@ -264,6 +264,48 @@ static func gerar_chao_floresta(mapa: Caverna) -> ImageTexture:
 						tile_idx = 4
 				var dst := Vector2i(cx * t, cy * t)
 				img.blit_rect(ts, _rect_tile_floresta(tile_idx), dst)
+				# Suavização orgânica nas bordas trilha <-> grama + sombra das copas das árvores (AO)
+				var tree_n := mapa.get_celula(Vector2i(cx, cy - 1)) == Caverna.Celula.ROCHA
+				var tree_s := mapa.get_celula(Vector2i(cx, cy + 1)) == Caverna.Celula.ROCHA
+				var tree_w := mapa.get_celula(Vector2i(cx - 1, cy)) == Caverna.Celula.ROCHA
+				var tree_e := mapa.get_celula(Vector2i(cx + 1, cy)) == Caverna.Celula.ROCHA
+				var macro_v := 0.88 + NoiseUtil.fbm(float(cx) * 0.22, float(cy) * 0.22, 3) * 0.22
+				var border_grass_n := eh_trilha and (not tree_n) and (not _eh_trilha_floresta(mapa, Vector2i(cx, cy - 1)))
+				var border_grass_s := eh_trilha and (not tree_s) and (not _eh_trilha_floresta(mapa, Vector2i(cx, cy + 1)))
+				var border_grass_w := eh_trilha and (not tree_w) and (not _eh_trilha_floresta(mapa, Vector2i(cx - 1, cy)))
+				var border_grass_e := eh_trilha and (not tree_e) and (not _eh_trilha_floresta(mapa, Vector2i(cx + 1, cy)))
+				for py in t:
+					var s_n := (1.0 - float(py) / 12.0) * 0.54 if (tree_n and py < 12) else 0.0
+					var s_s := (1.0 - float(t - 1 - py) / 6.0) * 0.30 if (tree_s and py >= t - 6) else 0.0
+					for px in t:
+						var cur := img.get_pixel(dst.x + px, dst.y + py)
+						# Feather suave de musgo invadindo as bordas da trilha de terra
+						if border_grass_n and py < 6:
+							var f_g := (1.0 - float(py) / 6.0) * 0.72
+							if NoiseUtil.hash01(dst.x + px, dst.y + py, 711) < f_g:
+								cur = cur.lerp(ts.get_pixel(px, py), 0.78)
+						elif border_grass_s and py >= t - 6:
+							var f_g2 := (1.0 - float(t - 1 - py) / 6.0) * 0.72
+							if NoiseUtil.hash01(dst.x + px, dst.y + py, 713) < f_g2:
+								cur = cur.lerp(ts.get_pixel(px, py), 0.78)
+						if border_grass_w and px < 6:
+							var f_g3 := (1.0 - float(px) / 6.0) * 0.72
+							if NoiseUtil.hash01(dst.x + px, dst.y + py, 719) < f_g3:
+								cur = cur.lerp(ts.get_pixel(px, py), 0.78)
+						elif border_grass_e and px >= t - 6:
+							var f_g4 := (1.0 - float(t - 1 - px) / 6.0) * 0.72
+							if NoiseUtil.hash01(dst.x + px, dst.y + py, 727) < f_g4:
+								cur = cur.lerp(ts.get_pixel(px, py), 0.78)
+						var s_w := (1.0 - float(px) / 8.0) * 0.40 if (tree_w and px < 8) else 0.0
+						var s_e := (1.0 - float(t - 1 - px) / 7.0) * 0.36 if (tree_e and px >= t - 7) else 0.0
+						var ao := maxf(maxf(s_n, s_s), maxf(s_w, s_e))
+						var mult := macro_v * (1.0 - ao)
+						img.set_pixel(dst.x + px, dst.y + py, Color(
+							clampf(cur.r * mult, 0.0, 1.0),
+							clampf(cur.g * mult, 0.0, 1.0),
+							clampf(cur.b * mult * (1.0 + ao * 0.14), 0.0, 1.0),
+							1.0
+						))
 				if not em_pedestal and not eh_trilha and (hv % 47 == 0):
 					var deco := 28 if (hv % 3 == 0) else (29 if (hv % 3 == 1) else 31)
 					img.blend_rect(ts, _rect_tile_floresta(deco), dst)
@@ -409,9 +451,31 @@ static func _eh_trilha_floresta(mapa: Caverna, c: Vector2i) -> bool:
 
 # ---------------------------------------------------------------- sprites de POIs da Floresta
 
+const POI_SPRITE_PATHS := {
+	"pedestal": "res://sprites/environment/pois/poi_pedestal.png",
+	"carcaca_wyvern": "res://sprites/environment/pois/poi_carcaca.png",
+	"fonte_descanso": "res://sprites/environment/pois/poi_fonte.png",
+	"esqueleto_aventureiro": "res://sprites/environment/pois/poi_esqueleto.png",
+	"fogueira_floresta": "res://sprites/environment/pois/poi_fogueira.png",
+	"armadilha_urso": "res://sprites/environment/pois/poi_armadilha_urso.png",
+}
+
+
 static func textura_poi_floresta(tipo: String) -> ImageTexture:
 	if _cache_pois.has(tipo):
 		return _cache_pois[tipo] as ImageTexture
+	if POI_SPRITE_PATHS.has(tipo):
+		var path: String = POI_SPRITE_PATHS[tipo]
+		var res: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+		var img_hd: Image = res.get_image() if res != null else null
+		if img_hd == null:
+			var abs_p := ProjectSettings.globalize_path(path)
+			if FileAccess.file_exists(abs_p):
+				img_hd = Image.load_from_file(abs_p)
+		if img_hd != null and not img_hd.is_empty():
+			var tex_hd := ImageTexture.create_from_image(img_hd)
+			_cache_pois[tipo] = tex_hd
+			return tex_hd
 	var img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	match tipo:

@@ -255,9 +255,10 @@ position = Vector2(0, 6)
 
 [node name="Corpo" type="Sprite2D" parent="World/YSortEntidades/NPCTaverneiro"]
 texture_filter = 1
-position = Vector2(0, -22)
-scale = Vector2(1.75, 1.75)
+position = Vector2(0, -24)
+scale = Vector2(0.92, 0.92)
 texture = ExtResource("6_taverneiro")
+hframes = 4
 
 [node name="Recruta_guerreiro" type="Node2D" parent="World/YSortEntidades"]
 position = Vector2(342, 342)
@@ -268,8 +269,8 @@ position = Vector2(0, 5)
 
 [node name="Corpo" type="Sprite2D" parent="World/YSortEntidades/Recruta_guerreiro"]
 texture_filter = 1
-position = Vector2(0, -20)
-scale = Vector2(1.65, 1.65)
+position = Vector2(0, -22)
+scale = Vector2(0.84, 0.84)
 
 [node name="Recruta_ladino" type="Node2D" parent="World/YSortEntidades"]
 position = Vector2(332, 474)
@@ -280,8 +281,8 @@ position = Vector2(0, 5)
 
 [node name="Corpo" type="Sprite2D" parent="World/YSortEntidades/Recruta_ladino"]
 texture_filter = 1
-position = Vector2(0, -20)
-scale = Vector2(1.65, 1.65)
+position = Vector2(0, -22)
+scale = Vector2(0.84, 0.84)
 
 [node name="Recruta_patrulheiro" type="Node2D" parent="World/YSortEntidades"]
 position = Vector2(342, 608)
@@ -292,8 +293,8 @@ position = Vector2(0, 5)
 
 [node name="Corpo" type="Sprite2D" parent="World/YSortEntidades/Recruta_patrulheiro"]
 texture_filter = 1
-position = Vector2(0, -20)
-scale = Vector2(1.65, 1.65)
+position = Vector2(0, -22)
+scale = Vector2(0.84, 0.84)
 
 [node name="Recruta_sacerdote" type="Node2D" parent="World/YSortEntidades"]
 position = Vector2(544, 412)
@@ -304,8 +305,8 @@ position = Vector2(0, 5)
 
 [node name="Corpo" type="Sprite2D" parent="World/YSortEntidades/Recruta_sacerdote"]
 texture_filter = 1
-position = Vector2(0, -20)
-scale = Vector2(1.65, 1.65)
+position = Vector2(0, -22)
+scale = Vector2(0.84, 0.84)
 
 [node name="Player" type="Node2D" parent="World/YSortEntidades"]
 position = Vector2(722, 616)

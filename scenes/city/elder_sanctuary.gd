@@ -8,8 +8,8 @@ const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
 const LIMITES_SANTUARIO := Rect2(26.0, 26.0, 1388.0, 752.0)
 const POS_INICIAL_JOGADOR := Vector2(720.0, 686.0)
-const BASE_Y_ANCIAO := -13.0
-const ESCALA_ANCIAO := 1.25
+const BASE_Y_ANCIAO := -26.0
+const ESCALA_ANCIAO := 0.65
 
 ## Multiplicador de escala somente para o Ancião (ajuste no Inspetor, ex: 1.75 ou 2.0)
 @export var escala_anciao: float = 1.75
@@ -38,6 +38,7 @@ var _tempo := 0.0
 var _fogos_animados: Array[AnimatedFire] = []
 var _luz_altar: PointLight2D = null
 var _placas: Array[Node2D] = []
+var _anciao_anim: SpriteAnimator2D = null
 
 # UI
 var _hud_topo: PanelContainer
@@ -130,13 +131,26 @@ func _aplicar_classe_santuario(classe_id: String) -> void:
 		if tam.x > 0.0 and tam.y > 0.0:
 			mapa_santuario.scale = Vector2(1440.0 / tam.x, 804.0 / tam.y)
 
-	var tex_elder := ElderArt.textura_anciao(_classe_atual)
+	var tex_elder := ElderArt.textura_anciao_sheet(_classe_atual)
 	if tex_elder != null:
-		var esc := _escala_final_anciao()
+		var esc := ElderArt.escala_para_altura(tex_elder, 72.0 * (maxf(0.5, escala_anciao) / 1.75))
+		var hf := ElderArt.contar_hframes(tex_elder)
 		anciao_corpo.texture = tex_elder
 		anciao_corpo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		anciao_corpo.position = Vector2(0.0, BASE_Y_ANCIAO * esc)
 		anciao_corpo.scale = Vector2(esc, esc)
+		if _anciao_anim == null:
+			_anciao_anim = SpriteAnimator2D.new()
+			_anciao_anim.name = "SpriteAnimator2D"
+			anciao_npc.add_child(_anciao_anim)
+			_anciao_anim.configurar(anciao_corpo, anciao_npc, 0.4)
+		_anciao_anim.atualizar_base(Vector2(esc, esc), Vector2(0.0, BASE_Y_ANCIAO * esc))
+		if hf > 1:
+			_anciao_anim.configurar_spritesheet(anciao_corpo, tex_elder, hf, 1, {"idle": [0, 1, 2, 3]}, 4.2)
+		else:
+			anciao_corpo.hframes = 1
+			anciao_corpo.vframes = 1
+			anciao_corpo.frame = 0
 
 	_reconstruir_fogos_e_placas(d)
 
@@ -637,13 +651,7 @@ func _evoluir_caminho(p: PlayerCharacter) -> void:
 func _process(delta: float) -> void:
 	_tempo += delta
 	# Respiração idle suave do Ancião (respeitando @export escala_anciao)
-	if anciao_corpo != null:
-		var esc := _escala_final_anciao()
-		var resp := sin(_tempo * 2.2)
-		anciao_corpo.position.y = BASE_Y_ANCIAO * esc + resp * 1.15
-		anciao_corpo.scale = Vector2(esc, esc * (1.0 + resp * 0.018))
-
-	# Pulso suave nas runas do altar central
+	# Pulso suave nas runas do altar central (animação 4-frames + respiração do Ancião rodam no SpriteAnimator2D)
 	if _luz_altar != null:
 		_luz_altar.energy = 0.78 + 0.16 * (0.5 + 0.5 * sin(_tempo * 2.4))
 		_luz_altar.texture_scale = 3.55 + 0.14 * sin(_tempo * 1.9)
