@@ -194,13 +194,14 @@ func _construir_cenario_cidade() -> void:
 	atmosfera_layer.add_child(_nevoa_cemiterio_2)
 
 	# 4. Placas flutuantes góticas de alto contraste nas 4 áreas interativas + Trilha Norte dos Anciões
-	_adicionar_placa_area(Vector2(410.0, 174.0), "TAVERNA", "Entrar · Boatos, Recrutamento & Descanso", Color(1.0, 0.82, 0.44))
+	# (posicionadas com margem segura para não cortar nas bordas nem sobrepor a HUD superior)
+	_adicionar_placa_area(Vector2(436.0, 214.0), "TAVERNA", "Entrar · Boatos, Recrutamento & Descanso", Color(1.0, 0.82, 0.44))
 	_criar_destaque_taverna()
-	_adicionar_placa_area(Vector2(1062.0, 198.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.96, 0.86, 0.50))
+	_adicionar_placa_area(Vector2(1048.0, 232.0), "MERCADOR & BAÚ", "Loja · Reparo · Baú Persistente", Color(0.96, 0.86, 0.50))
 	_criar_destaque_mercador()
-	_adicionar_placa_area(Vector2(372.0, 524.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.76, 0.90, 1.0))
-	_adicionar_placa_area(Vector2(1208.0, 520.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1)", Color(1.0, 0.78, 0.36))
-	_adicionar_placa_area(Vector2(720.0, 44.0), "CAMINHO DOS ANCIÕES", "Santuário de Classe", Color(0.98, 0.86, 0.46))
+	_adicionar_placa_area(Vector2(368.0, 524.0), "CEMITÉRIO", "Memorial dos Caídos", Color(0.76, 0.90, 1.0))
+	_adicionar_placa_area(Vector2(1188.0, 524.0), "PORTÃO DO LABIRINTO", "Iniciar Expedição (Andar 1/2)", Color(1.0, 0.78, 0.36))
+	_adicionar_placa_area(Vector2(720.0, 126.0), "CAMINHO DOS ANCIÕES", "Santuário de Classe", Color(0.98, 0.86, 0.46))
 
 	# 5. NPC Ancião Kaelen no centro da praça/cemitério (ativo durante o tutorial guiado)
 	_criar_kaelen_praca()
@@ -212,7 +213,7 @@ func _construir_cenario_cidade() -> void:
 func _criar_destaque_taverna() -> void:
 	_taverna_destaque = Node2D.new()
 	_taverna_destaque.name = "DestaqueTutorialTaverna"
-	_taverna_destaque.position = Vector2(410.0, 134.0)
+	_taverna_destaque.position = Vector2(436.0, 174.0)
 	_taverna_destaque.z_index = 15
 	_taverna_destaque.visible = false
 	world.add_child(_taverna_destaque)
@@ -233,7 +234,7 @@ func _criar_destaque_taverna() -> void:
 func _criar_destaque_mercador() -> void:
 	_mercador_destaque = Node2D.new()
 	_mercador_destaque.name = "DestaqueTutorialMercador"
-	_mercador_destaque.position = Vector2(1062.0, 158.0)
+	_mercador_destaque.position = Vector2(1048.0, 192.0)
 	_mercador_destaque.z_index = 15
 	_mercador_destaque.visible = false
 	world.add_child(_mercador_destaque)
@@ -540,8 +541,9 @@ func _adicionar_placa_area(pos: Vector2, titulo: String, subtitulo: String, cor_
 	estilo.content_margin_top = 4
 	estilo.content_margin_bottom = 4
 	placa.add_theme_stylebox_override("panel", estilo)
-	placa.custom_minimum_size = Vector2(188, 0)
-	placa.position = Vector2(-94, -22)
+	placa.custom_minimum_size = Vector2(176, 0)
+	placa.position = Vector2(-88, -20)
+	ancora.position = Vector2(clampf(ancora.position.x, 140.0, 1300.0), clampf(ancora.position.y, 114.0, 742.0))
 	ancora.add_child(placa)
 
 	var vb := VBoxContainer.new()

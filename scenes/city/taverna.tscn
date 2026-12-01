@@ -89,7 +89,6 @@ z_index = -5
 
 [node name="MapaTaverna" type="Sprite2D" parent="World/FundoLayer"]
 texture_filter = 1
-scale = Vector2(2, 2)
 texture = ExtResource("5_fundo_taverna")
 centered = false
 

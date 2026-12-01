@@ -3,10 +3,10 @@ extends Node2D
 ## Corpo visual de um inimigo no labirinto: sprites frente/costas em pixel art Nearest,
 ## orientação direcional (cima=_back, baixo=frente, esquerda/direita=flip_h), barra de vida e alerta.
 
-const ESCALA_GOBLIN := 1.25
-const ESCALA_HOBGOBLIN := 1.45
-const ESCALA_CERBERO := 1.35
-const ESCALA_WYVERN := 1.45
+const ESCALA_GOBLIN := 0.72
+const ESCALA_HOBGOBLIN := 0.84
+const ESCALA_CERBERO := 0.76
+const ESCALA_WYVERN := 0.82
 
 var inimigo: Inimigo
 
@@ -52,13 +52,13 @@ func _ready() -> void:
 		_sprite.texture = _tex_frente
 		if _variante == "wyvern_noturno":
 			_sprite.scale = Vector2(ESCALA_WYVERN, ESCALA_WYVERN)
-			_y_base = -20.0
+			_y_base = -22.0
 		elif _variante == "cacador_sem_rosto" or _variante == "predador_lunar":
-			_sprite.scale = Vector2(1.42, 1.42)
-			_y_base = -11.0
+			_sprite.scale = Vector2(0.82, 0.82)
+			_y_base = -12.0
 		else:
-			_sprite.scale = Vector2(1.25, 1.25)
-			_y_base = -8.0
+			_sprite.scale = Vector2(0.74, 0.74)
+			_y_base = -10.0
 	else:
 		_tex_frente = GoblinArt.gerar_sheet(_variante)
 		_tex_costas = GoblinArt.gerar_sheet_costas(_variante)
