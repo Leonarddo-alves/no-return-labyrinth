@@ -249,7 +249,7 @@ static func textura_cadaver() -> ImageTexture:
 			img_hd = Image.load_from_file(abs_p)
 	if img_hd != null and not img_hd.is_empty():
 		var resized: Image = img_hd.duplicate()
-		resized.resize(36, 36, Image.INTERPOLATE_NEAREST)
+		resized.resize(64, 64, Image.INTERPOLATE_LANCZOS)
 		_cache_cadaver = ImageTexture.create_from_image(resized)
 		return _cache_cadaver
 	var img := Image.create_empty(28, 24, false, Image.FORMAT_RGBA8)

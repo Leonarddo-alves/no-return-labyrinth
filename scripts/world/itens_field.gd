@@ -215,17 +215,21 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 	var label_y := -22.0
 	match tipo:
 		"pedestal":
-			target_h = 48.0
+			target_h = 50.0
 			sprite_y = -6.0
-			label_y = -34.0
-		"esqueleto_aventureiro", "cadaver", "carcaca_wyvern":
-			target_h = 44.0
+			label_y = -35.0
+		"carcaca_wyvern":
+			target_h = 54.0
 			sprite_y = 0.0
-			label_y = -26.0
+			label_y = -30.0
+		"esqueleto_aventureiro", "cadaver":
+			target_h = 52.0
+			sprite_y = 0.0
+			label_y = -30.0
 		"fonte_descanso", "fogueira_floresta", "acampamento":
-			target_h = 42.0
+			target_h = 46.0
 			sprite_y = -2.0
-			label_y = -27.0
+			label_y = -28.0
 	var tex_h := maxf(1.0, float(tex_poi.get_height()) if tex_poi != null else 16.0)
 	var s := target_h / tex_h
 	sprite.scale = Vector2(s, s)
@@ -403,7 +407,7 @@ func _carregar_poi_hd(path: String) -> ImageTexture:
 
 func _escala_fogueira(tex: Texture2D) -> float:
 	var tex_h := maxf(1.0, float(tex.get_height()) if tex != null else 14.0)
-	return 42.0 / tex_h
+	return 46.0 / tex_h
 
 
 func _gerar_fogueira_acesa() -> ImageTexture:
