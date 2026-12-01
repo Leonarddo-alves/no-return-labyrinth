@@ -8,8 +8,8 @@ signal movimento_concluido
 @onready var sombra: Sprite2D = $Sombra
 @onready var tocha: PointLight2D = $Tocha
 
-const CORPO_Y_BASE := -6.0
-const ESCALA_SPRITE_CLASSE := 0.62
+const CORPO_Y_BASE := -8.0
+const ESCALA_SPRITE_CLASSE := 1.25
 
 @export var is_in_city := false
 @export var velocidade_cidade := 160.0
@@ -412,8 +412,8 @@ func _tocar(nome: String) -> void:
 	if corpo.sprite_frames == null:
 		return
 	if corpo.sprite_frames.has_animation(nome):
-		corpo.animation = nome
-		corpo.play()
+		if corpo.animation != nome or not corpo.is_playing():
+			corpo.play(nome)
 
 
 func _nome_direcao(dir: Vector2i) -> String:

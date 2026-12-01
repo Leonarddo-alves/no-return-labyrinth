@@ -86,6 +86,20 @@ func configurar_spritesheet(sprite: Sprite2D, textura: Texture2D, hframes: int, 
 	_tocar_sheet("idle", true)
 
 
+func trocar_textura_spritesheet(textura: Texture2D) -> void:
+	## Troca a textura ativa de um Sprite2D em modo spritesheet (ex.: frente <-> _back)
+	## preservando hframes/vframes e o quadro de animação atual.
+	if textura == null or not (alvo_visual is Sprite2D):
+		return
+	var spr := alvo_visual as Sprite2D
+	if spr.texture == textura:
+		return
+	spr.texture = textura
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var total := maxi(1, spr.hframes * spr.vframes)
+	spr.frame = clampi(spr.frame, 0, total - 1)
+
+
 static func criar_frames_de_spritesheet(textura: Texture2D, hframes: int, vframes: int = 1, linhas_anim: Dictionary = {}, fps: float = 7.0) -> SpriteFrames:
 	## Utilitário para construir SpriteFrames (AnimatedSprite2D) a partir de qualquer spritesheet
 	## com animações nomeadas (ex.: {"idle": [0, 1], "ataque": [2, 3], "dano": [4]}).

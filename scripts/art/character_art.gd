@@ -20,10 +20,10 @@ const CAMINHOS_CLASSE_COSTAS := {
 ## Orientação natural do PNG original de cada classe:
 ## true = sprite original já aponta/olha para a esquerda; false = aponta/olha para a direita.
 const OLHA_ESQUERDA_PADRAO := {
-	"guerreiro": true,
+	"guerreiro": false,
 	"ladino": false,
-	"patrulheiro": true,
-	"sacerdote": true,
+	"patrulheiro": false,
+	"sacerdote": false,
 }
 
 static var _cache_texturas: Dictionary = {}
@@ -52,21 +52,46 @@ static func flip_h_para_direcao(classe_id: String, dir_x: int) -> bool:
 	return false
 
 
+static func _extrair_quadros(img: Image) -> Array[Texture2D]:
+	var lista: Array[Texture2D] = []
+	if img == null or img.is_empty():
+		return lista
+	var w := img.get_width()
+	var h := img.get_height()
+	var qtd := 1
+	if h > 0 and w >= h * 2 and (w % h == 0):
+		qtd = w / h
+	var fw := w / qtd
+	for i in qtd:
+		var sub := Image.create_empty(fw, h, false, Image.FORMAT_RGBA8)
+		sub.blit_rect(img, Rect2i(i * fw, 0, fw, h), Vector2i.ZERO)
+		lista.append(ImageTexture.create_from_image(sub))
+	return lista
+
+
 static func textura_classe(classe_id: String) -> Texture2D:
 	var cid := normalizar_classe(classe_id)
 	if _cache_texturas.has(cid):
 		return _cache_texturas[cid] as Texture2D
 	var img := _imagem_classe(cid)
 	if img != null:
-		var tex := ImageTexture.create_from_image(img)
-		_cache_texturas[cid] = tex
-		return tex
+		var quadros := _extrair_quadros(img)
+		if not quadros.is_empty():
+			_cache_texturas[cid] = quadros[0]
+			return quadros[0]
 	var caminho := String(CAMINHOS_CLASSE[cid])
 	if ResourceLoader.exists(caminho):
 		var res := ResourceLoader.load(caminho)
 		if res is Texture2D:
-			_cache_texturas[cid] = res
-			return res as Texture2D
+			var t_res := res as Texture2D
+			if t_res.get_width() >= t_res.get_height() * 2 and t_res.get_height() > 0:
+				var atlas := AtlasTexture.new()
+				atlas.atlas = t_res
+				atlas.region = Rect2(0, 0, t_res.get_height(), t_res.get_height())
+				_cache_texturas[cid] = atlas
+				return atlas
+			_cache_texturas[cid] = t_res
+			return t_res
 	return PixelArt.gerar_emblema(cid)
 
 
@@ -76,9 +101,10 @@ static func textura_classe_costas(classe_id: String) -> Texture2D:
 		return _cache_texturas_costas[cid] as Texture2D
 	var img := _imagem_classe_costas(cid)
 	if img != null:
-		var tex := ImageTexture.create_from_image(img)
-		_cache_texturas_costas[cid] = tex
-		return tex
+		var quadros := _extrair_quadros(img)
+		if not quadros.is_empty():
+			_cache_texturas_costas[cid] = quadros[0]
+			return quadros[0]
 	return textura_classe(cid)
 
 
@@ -137,41 +163,49 @@ static func frames_classe(classe_id: String) -> SpriteFrames:
 	if frames.has_animation("default"):
 		frames.remove_animation("default")
 
-	var img_base := base_img.duplicate() as Image
-	var passo_base := _deslocar_y(img_base, -2)
-	var tex_parado := ImageTexture.create_from_image(img_base)
-	var tex_passo := ImageTexture.create_from_image(passo_base)
+	var quadros_frente := _extrair_quadros(base_img)
+	if quadros_frente.is_empty():
+		return PixelArt.gerar_frames_jogador()
 
 	var costas_img := _imagem_classe_costas(cid)
-	var tex_costas_parado: Texture2D = tex_parado
-	var tex_costas_passo: Texture2D = tex_passo
-	if costas_img != null:
-		var img_c := costas_img.duplicate() as Image
-		var passo_c := _deslocar_y(img_c, -2)
-		tex_costas_parado = ImageTexture.create_from_image(img_c)
-		tex_costas_passo = ImageTexture.create_from_image(passo_c)
+	var quadros_costas := _extrair_quadros(costas_img) if costas_img != null else []
+	if quadros_costas.is_empty():
+		quadros_costas = quadros_frente
 
-	# Cima usa o sprite _back.png; baixo e laterais usam o sprite frontal com flip_h no nó visual.
-	var pares_dir := {
-		"baixo": [tex_parado, tex_passo],
-		"cima": [tex_costas_parado, tex_costas_passo],
-		"direita": [tex_parado, tex_passo],
-		"esquerda": [tex_parado, tex_passo],
+	# Cima usa o spritesheet _back.png (4 frames); baixo e laterais usam o spritesheet frontal (4 frames) com flip_h.
+	var dirs := {
+		"baixo": quadros_frente,
+		"cima": quadros_costas,
+		"direita": quadros_frente,
+		"esquerda": quadros_frente,
 	}
-	for nome_dir in pares_dir:
-		var par: Array = pares_dir[nome_dir]
-		var t_parado: Texture2D = par[0]
-		var t_passo: Texture2D = par[1]
-		frames.add_animation("parado_" + String(nome_dir))
-		frames.add_frame("parado_" + String(nome_dir), t_parado)
-		frames.set_animation_speed("parado_" + String(nome_dir), 1.0)
-		frames.set_animation_loop("parado_" + String(nome_dir), false)
+	for nome_dir in dirs:
+		var lista: Array[Texture2D] = dirs[nome_dir]
+		var anim_parado := "parado_" + String(nome_dir)
+		frames.add_animation(anim_parado)
+		if lista.size() >= 4:
+			frames.add_frame(anim_parado, lista[0])
+			frames.add_frame(anim_parado, lista[2])
+			frames.set_animation_speed(anim_parado, 2.8)
+			frames.set_animation_loop(anim_parado, true)
+		else:
+			frames.add_frame(anim_parado, lista[0])
+			frames.set_animation_speed(anim_parado, 1.0)
+			frames.set_animation_loop(anim_parado, false)
 
-		frames.add_animation("andar_" + String(nome_dir))
-		frames.add_frame("andar_" + String(nome_dir), t_passo)
-		frames.add_frame("andar_" + String(nome_dir), t_parado)
-		frames.set_animation_speed("andar_" + String(nome_dir), 8.0)
-		frames.set_animation_loop("andar_" + String(nome_dir), true)
+		var anim_andar := "andar_" + String(nome_dir)
+		frames.add_animation(anim_andar)
+		if lista.size() >= 4:
+			for q in lista:
+				frames.add_frame(anim_andar, q)
+			frames.set_animation_speed(anim_andar, 7.5)
+			frames.set_animation_loop(anim_andar, true)
+		else:
+			var passo_img := _deslocar_y(base_img, -2)
+			frames.add_frame(anim_andar, ImageTexture.create_from_image(passo_img))
+			frames.add_frame(anim_andar, lista[0])
+			frames.set_animation_speed(anim_andar, 8.0)
+			frames.set_animation_loop(anim_andar, true)
 
 	_cache_frames[cid] = frames
 	return frames

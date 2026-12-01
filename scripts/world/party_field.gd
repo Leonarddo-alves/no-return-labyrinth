@@ -4,8 +4,8 @@ extends Node2D
 ## usa os sprites pixel art de cada classe, acompanha o histórico de tiles do líder sem bloquear
 ## colisão, exibe indicador pulsante de turno ativo e vira marcador de cadáver se o aliado morrer.
 
-const ESCALA_ALIADO := 0.58
-const CORPO_Y_BASE := -6.0
+const ESCALA_ALIADO := 1.15
+const CORPO_Y_BASE := -8.0
 
 var _mapa: Caverna
 var _unidades: Dictionary = {} # char_id -> Dictionary(no, corpo, sombra, cadaver, indicador, rotulo, celula, tween)
