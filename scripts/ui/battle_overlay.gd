@@ -6,6 +6,7 @@ extends Control
 signal batalha_encerrada(resultado: String)
 signal inimigo_morto(inimigo: Inimigo)
 signal estado_atualizado
+signal acao_tutorial_combate(acao_id: String)
 
 const MARGEM := 16.0
 const TOPO := 58.0
@@ -540,13 +541,14 @@ func _ao_clicar_parte(indice: int, chave: String) -> void:
     var e := _estado.vivo(indice)
     if e == null:
         return
-    if _modo == "ataque" and _run != null and bool(_run.ataque_automatico):
+    if not _modo_tutorial and _modo == "ataque" and _run != null and bool(_run.ataque_automatico):
         _auto_indice = indice
         _auto_parte = chave
         _membros_perdidos_inicio_auto = _estado.run.player.membros_perdidos()
         _executar_ciclo_automatico()
         return
     var resultado: Dictionary
+    var modo_exec := _modo
     match _modo:
         "habilidade":
             resultado = _estado.habilidade(indice, chave)
@@ -554,10 +556,10 @@ func _ao_clicar_parte(indice: int, chave: String) -> void:
             resultado = _estado.usar_essencia(_essencia_id, indice, chave)
         _:
             resultado = _estado.atacar(indice, chave)
-    _consumir_resultado(indice, chave, resultado)
+    _consumir_resultado(indice, chave, resultado, modo_exec)
 
 
-func _consumir_resultado(indice: int, chave: String, resultado: Dictionary) -> void:
+func _consumir_resultado(indice: int, chave: String, resultado: Dictionary, modo_exec: String = "ataque") -> void:
     if not bool(resultado.get("ok", false)):
         _logar(String(resultado.get("texto", "")))
         _cancelar_modo()
@@ -595,6 +597,7 @@ func _consumir_resultado(indice: int, chave: String, resultado: Dictionary) -> v
         _emitir_morte(resultado.get("alvo"))
     _cancelar_modo()
     _atualizar()
+    acao_tutorial_combate.emit("habilidade" if modo_exec == "habilidade" else "ataque")
     _verificar_fim()
 
 
@@ -624,6 +627,7 @@ func _botao_habilidade() -> void:
     if _menu_habilidades.visible:
         _reconstruir_habilidades()
     _atualizar()
+    acao_tutorial_combate.emit("menu_habilidade")
 
 
 func _reconstruir_habilidades() -> void:
@@ -639,6 +643,7 @@ func _reconstruir_habilidades() -> void:
 
     var sem_ataques := not _estado.pode_atacar_no_turno()
     var b_classe := Button.new()
+    b_classe.name = "BtnHabilidadeClasse"
     b_classe.text = "%s  |  %.0f Est  |  %s" % [info["nome"], info["custo"], info["dica"]]
     b_classe.alignment = HORIZONTAL_ALIGNMENT_LEFT
     b_classe.clip_text = true
@@ -683,7 +688,7 @@ func _escolher_habilidade_classe() -> void:
     _menu_habilidades.visible = false
     if _estado.run.classe_id == "sacerdote":
         var resultado := _estado.habilidade(-1, "")
-        _consumir_resultado(-1, "", resultado)
+        _consumir_resultado(-1, "", resultado, "habilidade")
         return
     if not _estado.run.player.pode_usar_armas():
         _logar("Sem bracos, voce nao consegue usar a habilidade.")
@@ -693,6 +698,7 @@ func _escolher_habilidade_classe() -> void:
     var info := _estado.habilidade_info()
     _dica_alvo.text = "HABILIDADE - %s (%.0f Est): clique no alvo." % [info["nome"], _estado.custo_habilidade()]
     _atualizar()
+    acao_tutorial_combate.emit("selecionou_habilidade")
 
 
 func _escolher_essencia(id: String) -> void:
@@ -716,6 +722,7 @@ func _botao_defender() -> void:
         return
     _cancelar_modo()
     _atualizar()
+    acao_tutorial_combate.emit("defender")
     if _estado.party_vivos().size() <= 1:
         _executar_turno_inimigos()
 
@@ -750,7 +757,55 @@ func _botao_encerrar() -> void:
     _estado.encerrar_turno()
     _cancelar_modo()
     _atualizar()
+    acao_tutorial_combate.emit("encerrar")
     _executar_turno_inimigos()
+
+
+func botao_acao(chave: String) -> Button:
+    return _botoes.get(chave) as Button
+
+
+func botao_parte_alvo(indice: int, chave: String) -> Button:
+    if indice < 0 or indice >= _cartoes.size():
+        return null
+    var partes_dict: Dictionary = _cartoes[indice].get("partes", {})
+    var w: Dictionary = partes_dict.get(chave, {})
+    return w.get("botao") as Button
+
+
+func primeira_parte_viva_botao(indice: int, preferencias: Array) -> Button:
+    if _estado == null or indice < 0 or indice >= _cartoes.size():
+        return null
+    var e := _estado.vivo(indice)
+    if e == null:
+        return null
+    for pref_v in preferencias:
+        var pref := String(pref_v)
+        if e.parte_viva(pref):
+            var b := botao_parte_alvo(indice, pref)
+            if b != null:
+                return b
+    for chave in e.partes:
+        var cid := String(chave)
+        if e.parte_viva(cid):
+            var b2 := botao_parte_alvo(indice, cid)
+            if b2 != null:
+                return b2
+    return null
+
+
+func botao_habilidade_classe() -> Button:
+    if _lista_habilidades == null:
+        return null
+    return _lista_habilidades.find_child("BtnHabilidadeClasse", true, false) as Button
+
+
+func menu_habilidades_aberto() -> bool:
+    return _menu_habilidades != null and _menu_habilidades.visible
+
+
+func modo_atual() -> String:
+    return _modo
 
 
 func definir_modo_tutorial(ativo: bool) -> void:
@@ -985,6 +1040,7 @@ func _executar_turno_inimigos() -> void:
         return
     _restaurar_dica()
     _atualizar()
+    acao_tutorial_combate.emit("turno_jogador")
     if not _modo_tutorial and _run != null and bool(_run.ataque_automatico):
         var motivo := _motivo_interrupcao_auto()
         if motivo != "":

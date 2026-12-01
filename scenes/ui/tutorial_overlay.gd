@@ -31,6 +31,7 @@ var _tempo_anim: float = 0.0
 var _tempo_conclusao: float = 0.0
 var _suspenso: bool = false
 var _no_topo_atual: bool = false
+var _modo_posicao_atual: String = "rodape"
 
 # Elementos visuais dinâmicos de destaque (não bloqueiam cliques no alvo!)
 var _caixa_destaque: Panel = null
@@ -153,11 +154,30 @@ func _aplicar_estilo_dark_fantasy() -> void:
 	_posicionar_painel(false)
 
 
-func _posicionar_painel(no_topo: bool) -> void:
+func _posicionar_painel(no_topo: bool, modo_custom: String = "") -> void:
 	_no_topo_atual = no_topo
+	_modo_posicao_atual = modo_custom if modo_custom != "" else ("topo" if no_topo else "rodape")
 	if painel_dica == null:
 		return
+	if _modo_posicao_atual == "combate":
+		# Posiciona sobre a área livre acima do card do inimigo (sem cobrir header, silhueta esquerda, card ou barra de ações)
+		painel_dica.custom_minimum_size = Vector2(680.0, 0.0)
+		label_texto.custom_minimum_size = Vector2(640.0, 0.0)
+		painel_dica.anchor_left = 0.5
+		painel_dica.anchor_right = 0.5
+		painel_dica.offset_left = -210.0
+		painel_dica.offset_right = 470.0
+		painel_dica.anchor_top = 0.0
+		painel_dica.anchor_bottom = 0.0
+		painel_dica.grow_vertical = Control.GROW_DIRECTION_END
+		painel_dica.offset_top = 66.0
+		painel_dica.offset_bottom = 152.0
+		painel_dica.size = Vector2(680.0, 86.0)
+		return
 	painel_dica.custom_minimum_size = Vector2(640.0, 0.0)
+	label_texto.custom_minimum_size = Vector2(600.0, 0.0)
+	painel_dica.anchor_left = 0.5
+	painel_dica.anchor_right = 0.5
 	painel_dica.offset_left = -320.0
 	painel_dica.offset_right = 320.0
 	if no_topo:
@@ -182,7 +202,7 @@ func definir_visibilidade_suspensa(suspender: bool) -> void:
 		_ocultar_destaque()
 	elif exige_acao_pratica or etapa_atual >= 0:
 		painel_dica.visible = true
-		_posicionar_painel(_no_topo_atual)
+		_posicionar_painel(_no_topo_atual, _modo_posicao_atual)
 
 
 func _criar_elementos_spotlight() -> void:
@@ -315,7 +335,7 @@ func _ocultar_destaque() -> void:
 
 # ---------------------------------------------------------------- API Undertale-style (passo prático obrigatório)
 
-func mostrar_passo_pratico(passo_id: String, titulo: String, texto: String, tecla_badge: String, acao_req: String, alvo: Control = null, texto_status: String = "", no_topo: bool = false) -> void:
+func mostrar_passo_pratico(passo_id: String, titulo: String, texto: String, tecla_badge: String, acao_req: String, alvo: Control = null, texto_status: String = "", no_topo: bool = false, modo_posicao: String = "") -> void:
 	var rs := _run_state()
 	if rs != null:
 		tutorial_ativo = bool(rs.tutorial_ativo)
@@ -344,8 +364,8 @@ func mostrar_passo_pratico(passo_id: String, titulo: String, texto: String, tecl
 	_lbl_status_acao.text = "AGUARDANDO AÇÃO: %s" % (texto_status if texto_status != "" else "Execute a ação destacada")
 	_lbl_status_acao.add_theme_color_override("font_color", Color(1.0, 0.86, 0.40))
 
-	# Posicionamento inteligente: no topo quando há modal central aberto, ou acima da hotbar no jogo
-	_posicionar_painel(no_topo)
+	# Posicionamento inteligente: no topo quando há modal central aberto, modo combate, ou acima da hotbar no jogo
+	_posicionar_painel(no_topo, modo_posicao)
 	painel_dica.visible = not _suspenso
 
 

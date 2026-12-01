@@ -101,6 +101,7 @@ var _essencia_treino_placa: Node2D = null
 var _batalha_treino: BattleOverlay = null
 var _treino_estado: BattleState = null
 var _teste_cerbero_ativo := false
+var _passo_combate_tutorial: int = 0
 var _modal_fim_demo: Control = null
 
 
@@ -762,6 +763,7 @@ func _construir_ui() -> void:
 	_batalha_treino.z_index = 45
 	_batalha_treino.visible = false
 	_batalha_treino.batalha_encerrada.connect(_ao_encerrar_treino)
+	_batalha_treino.acao_tutorial_combate.connect(_ao_acao_tutorial_combate)
 	ui_layer.add_child(_batalha_treino)
 
 
@@ -980,6 +982,9 @@ func _unhandled_input(evento: InputEvent) -> void:
 	if evento is InputEventKey and evento.echo:
 		return
 	if evento.is_action_pressed("ui_cancel"):
+		if _batalha_treino != null and _batalha_treino.visible:
+			get_viewport().set_input_as_handled()
+			return
 		if _modal_fundo.visible:
 			_fechar_modal()
 		elif _mapa_overlay.visible:
@@ -1509,6 +1514,9 @@ func _iniciar_combate_treino() -> void:
 	if _batalha_treino == null or RunState.player == null:
 		return
 	_teste_cerbero_ativo = false
+	_passo_combate_tutorial = 0
+	if _prompt_box != null:
+		_prompt_box.visible = false
 	_batalha_treino.definir_modo_tutorial(true)
 	var goblin_treino := GoblinDB.criar("comum", 0.50)
 	goblin_treino.nome = "Goblin de Treino"
@@ -1524,6 +1532,8 @@ func _iniciar_combate_treino() -> void:
 	_treino_estado.iniciar(RunState, lista, true, _rng)
 	RunState.player.em_combate = true
 	_batalha_treino.abrir(_treino_estado)
+	_atualizar_prompt()
+	call_deferred("_sincronizar_tutorial_undertale")
 
 
 func _ao_encerrar_treino(resultado: String) -> void:
@@ -2330,7 +2340,16 @@ func _sincronizar_tutorial_undertale() -> void:
 		_tutorial.definir_visibilidade_suspensa(false)
 		_tutorial.limpar_passo_pratico()
 		return
-	if (_batalha_treino != null and _batalha_treino.visible) or (inventario_tela != null and inventario_tela.visible) or (ficha != null and ficha.visible) or (_mapa_overlay != null and _mapa_overlay.visible) or (_modal_fim_demo != null and is_instance_valid(_modal_fim_demo)):
+	if _batalha_treino != null and _batalha_treino.visible:
+		if _prompt_box != null:
+			_prompt_box.visible = false
+		if not _teste_cerbero_ativo and not RunState.tutorial_treino_vencido:
+			_tutorial.definir_visibilidade_suspensa(false)
+			_sincronizar_tutorial_combate()
+		else:
+			_tutorial.definir_visibilidade_suspensa(true)
+		return
+	if (inventario_tela != null and inventario_tela.visible) or (ficha != null and ficha.visible) or (_mapa_overlay != null and _mapa_overlay.visible) or (_modal_fim_demo != null and is_instance_valid(_modal_fim_demo)):
 		_tutorial.definir_visibilidade_suspensa(true)
 		return
 	_tutorial.definir_visibilidade_suspensa(false)
@@ -2411,6 +2430,142 @@ func _sincronizar_tutorial_undertale() -> void:
 	else:
 		var alvo_k: Control = _prompt_box if (_ponto_atual == "kaelen" and _prompt_box.visible) else null
 		_tutorial.mostrar_passo_pratico("surf_juramento", "Tutorial (6/6) · Juramento Pago (80 Ouro)", "Volte ao Ancião Kaelen [E] na praça central para selar o Nível 1 do seu Caminho (80 Ouro)!", "E", "kaelen_juramento", alvo_k, "Pressione [E] em Kaelen e sele o Nível 1", false)
+
+
+func _ao_acao_tutorial_combate(acao_id: String) -> void:
+	if _batalha_treino == null or not _batalha_treino.visible or _teste_cerbero_ativo:
+		return
+	if RunState.tutorial_concluido or not RunState.tutorial_ativo or RunState.tutorial_treino_vencido:
+		return
+	match _passo_combate_tutorial:
+		0:
+			if acao_id == "ataque" or acao_id == "habilidade":
+				_passo_combate_tutorial = 1
+		1:
+			if acao_id == "habilidade":
+				_passo_combate_tutorial = 2
+			elif acao_id == "ataque" and _treino_estado != null and not _treino_estado.pode_atacar_no_turno():
+				_passo_combate_tutorial = 2
+		2:
+			if acao_id == "defender" or acao_id == "encerrar" or acao_id == "turno_jogador":
+				_passo_combate_tutorial = 3
+	call_deferred("_sincronizar_tutorial_combate")
+
+
+func _sincronizar_tutorial_combate() -> void:
+	if _tutorial == null or _batalha_treino == null or not _batalha_treino.visible or _treino_estado == null:
+		return
+	if _treino_estado.acabou():
+		return
+	if not _treino_estado.turno_jogador:
+		_tutorial.mostrar_passo_pratico(
+			"combate_turno_inimigo",
+			"Combate · Turno do Inimigo",
+			"Observe o contra-ataque do Goblin! Se algum membro seu for ferido, clique nele na silhueta à esquerda para usar Bandagem.",
+			"AGUARDE",
+			"combate_turno_inimigo",
+			null,
+			"Aguardando fim do turno inimigo...",
+			true,
+			"combate"
+		)
+		return
+
+	var p: PlayerCharacter = RunState.player
+	var sem_ataques := not _treino_estado.pode_atacar_no_turno()
+	var est_hab := _treino_estado.custo_habilidade()
+	var pode_hab := p != null and p.estamina_atual >= est_hab and (not sem_ataques or RunState.classe_id == "sacerdote")
+	if _passo_combate_tutorial == 1 and not pode_hab and sem_ataques:
+		_passo_combate_tutorial = 2
+
+	match _passo_combate_tutorial:
+		0:
+			var btn_parte := _batalha_treino.primeira_parte_viva_botao(0, ["braco_adaga", "pernas", "tronco", "cabeca"])
+			_tutorial.mostrar_passo_pratico(
+				"combate_1_parte",
+				"Combate (1/4) · Mira Anatômica (2 Ataques/Turno)",
+				"Clique em 'Braço Adaga' do Goblin para atacar um membro! Mutilar o braço tira a arma inimiga; cortar pernas abre a Cabeça.",
+				"CLIQUE",
+				"combate_ataque",
+				btn_parte,
+				"Clique na parte destacada do Goblin para atacar",
+				true,
+				"combate"
+			)
+		1:
+			if _batalha_treino.modo_atual() == "habilidade":
+				var alvo_h := _batalha_treino.primeira_parte_viva_botao(0, ["pernas", "tronco", "braco_adaga", "cabeca"])
+				_tutorial.mostrar_passo_pratico(
+					"combate_2_hab_alvo",
+					"Combate (2/4) · Executar Habilidade de Classe",
+					"Habilidade pronta! Clique agora na parte destacada do Goblin para desferir sua técnica de classe.",
+					"CLIQUE",
+					"combate_habilidade",
+					alvo_h,
+					"Clique numa parte do Goblin para aplicar a habilidade",
+					true,
+					"combate"
+				)
+			elif _batalha_treino.menu_habilidades_aberto():
+				var btn_hc := _batalha_treino.botao_habilidade_classe()
+				_tutorial.mostrar_passo_pratico(
+					"combate_2_hab_escolher",
+					"Combate (2/4) · Habilidade de Classe",
+					"Cada ação gasta Estamina (barra amarela). Clique na sua Habilidade de Classe destacada abaixo!",
+					"CLIQUE",
+					"combate_habilidade",
+					btn_hc,
+					"Clique na sua Habilidade de Classe",
+					true,
+					"combate"
+				)
+			else:
+				var btn_h := _batalha_treino.botao_acao("habilidade")
+				_tutorial.mostrar_passo_pratico(
+					"combate_2_hab_btn",
+					"Combate (2/4) · Habilidades & Estamina",
+					"Você tem 2 ataques por turno! Clique em [2 HABILIDADE] para usar sua técnica de classe (ou ataque outra parte do Goblin).",
+					"2",
+					"combate_habilidade",
+					btn_h,
+					"Clique em [2 HABILIDADE] (ou dê seu 2º ataque)",
+					true,
+					"combate"
+				)
+		2:
+			var pode_def := p != null and p.estamina_atual >= BattleState.CUSTO_DEFENDER
+			var btn_alvo_fim := _batalha_treino.botao_acao("defender") if pode_def else _batalha_treino.botao_acao("encerrar")
+			var tecla_fim := "3" if pode_def else "6"
+			var txt_fim := "Sem ataques restantes! Clique em [3 DEFENDER] (-60% dano e bloqueia mutilações) ou [6 ENCERRAR] para passar o turno e recuperar Estamina." if pode_def else "Sem Estamina/ataques! Clique em [6 ENCERRAR] para passar o turno e recuperar Estamina na próxima rodada."
+			var status_fim := "Clique em [3 DEFENDER] ou [6 ENCERRAR]" if pode_def else "Clique em [6 ENCERRAR] para encerrar o turno"
+			_tutorial.mostrar_passo_pratico(
+				"combate_3_turno",
+				"Combate (3/4) · Defesa & Fim de Turno",
+				txt_fim,
+				tecla_fim,
+				"combate_encerrar",
+				btn_alvo_fim,
+				status_fim,
+				true,
+				"combate"
+			)
+		_:
+			var e0 := _treino_estado.vivo(0)
+			var pref_fin: Array = ["cabeca", "tronco", "pernas", "braco_adaga"] if (e0 != null and e0.pernas_cortadas()) else ["tronco", "braco_adaga", "pernas", "cabeca"]
+			var btn_fin := _batalha_treino.primeira_parte_viva_botao(0, pref_fin)
+			var alvo_fin := btn_fin if _treino_estado.pode_atacar_no_turno() and p != null and p.estamina_atual >= BattleState.CUSTO_ATAQUE else _batalha_treino.botao_acao("encerrar")
+			var tecla_f := "CLIQUE" if alvo_fin == btn_fin else "6"
+			_tutorial.mostrar_passo_pratico(
+				"combate_4_finalizar",
+				"Combate (4/4) · Finalize o Goblin & Anatomia",
+				"Você já domina o básico! Destrua o Tronco ou a Cabeça para vencer. A silhueta à esquerda mostra seus membros (clique para Bandagem).",
+				tecla_f,
+				"combate_vitoria",
+				alvo_fin,
+				"Derrote o Goblin de Treino para concluir a Etapa 1/6",
+				true,
+				"combate"
+			)
 
 
 func _mostrar_mensagem(txt: String) -> void:
