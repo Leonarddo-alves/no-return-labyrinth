@@ -168,7 +168,17 @@ static func _gerar_procedural(variante: String) -> ImageTexture:
     return ImageTexture.create_from_image(img)
 
 
-static func gerar_armadilha() -> ImageTexture:
+static var _cache_armadilha: Texture2D = null
+
+static func gerar_armadilha() -> Texture2D:
+    if _cache_armadilha != null:
+        return _cache_armadilha
+    const CAMINHO_ARM := "res://sprites/environment/pois/poi_armadilha_urso.png"
+    if ResourceLoader.exists(CAMINHO_ARM):
+        var loaded := ResourceLoader.load(CAMINHO_ARM)
+        if loaded is Texture2D:
+            _cache_armadilha = loaded as Texture2D
+            return _cache_armadilha
     var img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
     img.fill(Color(0, 0, 0, 0))
     _rect(img, 2, 10, 12, 2, Color(0.130, 0.120, 0.130))
@@ -181,7 +191,8 @@ static func gerar_armadilha() -> ImageTexture:
         _p(img, x, 6, C_ACO_ESCURO)
     _p(img, 5, 12, C_SANGUE)
     _p(img, 6, 12, C_SANGUE)
-    return ImageTexture.create_from_image(img)
+    _cache_armadilha = ImageTexture.create_from_image(img)
+    return _cache_armadilha
 
 
 static func _corpo_base(img: Image, tunica: Color) -> void:

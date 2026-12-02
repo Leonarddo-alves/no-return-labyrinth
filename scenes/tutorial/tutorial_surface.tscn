@@ -1,0 +1,77 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial/tutorial_surface.gd" id="1_tut_surf"]
+[ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/inventory_screen.gd" id="3_inv"]
+[ext_resource type="Script" path="res://scripts/ui/npc_trade_modal.gd" id="4_trade"]
+[ext_resource type="PackedScene" path="res://scenes/ui/TutorialOverlay.tscn" id="5_overlay"]
+
+[node name="TutorialSurface" type="Node2D"]
+script = ExtResource("1_tut_surf")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Piso" type="Sprite2D" parent="World"]
+texture_filter = 1
+centered = false
+
+[node name="Estacoes" type="Node2D" parent="World"]
+z_index = 2
+
+[node name="Player" type="Node2D" parent="World"]
+z_index = 4
+position = Vector2(590, 420)
+script = ExtResource("2_player")
+is_in_city = true
+
+[node name="Sombra" type="Sprite2D" parent="World/Player"]
+
+[node name="Corpo" type="AnimatedSprite2D" parent="World/Player"]
+
+[node name="Tocha" type="PointLight2D" parent="World/Player"]
+position = Vector2(6, -6)
+
+[node name="Camera2D" type="Camera2D" parent="World"]
+position = Vector2(590, 360)
+zoom = Vector2(1.12, 1.12)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.76, 0.74, 0.78, 1)
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="Inventario" type="Control" parent="UILayer"]
+visible = false
+z_index = 42
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_inv")
+
+[node name="Negociacao" type="Control" parent="UILayer"]
+visible = false
+z_index = 44
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_trade")
+
+[node name="Fade" type="ColorRect" parent="UILayer"]
+visible = false
+z_index = 100
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="TutorialOverlay" parent="." instance=ExtResource("5_overlay")]

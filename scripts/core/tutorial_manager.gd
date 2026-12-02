@@ -9,6 +9,7 @@ signal step_completed(step_id: String)
 signal tutorial_finished(is_replay: bool)
 
 const CENA_TUTORIAL_CAVE := "res://scenes/tutorial/tutorial_cave.tscn"
+const CENA_TUTORIAL_SURFACE := "res://scenes/tutorial/tutorial_surface.tscn"
 const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
 const CENA_MENU := "res://main.tscn"
 
@@ -53,6 +54,7 @@ func set_tutorial_completed(value: bool = true) -> void:
 		return
 	rs.tutorial_completed = value
 	if value:
+		rs.tutorial_ativo = false
 		rs.tutorial_concluido = true
 		rs.tutorial_superficie_realizado = false
 		rs.tutorial_fase_kaelen = 7
@@ -79,7 +81,7 @@ func start_mandatory_tutorial() -> void:
 
 
 func start_replay_tutorial() -> void:
-	## Rejoga o tutorial a partir do Menu Principal sem sobrescrever nem resetar o progresso salvo.
+	## Rejoga o tutorial completo (Caverna -> Superfície) sem sobrescrever nem resetar o progresso salvo.
 	var rs := _run_state()
 	replay_mode = true
 	_snapshot_run = _capturar_snapshot_run(rs)
@@ -95,6 +97,37 @@ func start_replay_tutorial() -> void:
 	current_index = -1
 	tutorial_started.emit(true)
 	get_tree().change_scene_to_file(CENA_TUTORIAL_CAVE)
+
+
+func start_surface_tutorial(as_replay: bool = true) -> void:
+	## Inicia diretamente a cena isolada do Tutorial da Superfície (sem afetar a Cidade real ou o save).
+	var rs := _run_state()
+	replay_mode = as_replay
+	if as_replay:
+		_snapshot_run = _capturar_snapshot_run(rs)
+	else:
+		_snapshot_run.clear()
+	if rs != null:
+		if rs.classe_id == "":
+			rs.classe_id = "guerreiro"
+		if rs.raca_id == "":
+			rs.raca_id = "humano"
+		if rs.dificuldade_id == "":
+			rs.dificuldade_id = "facil"
+	active = true
+	steps.clear()
+	current_index = -1
+	tutorial_started.emit(as_replay)
+	get_tree().change_scene_to_file(CENA_TUTORIAL_SURFACE)
+
+
+func advance_to_surface_tutorial() -> void:
+	## Chamado pelo Portal Azul da Caverna de Tutorial para seguir à Parte 2 (Tutorial da Superfície).
+	stop_sequence()
+	active = true
+	steps.clear()
+	current_index = -1
+	get_tree().change_scene_to_file(CENA_TUTORIAL_SURFACE)
 
 
 func begin_sequence(step_list: Array[Dictionary], overlay: TutorialOverlay) -> void:

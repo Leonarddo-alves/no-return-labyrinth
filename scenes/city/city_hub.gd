@@ -119,6 +119,11 @@ func _ready() -> void:
 	inventario_tela.alterado.connect(_atualizar_hud)
 
 	RunState.preparar_cidade()
+	# O Tutorial da Superfície agora vive em cena dedicada (res://scenes/tutorial/tutorial_surface.tscn):
+	# a Cidade real fica 100% livre de travas ou popups do tutorial legado.
+	RunState.tutorial_concluido = true
+	RunState.tutorial_ativo = false
+	RunState.tutorial_superficie_realizado = false
 	var prot: PlayerCharacter = RunState.protagonista()
 	player_actor.definir_classe(prot.classe_id if prot != null else RunState.classe_id)
 	player_actor.definir_modo_cidade(true, LIMITES_CIDADE)
@@ -1049,7 +1054,7 @@ func _unhandled_input(evento: InputEvent) -> void:
 		_mapa_overlay.visible = not _mapa_overlay.visible
 		get_viewport().set_input_as_handled()
 		return
-	if evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_F9 and not _esta_bloqueado():
+	if OS.is_debug_build() and evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_F9 and not _esta_bloqueado():
 		_testar_combate_cerbero()
 		get_viewport().set_input_as_handled()
 		return
@@ -2256,6 +2261,10 @@ func _exibir_fim_da_demo() -> void:
 	aviso_livre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	aviso_livre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(aviso_livre)
+
+	var l_cred := ThemeFactory.rotulo("Criado por Leonardo Borges Alves  ·  Demo v0.1", 10, ThemeFactory.COR_DESTAQUE)
+	l_cred.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l_cred)
 
 	var linha_btns := HBoxContainer.new()
 	linha_btns.add_theme_constant_override("separation", 12)

@@ -379,7 +379,7 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	if batalha.visible:
 		return
-	if evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_F9:
+	if OS.is_debug_build() and evento is InputEventKey and (evento as InputEventKey).pressed and (evento as InputEventKey).keycode == KEY_F9:
 		hud.registrar_evento("[F9] Teste de Chefe: Cérbero do Andar 1 invocado!")
 		debug_batalha("cerbero")
 		get_viewport().set_input_as_handled()
@@ -1706,18 +1706,18 @@ func _dialogo_confirmado() -> void:
 		"azul":
 			hud.registrar_evento("O Portal Azul engole você em um clarão frio.")
 			_mostrar_transicao(
-				"VOCÊ DESCEU PARA O ANDAR 2",
-				"Você desceu para o Andar 2 — Em desenvolvimento",
-				"Uma vez no Andar 2, não há retorno até o final do 7º dia.",
+				"PORTAL AZUL — VERSÃO COMPLETA",
+				"Novas profundezas além da Demo disponíveis na versão completa de No Return: Labyrinth.",
+				"Explore livremente o Andar 1 (Cavernas dos Goblins) e o Andar 2 (Floresta Sombria) nesta Demo.",
 				Color(0.42, 0.66, 1.0)
 			)
 		"vermelho":
-			var andar := _rng.randi_range(2, 3)
+			var andar := _rng.randi_range(3, 4)
 			hud.registrar_evento("O Portal de Anomalia arranca você da caverna.")
 			_mostrar_transicao(
-				"O PORTAL DE ANOMALIA SE ABRE",
-				"A anomalia arremessa você para o Andar %d — Em desenvolvimento" % andar,
-				"Nenhum caminho de volta foi deixado.",
+				"PORTAL DE ANOMALIA — ANDAR %d" % andar,
+				"Os andares profundos do Labirinto fazem parte da versão completa de No Return: Labyrinth.",
+				"Conclua a Demo derrotando o Wyvern Noturno no Andar 2!",
 				Color(1.0, 0.40, 0.32)
 			)
 		_:
@@ -1734,11 +1734,11 @@ func _dialogo_cancelado() -> void:
 
 func _tocar_fenda() -> void:
 	if RunState.player.possui_chave_fenda:
-		hud.registrar_evento("A chave lendária faz a fenda estremecer e se abrir.")
+		hud.registrar_evento("A chave lendária faz a fenda estremecer e revelar um vislumbre das câmaras secretas.")
 		_mostrar_transicao(
 			"SALA SECRETA DA FENDA",
-			"A Fenda Oculta se abre para a Sala Secreta — Em desenvolvimento",
-			"Um lugar que não deveria existir dentro da caverna.",
+			"A Câmara Secreta da Fenda Oculta é um conteúdo exclusivo da versão completa de No Return: Labyrinth.",
+			"Você provou seu valor conquistando a Chave Lendária nesta Demo!",
 			Color(0.92, 0.76, 0.40)
 		)
 		return

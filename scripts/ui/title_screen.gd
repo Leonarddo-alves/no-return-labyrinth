@@ -16,6 +16,7 @@ var _btn_config: Button
 var _btn_sair: Button
 
 var _modal_config: ColorRect
+var _modal_creditos: ColorRect
 var _config_aba := "audio"
 var _config_conteudo: VBoxContainer
 var _config_botoes_aba: Dictionary = {}
@@ -28,6 +29,8 @@ func _ready() -> void:
 	_montar_fundo()
 	_montar_titulo_e_botoes()
 	_montar_modal_config()
+	_montar_modal_creditos()
+	_montar_rodape_versao()
 	_atualizar_botao_continuar()
 	AudioManager.play_music("main_theme", -4.0)
 
@@ -142,26 +145,51 @@ func _montar_titulo_e_botoes() -> void:
 	_lbl_continuar_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb_cont.add_child(_lbl_continuar_sub)
 
-	# 3. Rejogar Tutorial (sem resetar o progresso principal)
+	# 3. Rejogar Tutorial Completo (Caverna + Superfície, sem resetar o progresso principal)
 	_btn_tutorial = Button.new()
 	_btn_tutorial.name = "BtnRejogarTutorial"
 	_btn_tutorial.text = "REJOGAR TUTORIAL"
 	_btn_tutorial.custom_minimum_size = Vector2(360, 42)
 	_btn_tutorial.add_theme_font_size_override("font_size", 13)
-	_btn_tutorial.tooltip_text = "Rejoga a caverna fixa de tutorial sem alterar seu save principal."
+	_btn_tutorial.tooltip_text = "Rejoga o tutorial completo (Caverna + Superfície) sem alterar seu save principal."
 	_btn_tutorial.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.075, 0.085, 0.125, 0.94), Color(0.46, 0.62, 0.88)))
 	_btn_tutorial.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.115, 0.135, 0.200, 0.98), Color(0.68, 0.84, 1.0)))
 	_btn_tutorial.pressed.connect(_ao_clicar_rejogar_tutorial)
 	vb.add_child(_btn_tutorial)
 
-	# 4. Configurações
+	# 3b. Rejogar diretamente o Tutorial da Superfície
+	var btn_tut_surf := Button.new()
+	btn_tut_surf.name = "BtnTutorialSuperficie"
+	btn_tut_surf.text = "TUTORIAL DA SUPERFÍCIE"
+	btn_tut_surf.custom_minimum_size = Vector2(360, 36)
+	btn_tut_surf.add_theme_font_size_override("font_size", 11)
+	btn_tut_surf.tooltip_text = "Abre diretamente o tutorial separado da Superfície (Inventário, Aliados IA, Negociação, Mercado e Santuário)."
+	btn_tut_surf.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.068, 0.082, 0.095, 0.92), Color(0.42, 0.64, 0.66)))
+	btn_tut_surf.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.100, 0.128, 0.145, 0.98), Color(0.64, 0.86, 0.88)))
+	btn_tut_surf.pressed.connect(_ao_clicar_tutorial_superficie)
+	vb.add_child(btn_tut_surf)
+
+	# 4. Configurações e Créditos (lado a lado para manter o menu enxuto)
+	var linha_extras := HBoxContainer.new()
+	linha_extras.add_theme_constant_override("separation", 8)
+	vb.add_child(linha_extras)
+
 	_btn_config = Button.new()
 	_btn_config.name = "BtnConfiguracoes"
 	_btn_config.text = "CONFIGURAÇÕES"
-	_btn_config.custom_minimum_size = Vector2(360, 44)
-	_btn_config.add_theme_font_size_override("font_size", 14)
+	_btn_config.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_config.custom_minimum_size = Vector2(0, 42)
+	_btn_config.add_theme_font_size_override("font_size", 13)
 	_btn_config.pressed.connect(_abrir_configuracoes)
-	vb.add_child(_btn_config)
+	linha_extras.add_child(_btn_config)
+
+	var btn_cred := Button.new()
+	btn_cred.name = "BtnCreditos"
+	btn_cred.text = "CRÉDITOS"
+	btn_cred.custom_minimum_size = Vector2(130, 42)
+	btn_cred.add_theme_font_size_override("font_size", 13)
+	btn_cred.pressed.connect(_abrir_creditos)
+	linha_extras.add_child(btn_cred)
 
 	# 4. Sair
 	_btn_sair = Button.new()
@@ -221,8 +249,84 @@ func _ao_clicar_rejogar_tutorial() -> void:
 	TutorialManager.start_replay_tutorial()
 
 
+func _ao_clicar_tutorial_superficie() -> void:
+	if _transicionando:
+		return
+	_transicionando = true
+	AudioManager.play_sfx("ui_confirm", false, -4.0)
+	TutorialManager.start_surface_tutorial(true)
+
+
 func _ao_clicar_sair() -> void:
 	get_tree().quit()
+
+
+func _montar_rodape_versao() -> void:
+	var lbl := ThemeFactory.rotulo("DEMO v0.1  ·  Criado por Leonardo Borges Alves", 11, Color(0.76, 0.72, 0.64, 0.85))
+	lbl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.90))
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lbl)
+
+
+func _montar_modal_creditos() -> void:
+	_modal_creditos = ColorRect.new()
+	_modal_creditos.name = "ModalCreditos"
+	_modal_creditos.color = Color(0.008, 0.009, 0.015, 0.82)
+	_modal_creditos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_creditos.visible = false
+	add_child(_modal_creditos)
+
+	var cen := CenterContainer.new()
+	cen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_creditos.add_child(cen)
+
+	var painel := PanelContainer.new()
+	painel.custom_minimum_size = Vector2(540, 0)
+	painel.add_theme_stylebox_override("panel", ThemeFactory.estilo_painel_metalico(0.98))
+	cen.add_child(painel)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	painel.add_child(col)
+
+	var cab := HBoxContainer.new()
+	col.add_child(cab)
+	var tit := ThemeFactory.titulo("CRÉDITOS & CONTROLES", 18, ThemeFactory.COR_DESTAQUE, 3)
+	tit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab.add_child(tit)
+	var btn_f := Button.new()
+	btn_f.text = "Fechar (Esc)"
+	btn_f.custom_minimum_size = Vector2(106, 28)
+	btn_f.pressed.connect(func() -> void: _modal_creditos.visible = false)
+	cab.add_child(btn_f)
+
+	col.add_child(HSeparator.new())
+
+	var corpo := ThemeFactory.rotulo(
+		"NO RETURN: LABYRINTH — DEMO v0.1\n\n"
+		+ "Criação, Game Design, Direção de Arte e Programação:\n"
+		+ "Leonardo Borges Alves\n\n"
+		+ "Motor: Godot Engine 4.7\n\n"
+		+ "CONTEÚDO DA DEMO:\n"
+		+ "• Tutorial interativo completo (Caverna + Superfície)\n"
+		+ "• Cidade Refúgio, Taverna, Santuário, Mercador, Ferreiro e Baú\n"
+		+ "• Grupo de até 4 integrantes (3 NPCs controlados por IA + Negociação)\n"
+		+ "• Andar 1: Cavernas dos Goblins + Chefe Cérbero\n"
+		+ "• Andar 2: Floresta Sombria + Chefe Wyvern Noturno\n\n"
+		+ "CONTROLES: WASD/Setas (Mover) · E (Interagir) · I/TAB (Inventário) · B (Mochila) · F (Fogueira) · R (Descansar) · Q (Poção) · M (Mapa) · Esc (Pausa)",
+		11,
+		ThemeFactory.COR_TEXTO
+	)
+	corpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(corpo)
+
+
+func _abrir_creditos() -> void:
+	if _modal_creditos != null:
+		AudioManager.play_sfx("ui_click", false, -5.0)
+		_modal_creditos.visible = true
 
 
 # ---------------------------------------------------------------- Modal de Configurações
@@ -396,6 +500,10 @@ func _adicionar_toggle(rotulo: String, valor: bool, dica: String, ao_mudar: Call
 
 
 func _unhandled_input(evento: InputEvent) -> void:
+	if _modal_creditos != null and _modal_creditos.visible and evento.is_action_pressed("ui_cancel"):
+		_modal_creditos.visible = false
+		get_viewport().set_input_as_handled()
+		return
 	if _modal_config != null and _modal_config.visible and evento.is_action_pressed("ui_cancel"):
 		_fechar_configuracoes()
 		get_viewport().set_input_as_handled()

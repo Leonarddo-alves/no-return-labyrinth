@@ -216,6 +216,7 @@ func _montar() -> void:
 	rod.add_child(_btn_vender)
 
 	var btn_f := Button.new()
+	btn_f.name = "BtnFecharNegociacao"
 	btn_f.text = "Fechar"
 	btn_f.custom_minimum_size = Vector2(120, 36)
 	btn_f.add_theme_font_size_override("font_size", 11)

@@ -41,7 +41,7 @@ func _criar_sprite_armadilha(armadilha: Armadilha) -> void:
     sprite.texture = FlorestaArt.textura_poi_floresta("armadilha_urso") if armadilha.tipo == "urso" else GoblinArt.gerar_armadilha()
     sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     var tex_h := maxf(1.0, float(sprite.texture.get_height()) if sprite.texture != null else float(Consts.ART_TILE))
-    var s := float(Consts.TILE) * 0.92 / tex_h
+    var s := float(Consts.TILE) * 1.12 / tex_h
     sprite.scale = Vector2(s, s)
     sprite.position = _mapa.celula_para_mundo(armadilha.celula)
     sprite.visible = armadilha.revelada and armadilha.ativa

@@ -141,6 +141,7 @@ func _montar() -> void:
 	badge_pwr.add_child(_lbl_total_power)
 
 	var fechar := Button.new()
+	fechar.name = "BtnFecharInv"
 	fechar.text = "Fechar (I / TAB / Esc)"
 	fechar.custom_minimum_size = Vector2(158, 30)
 	fechar.add_theme_font_size_override("font_size", 10)

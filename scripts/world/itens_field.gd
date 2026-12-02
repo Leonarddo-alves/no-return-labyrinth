@@ -218,6 +218,10 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 			target_h = 50.0
 			sprite_y = -6.0
 			label_y = -35.0
+		"altar":
+			target_h = 54.0
+			sprite_y = -6.0
+			label_y = -36.0
 		"carcaca_wyvern":
 			target_h = 54.0
 			sprite_y = 0.0
@@ -230,6 +234,10 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 			target_h = 46.0
 			sprite_y = -2.0
 			label_y = -28.0
+		"cogumelo":
+			target_h = 36.0
+			sprite_y = 2.0
+			label_y = -22.0
 	var tex_h := maxf(1.0, float(tex_poi.get_height()) if tex_poi != null else 16.0)
 	var s := target_h / tex_h
 	sprite.scale = Vector2(s, s)
@@ -245,6 +253,15 @@ func _criar_poi(poi: Dictionary) -> Node2D:
 		luz_f.texture_scale = 3.0
 		luz_f.shadow_enabled = false
 		no.add_child(luz_f)
+	elif tipo == "altar":
+		var luz_a := PointLight2D.new()
+		luz_a.name = "LuzAltarPOI"
+		luz_a.texture = PixelArt.gerar_textura_luz(64)
+		luz_a.color = Color(0.66, 0.38, 0.92)
+		luz_a.energy = 0.65
+		luz_a.texture_scale = 2.0
+		luz_a.shadow_enabled = false
+		no.add_child(luz_a)
 
 	var texto := "Ponto (E)"
 	var cor := Color(0.86, 0.78, 0.56)
@@ -504,8 +521,10 @@ func _criar_saque() -> Node2D:
 	var sprite := Sprite2D.new()
 	sprite.texture = _tex_saque
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.scale = Vector2(1.5, 1.5)
-	sprite.position = Vector2(0, 5)
+	var sh := maxf(1.0, float(_tex_saque.get_height()) if _tex_saque != null else 10.0)
+	var ss := 30.0 / sh
+	sprite.scale = Vector2(ss, ss)
+	sprite.position = Vector2(0, 4)
 	no.add_child(sprite)
 	var rot := Label.new()
 	rot.text = "Saque (E)"
@@ -523,6 +542,9 @@ func _criar_saque() -> Node2D:
 
 
 func _gerar_saque() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_saque.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(10, 10, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var saco := Color(0.420, 0.320, 0.180)
@@ -562,6 +584,9 @@ func _gerar_cadaver() -> ImageTexture:
 
 
 func _gerar_altar() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_altar.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var pedra := Color(0.38, 0.37, 0.42)
@@ -583,6 +608,9 @@ func _gerar_altar() -> ImageTexture:
 
 
 func _gerar_cogumelo() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_cogumelo.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var caule := Color(0.76, 0.72, 0.62)
@@ -648,7 +676,9 @@ func _sincronizar_mochila(run) -> void:
 		var sprite := Sprite2D.new()
 		sprite.texture = _tex_mochila
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sprite.scale = Vector2(1.7, 1.7)
+		var mh := maxf(1.0, float(_tex_mochila.get_height()) if _tex_mochila != null else 12.0)
+		var ms := 36.0 / mh
+		sprite.scale = Vector2(ms, ms)
 		sprite.position = Vector2(0, 4)
 		_mochila.add_child(sprite)
 		var rotulo := Label.new()
@@ -683,6 +713,9 @@ func _gerar_orbe() -> ImageTexture:
 
 
 func _gerar_mochila() -> ImageTexture:
+	var hd := _carregar_poi_hd("res://sprites/environment/pois/poi_mochila.png")
+	if hd != null:
+		return hd
 	var img := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var couro := Color(0.300, 0.220, 0.140)

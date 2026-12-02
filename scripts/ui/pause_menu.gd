@@ -133,6 +133,25 @@ func _montar() -> void:
 
 	col.add_child(HSeparator.new())
 
+	var p_ctrl := PanelContainer.new()
+	p_ctrl.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.032, 0.034, 0.044, 0.92), Color(0.24, 0.22, 0.20)))
+	col.add_child(p_ctrl)
+	var v_ctrl := VBoxContainer.new()
+	v_ctrl.add_theme_constant_override("separation", 2)
+	p_ctrl.add_child(v_ctrl)
+	v_ctrl.add_child(ThemeFactory.rotulo("CONTROLES RÁPIDOS", 10, ThemeFactory.COR_DESTAQUE))
+	var l_ctrl := ThemeFactory.rotulo(
+		"WASD / Setas: Mover   ·   E: Interagir   ·   I / TAB: Inventário & Equipamentos\n"
+		+ "B: Largar/Recolher Mochila   ·   F: Acender Fogueira   ·   R: Descansar\n"
+		+ "Q: Poção   ·   G: Giz no chão   ·   M: Minimapa   ·   Espaço: Passar Turno",
+		9,
+		ThemeFactory.COR_TEXTO_FRACO
+	)
+	l_ctrl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v_ctrl.add_child(l_ctrl)
+
+	col.add_child(HSeparator.new())
+
 	var btn_cont := _criar_botao("CONTINUAR  (Esc)", true)
 	btn_cont.pressed.connect(func():
 		fechar()

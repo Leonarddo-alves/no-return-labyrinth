@@ -298,8 +298,8 @@ func _iniciar_passos_tutorial() -> void:
 		},
 		{
 			"id": "enter_portal",
-			"title": "Portal de Saída para a Cidade",
-			"instruction": "Excelente! Agora caminhe até o Portal Azul e pressione [E] para concluir o tutorial e seguir para a Cidade.",
+			"title": "Portal Azul — Parte 2: Superfície",
+			"instruction": "Excelente! Caminhe até o Portal Azul e pressione [E] para subir ao Tutorial da Superfície e dominar Inventário, Aliados IA, Negociação, Mercado e Caminho do Ancião.",
 			"hint": "Vá até o Portal Azul e pressione [E]",
 			"arrow_dir": "down",
 			"required_action": "portal_entered",
@@ -483,9 +483,13 @@ func _interagir() -> void:
 func _ao_assar_item(fogueira: Dictionary, entrada: Dictionary, usar_tempero: bool) -> void:
 	if fogueira.is_empty():
 		return
-	var res := FoodDB.assar_entrada(entrada, usar_tempero)
+	var copia: Dictionary = entrada.duplicate(true)
+	Inventory.definir_quantidade(copia, 1)
+	var res := FoodDB.assar_entrada(copia, usar_tempero)
 	if not bool(res.get("ok", false)):
 		return
+	RunState.player.inventario.remover_entrada(entrada, 1)
+	RunState.player.inventario.adicionar_entrada(copia)
 	_alimento_assado = true
 	RunState.survival.fome = minf(100.0, RunState.survival.fome + 16.0)
 	RunState.player.atualizar_peso()
@@ -605,14 +609,14 @@ func _concluir_no_portal() -> void:
 	if tm != null:
 		tm.notify_action("portal_entered")
 	AudioManager.play_sfx("level_up", false, -3.0)
-	hud.registrar_evento("Você atravessa o Portal Azul — rumo à Cidade Refúgio!")
+	hud.registrar_evento("Você atravessa o Portal Azul — rumo ao Tutorial da Superfície!")
 	fade.visible = true
 	fade.color = Color(0.18, 0.42, 0.86, 0.0)
 	var tw := create_tween()
 	tw.tween_property(fade, "color", Color(0.0, 0.0, 0.0, 1.0), 0.55)
 	await tw.finished
 	if tm != null:
-		tm.complete_tutorial()
+		tm.advance_to_surface_tutorial()
 
 
 # ---------------------------------------------------------------- Auxiliares
@@ -652,7 +656,7 @@ func _atualizar_prompt() -> void:
 	elif _perto(pos, CELULA_FOGUEIRA) and not _alimento_assado:
 		_prompt.text = "[E] · Preparar alimento na Fogueira"
 	elif _perto(pos, CELULA_PORTAL) and _essencia_absorvida:
-		_prompt.text = "[E] · Atravessar Portal para a Cidade"
+		_prompt.text = "[E] · Atravessar Portal (Tutorial da Superfície)"
 	else:
 		_prompt.text = ""
 	_prompt.visible = _prompt.text != ""
