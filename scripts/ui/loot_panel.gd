@@ -165,6 +165,9 @@ func _criar_linha(entrada: Dictionary, p: PlayerCharacter) -> void:
 	elif id == "item_desconhecido":
 		detalhe = "Não identificado"
 
+	var qtd_s := Inventory.quantidade(entrada)
+	if qtd_s > 1:
+		nome_txt += "  x%d" % qtd_s
 	var rot := ThemeFactory.rotulo(nome_txt, 11, cor)
 	rot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rot.clip_text = true
@@ -178,7 +181,7 @@ func _criar_linha(entrada: Dictionary, p: PlayerCharacter) -> void:
 		var det := ThemeFactory.rotulo(detalhe, 10, cor)
 		linha.add_child(det)
 
-	var peso_item := ItemDB.peso(id, entrada) * float(entrada.get("qtd", 1))
+	var peso_item := ItemDB.peso(id, entrada) * float(qtd_s)
 	linha.add_child(ThemeFactory.rotulo("%.1f kg" % peso_item, 10, ThemeFactory.COR_TEXTO_FRACO))
 
 	var btn := Button.new()

@@ -59,6 +59,7 @@ var tolerancia_carne_monstro: float = 1.0
 
 var equipamentos_persistentes: Dictionary = {}
 var mochila_persistente: Array = []
+var saque_obtido: Array = []
 var ouro_pessoal: int = 80
 
 # Estado vital permanente (Permadeath)
@@ -159,6 +160,7 @@ func to_dict() -> Dictionary:
 		"tolerancia_carne_monstro": tolerancia_carne_monstro,
 		"equipamentos_persistentes": equipamentos_persistentes.duplicate(true),
 		"mochila_persistente": mochila_persistente.duplicate(true),
+		"saque_obtido": saque_obtido.duplicate(true),
 		"ouro_pessoal": ouro_pessoal,
 		"vivo": vivo,
 		"causa_morte": causa_morte,
@@ -220,6 +222,7 @@ static func from_dict(d: Dictionary) -> CharacterRecord:
 	rec.tolerancia_carne_monstro = float(d.get("tolerancia_carne_monstro", 1.0))
 	rec.equipamentos_persistentes = Dictionary(d.get("equipamentos_persistentes", {})).duplicate(true)
 	rec.mochila_persistente = Array(d.get("mochila_persistente", [])).duplicate(true)
+	rec.saque_obtido = Array(d.get("saque_obtido", [])).duplicate(true)
 	rec.ouro_pessoal = int(d.get("ouro_pessoal", 0 if rec.eh_protagonista else 85))
 	rec.vivo = bool(d.get("vivo", true))
 	rec.causa_morte = String(d.get("causa_morte", ""))

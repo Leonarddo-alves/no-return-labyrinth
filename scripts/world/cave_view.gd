@@ -67,6 +67,7 @@ func construir(mapa_ref: Caverna, nevoa_ref: FogOfWar) -> void:
 
     _portal_vermelho = _criar_portal(mapa.celula_para_mundo(mapa.portal_vermelho), CaveArt.gerar_portal_vermelho(), Color(0.95, 0.24, 0.20), 1.7)
     _portal_vermelho.name = "PortalVermelho"
+    _portal_vermelho.visible = mapa.portal_vermelho.x >= 0 and mapa.portal_vermelho.y >= 0
     add_child(_portal_vermelho)
 
     _fenda = _criar_fenda(mapa.celula_para_mundo(mapa.celula_fenda))

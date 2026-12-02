@@ -20,18 +20,128 @@ func configurar_kit(classe_id: String) -> void:
         if id == "":
             equipados[slot] = null
         else:
-            equipados[slot] = ItemDB.criar_equipamento_com_durabilidade(id, 1.0)
+            var eq := ItemDB.criar_equipamento_com_durabilidade(id, 1.0)
+            definir_quantidade(eq, 1)
+            equipados[slot] = eq
     mochila.clear()
     for e in kit.get("mochila", []):
         var copia := Dictionary(e).duplicate(true)
         _garantir_durabilidade(copia)
-        mochila.append(copia)
+        adicionar_entrada(copia)
+
+
+static func quantidade(entrada: Dictionary) -> int:
+    if entrada == null or entrada.is_empty():
+        return 0
+    return maxi(1, int(entrada.get("quantity", entrada.get("qtd", 1))))
+
+
+static func definir_quantidade(entrada: Dictionary, q: int) -> void:
+    if entrada == null:
+        return
+    var valor := maxi(1, q)
+    entrada["qtd"] = valor
+    entrada["quantity"] = valor
+
+
+static func _assinatura_atributos(entrada: Dictionary) -> String:
+    var rolls: Dictionary = entrada.get("atributos_rolados", {})
+    var bonus_ex: Dictionary = entrada.get("bonus_extra", {})
+    var afixos: Array = entrada.get("afixos", [])
+    var uid_i := String(entrada.get("uid_instancia", ""))
+    var partes: Array[String] = []
+    if uid_i != "":
+        partes.append("uid:" + uid_i)
+    if not rolls.is_empty():
+        var ks := rolls.keys()
+        ks.sort()
+        for k in ks:
+            partes.append("r_%s=%s" % [String(k), str(rolls[k])])
+    if not bonus_ex.is_empty():
+        var ks2 := bonus_ex.keys()
+        ks2.sort()
+        for k2 in ks2:
+            partes.append("b_%s=%s" % [String(k2), str(bonus_ex[k2])])
+    if not afixos.is_empty():
+        var af_s: Array[String] = []
+        for a in afixos:
+            af_s.append(str(a))
+        af_s.sort()
+        partes.append("af:" + ",".join(af_s))
+    return "|".join(partes)
+
+
+static func podem_empilhar(a: Dictionary, b: Dictionary) -> bool:
+    if a == null or b == null or a.is_empty() or b.is_empty():
+        return false
+    var id_a := String(a.get("id", ""))
+    var id_b := String(b.get("id", ""))
+    if id_a == "" or id_a != id_b:
+        return false
+    # Mapas, favoritos e itens de missão permanecem separados
+    if id_a == "mapa_cadaver":
+        return false
+    if bool(a.get("favorito", false)) or bool(b.get("favorito", false)):
+        return false
+    if bool(a.get("missao", false)) or bool(b.get("missao", false)):
+        return false
+    # Mesmo status de identificação e maldição
+    var ident_a := bool(a.get("identificado", true))
+    var ident_b := bool(b.get("identificado", true))
+    if ident_a != ident_b:
+        return false
+    if bool(a.get("amaldicoado", false)) != bool(b.get("amaldicoado", false)):
+        return false
+    # Itens desconhecidos só empilham se tiverem o mesmo resultado oculto
+    if id_a == "item_desconhecido" or not ident_a:
+        if String(a.get("resultado", "")) != String(b.get("resultado", "")):
+            return false
+    # Mesmo nome/raridade/rolagem de atributos
+    if String(a.get("nome_override", "")) != String(b.get("nome_override", "")):
+        return false
+    if String(a.get("raridade", "")) != String(b.get("raridade", "")):
+        return false
+    var sig_a := _assinatura_atributos(a)
+    var sig_b := _assinatura_atributos(b)
+    if sig_a != sig_b:
+        return false
+    # Itens únicos/nomeados já identificados com atributos/rolagens distintas nunca se misturam
+    if ItemDB.nomeado(id_a) and ident_a and (sig_a != "" or a.has("uid_instancia") or b.has("uid_instancia")):
+        return false
+    # Comidas: mesmo estado (Crua vs Assada, Fresca vs Passada vs Estragada, Temperada, Tamanho, Cogumelo)
+    if FoodDB.eh_comida(id_a):
+        if String(a.get("estado", "Fresca")) != String(b.get("estado", "Fresca")):
+            return false
+        if bool(a.get("assada", false)) != bool(b.get("assada", false)):
+            return false
+        if bool(a.get("temperada", false)) != bool(b.get("temperada", false)):
+            return false
+        if String(a.get("tamanho", "")) != String(b.get("tamanho", "")):
+            return false
+        if String(a.get("efeito_cogumelo", "")) != String(b.get("efeito_cogumelo", "")):
+            return false
+        if bool(a.get("cogumelo_revelado", false)) != bool(b.get("cogumelo_revelado", false)):
+            return false
+        if bool(a.get("alucinogeno_reduzido", false)) != bool(b.get("alucinogeno_reduzido", false)):
+            return false
+        return true
+    # Equipamentos com durabilidade: só empilham se tiverem a mesma durabilidade e estado quebrado
+    if ItemDB.tem_durabilidade(id_a):
+        if int(a.get("durabilidade_max", 0)) != int(b.get("durabilidade_max", 0)):
+            return false
+        if int(a.get("durabilidade_atual", 0)) != int(b.get("durabilidade_atual", 0)):
+            return false
+        if bool(a.get("quebrado", false)) != bool(b.get("quebrado", false)):
+            return false
+    return true
 
 
 func _entrada(id: String, qtd := 1, identificado := true, amaldicoado := false) -> Dictionary:
     if FoodDB.eh_comida(id):
-        return FoodDB.criar_entrada(id, "", qtd)
-    var e := {"id": id, "qtd": maxi(1, qtd), "identificado": identificado, "amaldicoado": amaldicoado}
+        var cf := FoodDB.criar_entrada(id, "", qtd)
+        definir_quantidade(cf, qtd)
+        return cf
+    var e := {"id": id, "qtd": maxi(1, qtd), "quantity": maxi(1, qtd), "identificado": identificado, "amaldicoado": amaldicoado}
     _garantir_durabilidade(e)
     return e
 
@@ -51,52 +161,45 @@ func _garantir_durabilidade(e: Dictionary) -> void:
 
 
 func adicionar(id: String, qtd := 1, identificado := true, amaldicoado := false, extras := {}) -> Dictionary:
-    if ItemDB.empilhavel(id) and identificado and not amaldicoado:
-        for e in mochila:
-            if String(e.get("id", "")) == id and bool(e.get("identificado", true)) and not bool(e.get("amaldicoado", false)):
-                e["qtd"] = int(e.get("qtd", 1)) + qtd
-                return e
     var entrada := _entrada(id, qtd, identificado, amaldicoado)
     for chave in extras:
         entrada[chave] = extras[chave]
     _garantir_durabilidade(entrada)
-    mochila.append(entrada)
-    return entrada
+    definir_quantidade(entrada, qtd)
+    return adicionar_entrada(entrada)
 
 
-func adicionar_entrada(entrada: Dictionary) -> void:
+func adicionar_entrada(entrada: Dictionary) -> Dictionary:
     if entrada == null or entrada.is_empty():
-        return
-    var id := String(entrada.get("id", ""))
-    var qtd := int(entrada.get("qtd", 1))
-    var identificado := bool(entrada.get("identificado", true))
-    var amaldicoado := bool(entrada.get("amaldicoado", false))
-    var favorito := bool(entrada.get("favorito", false))
-    var missao := bool(entrada.get("missao", false))
-    var rar_ent := String(entrada.get("raridade", ""))
-    if ItemDB.empilhavel(id) and identificado and not amaldicoado and not favorito and not missao and rar_ent == "":
-        for e in mochila:
-            if (
-                String(e.get("id", "")) == id
-                and bool(e.get("identificado", true))
-                and not bool(e.get("amaldicoado", false))
-                and not bool(e.get("favorito", false))
-                and not bool(e.get("missao", false))
-                and String(e.get("raridade", "")) == ""
-            ):
-                e["qtd"] = int(e.get("qtd", 1)) + qtd
-                return
+        return {}
     var copia := entrada.duplicate(true)
-    copia["qtd"] = qtd
+    var q := quantidade(copia)
+    definir_quantidade(copia, q)
     _garantir_durabilidade(copia)
+    for e in mochila:
+        if podem_empilhar(e, copia):
+            definir_quantidade(e, quantidade(e) + q)
+            return e
     mochila.append(copia)
+    return copia
+
+
+func extrair_unidade(entrada: Dictionary, qtd := 1) -> Dictionary:
+    var q := maxi(1, qtd)
+    if entrada == null or entrada.is_empty():
+        return {}
+    if not remover_entrada(entrada, q):
+        return {}
+    var copia := entrada.duplicate(true)
+    definir_quantidade(copia, q)
+    return copia
 
 
 func contar(id: String) -> int:
     var total := 0
     for e in mochila:
         if String(e.get("id", "")) == id:
-            total += int(e.get("qtd", 1))
+            total += quantidade(e)
     return total
 
 
@@ -111,18 +214,18 @@ func remover_entrada(entrada: Dictionary, qtd := 1) -> bool:
     var idx := mochila.find(entrada)
     if idx < 0:
         return false
-    var atual := int(entrada.get("qtd", 1))
+    var atual := quantidade(entrada)
     if atual <= qtd:
         mochila.remove_at(idx)
     else:
-        entrada["qtd"] = atual - qtd
+        definir_quantidade(entrada, atual - qtd)
     return true
 
 
 func peso_mochila() -> float:
     var total := 0.0
     for e in mochila:
-        total += ItemDB.peso(String(e.get("id", "")), e) * float(e.get("qtd", 1))
+        total += ItemDB.peso(String(e.get("id", "")), e) * float(quantidade(e))
     return total
 
 
@@ -352,7 +455,7 @@ func equipar(entrada: Dictionary, membros_intactos := {}) -> Dictionary:
     _devolver_slot(slot)
     var nova := entrada.duplicate(true)
     nova["id"] = id
-    nova["qtd"] = 1
+    definir_quantidade(nova, 1)
     _garantir_durabilidade(nova)
     equipados[slot] = nova
     var equipou_amaldicoado := bool(nova.get("amaldicoado", false))
@@ -396,15 +499,28 @@ func identificar(entrada: Dictionary) -> Dictionary:
         return {"ok": false, "texto": "Nada a identificar."}
     if bool(entrada.get("identificado", true)):
         return {"ok": false, "texto": "Esse item já foi identificado."}
-    if String(entrada.get("id", "")) == "item_desconhecido":
-        var resultado := String(entrada.get("resultado", ""))
+    var na_mochila := mochila.has(entrada)
+    var alvo: Dictionary = entrada
+    if na_mochila and quantidade(entrada) > 1:
+        alvo = extrair_unidade(entrada, 1)
+    if String(alvo.get("id", "")) == "item_desconhecido":
+        var resultado := String(alvo.get("resultado", ""))
         if resultado == "":
             resultado = String(ItemDB.EQUIPAVEIS_ALEATORIOS[randi() % ItemDB.EQUIPAVEIS_ALEATORIOS.size()])
-        entrada["id"] = resultado
-        _garantir_durabilidade(entrada)
-    entrada["identificado"] = true
-    var nome := ItemDB.nome(String(entrada.get("id", "")))
-    if bool(entrada.get("amaldicoado", false)):
+        alvo["id"] = resultado
+        _garantir_durabilidade(alvo)
+    alvo["identificado"] = true
+    if na_mochila:
+        if alvo != entrada:
+            adicionar_entrada(alvo)
+        else:
+            # Reagrupa caso já exista pilha idêntica já identificada na mochila
+            var idx_e := mochila.find(alvo)
+            if idx_e >= 0:
+                mochila.remove_at(idx_e)
+                adicionar_entrada(alvo)
+    var nome := ItemDB.nome(String(alvo.get("id", "")))
+    if bool(alvo.get("amaldicoado", false)):
         return {"ok": true, "texto": "Você identifica: %s — AMALDIÇOADO!" % nome, "amaldicoado": true}
     return {"ok": true, "texto": "Você identifica: %s." % nome}
 
@@ -424,13 +540,13 @@ func esvaziar_mochila() -> Array:
 
 func restaurar_mochila(itens: Array) -> void:
     for e in itens:
-        mochila.append(Dictionary(e).duplicate(true))
+        adicionar_entrada(Dictionary(e))
 
 
 func total_itens() -> int:
     var total := 0
     for e in mochila:
-        total += int(e.get("qtd", 1))
+        total += quantidade(e)
     return total
 
 

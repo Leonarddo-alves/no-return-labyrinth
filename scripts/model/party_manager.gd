@@ -6,6 +6,7 @@ extends RefCounted
 
 const MAX_PARTY := 4
 const MAX_NPCS := 3
+const CUSTO_CANCELAMENTO_CONTRATO := 0
 
 var records: Array[CharacterRecord] = []
 var falecidos: Array[CharacterRecord] = []
@@ -82,6 +83,7 @@ func contratar_record(rec: CharacterRecord, rng_ref: RandomNumberGenerator = nul
 
 
 func dispensar_aliado(char_id: String) -> bool:
+	# Contratos de aliados têm custo de cancelamento ZERO (CUSTO_CANCELAMENTO_CONTRATO == 0).
 	for i in records.size():
 		var rec: CharacterRecord = records[i]
 		if rec.id == char_id:
@@ -92,6 +94,171 @@ func dispensar_aliado(char_id: String) -> bool:
 				expedition.remover_integrante(char_id)
 			return true
 	return false
+
+
+func renovar_contrato_aliado(char_id: String) -> Dictionary:
+	for rec in records:
+		if rec == null or rec.id != char_id:
+			continue
+		if rec.eh_protagonista:
+			return {"ok": false, "custo_cancelamento": CUSTO_CANCELAMENTO_CONTRATO, "texto": "O protagonista não possui contrato de mercenário."}
+		var nota := "Contrato renovado sem multa (partilha proporcional ao Poder Total)."
+		if not rec.historico.has(nota):
+			rec.historico.append(nota)
+		var membro := integrante_por_id(char_id)
+		var pt := membro.total_power() if membro != null else 0
+		return {
+			"ok": true,
+			"id": rec.id,
+			"nome": rec.nome,
+			"total_power": pt,
+			"custo_renovacao": 0,
+			"custo_cancelamento": CUSTO_CANCELAMENTO_CONTRATO,
+			"texto": "Contrato de %s renovado gratuitamente (sem custo de cancelamento · partilha proporcional ao Poder Total)." % rec.nome,
+		}
+	return {"ok": false, "custo_cancelamento": CUSTO_CANCELAMENTO_CONTRATO, "texto": "Aliado não encontrado no grupo."}
+
+
+func calcular_partilha_saque(ouro_total: int) -> Dictionary:
+	var montante := maxi(0, ouro_total)
+	var vivos: Array[PlayerCharacter] = party_vivos()
+	var poder_por_membro: Array[Dictionary] = []
+	var soma_poder := 0
+	for m in vivos:
+		if m == null:
+			continue
+		var pt := maxi(1, m.total_power())
+		soma_poder += pt
+		poder_por_membro.append({
+			"membro": m,
+			"id": m.id,
+			"nome": m.nome,
+			"eh_protagonista": m.eh_protagonista,
+			"total_power": pt,
+		})
+	if poder_por_membro.is_empty():
+		return {
+			"ouro_total": montante,
+			"poder_total_grupo": 0,
+			"partes": [],
+			"ouro_protagonista": montante,
+			"ouro_aliados": 0,
+		}
+	var partes: Array[Dictionary] = []
+	var distribuido := 0
+	var idx_prot := 0
+	for i in poder_por_membro.size():
+		var item: Dictionary = poder_por_membro[i]
+		var pt := int(item["total_power"])
+		var frac := float(pt) / float(maxi(1, soma_poder))
+		var cota := int(floor(float(montante) * frac))
+		distribuido += cota
+		if bool(item["eh_protagonista"]):
+			idx_prot = i
+		partes.append({
+			"id": String(item["id"]),
+			"nome": String(item["nome"]),
+			"eh_protagonista": bool(item["eh_protagonista"]),
+			"total_power": pt,
+			"percentual": frac * 100.0,
+			"ouro": cota,
+		})
+	var sobra := montante - distribuido
+	if sobra > 0 and idx_prot >= 0 and idx_prot < partes.size():
+		partes[idx_prot]["ouro"] = int(partes[idx_prot]["ouro"]) + sobra
+	var ouro_prot := 0
+	for parte in partes:
+		if bool(parte["eh_protagonista"]):
+			ouro_prot += int(parte["ouro"])
+	return {
+		"ouro_total": montante,
+		"poder_total_grupo": soma_poder,
+		"partes": partes,
+		"ouro_protagonista": ouro_prot,
+		"ouro_aliados": montante - ouro_prot,
+	}
+
+
+func distribuir_saque_ouro(ouro_total: int) -> Dictionary:
+	var res := calcular_partilha_saque(ouro_total)
+	var partes: Array = res.get("partes", [])
+	for parte_v in partes:
+		var parte: Dictionary = parte_v
+		if bool(parte.get("eh_protagonista", false)):
+			continue
+		var cota := int(parte.get("ouro", 0))
+		if cota <= 0:
+			continue
+		var m := integrante_por_id(String(parte.get("id", "")))
+		if m != null:
+			m.ouro_pessoal += cota
+			m.sincronizar_para_record()
+	return res
+
+
+func distribuir_saque_itens(itens_lista: Array, rng_ref: RandomNumberGenerator = null) -> Dictionary:
+	## Partilha itens de saque proporcionalmente ao Total Power de cada membro vivo.
+	## Itens críticos/missão/mapas ficam sempre com o protagonista; equipamentos superiores
+	## entregues a um NPC são equipados automaticamente via IA.
+	var vivos: Array[PlayerCharacter] = party_vivos()
+	var itens_jogador: Array = []
+	var itens_por_npc: Dictionary = {}
+	var auto_equipados: Array[String] = []
+	if vivos.size() <= 1 or itens_lista.is_empty():
+		return {
+			"itens_jogador": itens_lista.duplicate(true),
+			"itens_por_npc": itens_por_npc,
+			"auto_equipados": auto_equipados,
+		}
+	var rng := rng_ref
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
+
+	var soma_poder := 0
+	var pesos: Array[int] = []
+	for m in vivos:
+		var pt := maxi(1, m.total_power())
+		pesos.append(pt)
+		soma_poder += pt
+
+	for raw_item in itens_lista:
+		var ent: Dictionary = Dictionary(raw_item).duplicate(true)
+		var iid := String(ent.get("id", ""))
+		var reservado_prot := (
+			iid == "mapa_cadaver"
+			or bool(ent.get("missao", false))
+			or iid.find("chave") >= 0
+			or iid.find("catalisador") >= 0
+		)
+		if reservado_prot:
+			itens_jogador.append(ent)
+			continue
+		var roleta := rng.randi_range(1, maxi(1, soma_poder))
+		var acum := 0
+		var escolhido: PlayerCharacter = vivos[0]
+		for k in vivos.size():
+			acum += pesos[k]
+			if roleta <= acum:
+				escolhido = vivos[k]
+				break
+		if escolhido.eh_protagonista:
+			itens_jogador.append(ent)
+		else:
+			var res_eq := escolhido.tentar_auto_equipar_ia(ent)
+			if bool(res_eq.get("equipou", false)):
+				auto_equipados.append(String(res_eq.get("texto", "")))
+			else:
+				escolhido.adicionar_saque_npc(ent)
+			if not itens_por_npc.has(escolhido.id):
+				itens_por_npc[escolhido.id] = []
+			(itens_por_npc[escolhido.id] as Array).append(ent)
+
+	return {
+		"itens_jogador": itens_jogador,
+		"itens_por_npc": itens_por_npc,
+		"auto_equipados": auto_equipados,
+	}
 
 
 func iniciar_expedicao(

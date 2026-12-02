@@ -6,7 +6,7 @@ extends Node2D
 ## - Saída (Area_Saida na porta inferior central): retorno suave para a Cidade / Cemitério.
 
 const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
-const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
+const CENA_TUTORIAL := preload("res://scenes/ui/TutorialOverlay.tscn")
 const LIMITES_TAVERNA := Rect2(96.0, 156.0, 1250.0, 566.0)
 const POS_INICIAL_JOGADOR := Vector2(722.0, 616.0)
 const ENERGIA_BASE_LAREIRA := 0.72
@@ -649,6 +649,11 @@ func _montar_painel_recrutamento() -> void:
 	]
 
 	_modal_conteudo.add_child(ThemeFactory.titulo("SEU GRUPO ATUAL", 11, ThemeFactory.COR_DESTAQUE, 2))
+	var partilha_preview: Dictionary = RunState.calcular_partilha_saque(100)
+	var pct_por_id: Dictionary = {}
+	for parte_v in partilha_preview.get("partes", []):
+		var parte: Dictionary = parte_v
+		pct_por_id[String(parte.get("id", ""))] = float(parte.get("percentual", 0.0))
 	for rec in pm.records:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
@@ -663,26 +668,46 @@ func _montar_painel_recrutamento() -> void:
 
 		var membro: PlayerCharacter = pm.integrante_por_id(rec.id)
 		var sm: SurvivalState = RunState.survival_de(membro) if membro != null else null
-		var can := sm.cansaco if sm != null else 0.0
+		var can := sm.cansaco if (sm != null and rec.eh_protagonista) else 0.0
 		var pt: int = membro.total_power() if membro != null else 0
-		var tag := "[Líder]" if rec.eh_protagonista else "[Aliado]"
-		var cor_c := Color(0.95, 0.42, 0.36) if can >= 75.0 else (Color(0.96, 0.80, 0.32) if can >= 45.0 else ThemeFactory.COR_TEXTO)
-		var lbl := ThemeFactory.rotulo("%s %s · %s · Nv. %d · Poder Total: %d · Cansaço: %d%%" % [
-			tag, rec.nome, rec.classe_base, rec.nivel, pt, roundi(can)
-		], 11, cor_c)
+		var pct_saque := roundi(float(pct_por_id.get(rec.id, 0.0)))
+		var tag := "[Líder]" if rec.eh_protagonista else "[Aliado IA]"
+		var cor_c := Color(0.95, 0.42, 0.36) if (rec.eh_protagonista and can >= 75.0) else (Color(0.96, 0.80, 0.32) if (rec.eh_protagonista and can >= 45.0) else ThemeFactory.COR_TEXTO)
+		var texto_linha := ""
+		if rec.eh_protagonista:
+			texto_linha = "%s %s · %s · Nv. %d · Poder Total: %d (%d%% saque) · Cansaço: %d%%" % [
+				tag, rec.nome, rec.classe_base, rec.nivel, pt, pct_saque, roundi(can)
+			]
+		else:
+			texto_linha = "%s %s · %s · Nv. %d · Poder Total: %d (%d%% saque) · Imune a fome/sono/paranoia" % [
+				tag, rec.nome, rec.classe_base, rec.nivel, pt, pct_saque
+			]
+		var lbl := ThemeFactory.rotulo(texto_linha, 11, cor_c)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		h.add_child(lbl)
 
 		if not rec.eh_protagonista:
+			var b_ren := Button.new()
+			b_ren.text = "Renovar"
+			b_ren.tooltip_text = "Renovar contrato gratuitamente (0 Gold · sem custo de cancelamento)"
+			b_ren.custom_minimum_size = Vector2(82, 26)
+			var rid_r := rec.id
+			b_ren.pressed.connect(func() -> void:
+				var res_r := RunState.renovar_contrato_aliado(rid_r)
+				_mostrar_mensagem(String(res_r.get("texto", "Contrato renovado.")))
+			)
+			h.add_child(b_ren)
+
 			var b_disp := Button.new()
 			b_disp.text = "Dispensar"
+			b_disp.tooltip_text = "Cancelar contrato sem multa (0 Gold)"
 			b_disp.custom_minimum_size = Vector2(96, 26)
 			var rid := rec.id
 			b_disp.pressed.connect(func() -> void:
 				if RunState.dispensar_aliado(rid):
 					_sincronizar_seguidores(false)
-					_mostrar_mensagem("Aliado dispensado na Taverna.")
+					_mostrar_mensagem("Aliado dispensado na Taverna (sem custo de cancelamento).")
 					_reconstruir_modal()
 			)
 			h.add_child(b_disp)
@@ -713,7 +738,7 @@ func _montar_painel_recrutamento() -> void:
 		vb_i.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vb_i.add_theme_constant_override("separation", 2)
 		h2.add_child(vb_i)
-		vb_i.add_child(ThemeFactory.rotulo("%s (%s) · Nv. %d · Poder Total: %d · Cansaço: 0%% (Descansado)" % [
+		vb_i.add_child(ThemeFactory.rotulo("%s (%s) · Nv. %d · Poder Total: %d · IA Autônoma · Contrato renovável (sem multa)" % [
 			String(classe["nome"]), String(classe.get("papel", "")), prev.nivel, prev.total_power()
 		], 11, ThemeFactory.COR_TEXTO))
 		var d_lbl := ThemeFactory.rotulo(String(classe.get("descricao", "")), 10, ThemeFactory.COR_TEXTO_FRACO)
@@ -753,11 +778,18 @@ func _montar_painel_descanso() -> void:
 
 	for m in RunState.party_vivos():
 		var sm := RunState.survival_de(m)
-		var can := sm.cansaco if sm != null else 0.0
-		var cor_m := Color(0.95, 0.42, 0.36) if can >= 75.0 else (Color(0.96, 0.80, 0.32) if can >= 45.0 else Color(0.62, 0.88, 0.58))
-		var linha := ThemeFactory.rotulo("• %s (%s · Nv.%d) — Vida %d/%d · Cansaço: %d%%" % [
-			m.nome, m.classe_base, m.nivel, roundi(m.hp_atual), roundi(m.hp_maximo()), roundi(can)
-		], 11, cor_m)
+		var can := sm.cansaco if (sm != null and m.eh_protagonista) else 0.0
+		var cor_m := Color(0.95, 0.42, 0.36) if (m.eh_protagonista and can >= 75.0) else (Color(0.96, 0.80, 0.32) if (m.eh_protagonista and can >= 45.0) else Color(0.62, 0.88, 0.58))
+		var texto_desc := ""
+		if m.eh_protagonista:
+			texto_desc = "• %s (%s · Nv.%d) — Vida %d/%d · Cansaço: %d%%" % [
+				m.nome, m.classe_base, m.nivel, roundi(m.hp_atual), roundi(m.hp_maximo()), roundi(can)
+			]
+		else:
+			texto_desc = "• [IA] %s (%s · Nv.%d) — Vida %d/%d · Imune a fome/sono/paranoia" % [
+				m.nome, m.classe_base, m.nivel, roundi(m.hp_atual), roundi(m.hp_maximo())
+			]
+		var linha := ThemeFactory.rotulo(texto_desc, 11, cor_m)
 		_modal_conteudo.add_child(linha)
 
 	var btn_desc := Button.new()

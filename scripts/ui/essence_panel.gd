@@ -175,3 +175,7 @@ func _ao_guardar() -> void:
     var orbe := _orbe
     visible = false
     guardar.emit(orbe)
+
+
+func botao_absorver() -> Button:
+    return _botao_absorver

@@ -69,6 +69,7 @@ var pontos_atributo: int = 0
 var reducao_movimento: int = 0
 
 var inventario: Inventory = null
+var saque_obtido: Array = []
 
 var membros_intactos: Dictionary = {
 	"braco_esq": true,
@@ -169,6 +170,18 @@ static func criar_de_record(rec: CharacterRecord, _rng_ref: RandomNumberGenerato
 	p.pocoes = 3 if rec.eh_protagonista else 2
 	p.inventario = Inventory.new()
 	p.inventario.configurar_kit(p.classe_id)
+	if not rec.equipamentos_persistentes.is_empty():
+		for slot_p in ItemDB.SLOTS:
+			if rec.equipamentos_persistentes.has(slot_p):
+				var eq_raw = rec.equipamentos_persistentes[slot_p]
+				if eq_raw is Dictionary and not Dictionary(eq_raw).is_empty():
+					var eq_c := Dictionary(eq_raw).duplicate(true)
+					Inventory.definir_quantidade(eq_c, 1)
+					p.inventario.equipados[slot_p] = eq_c
+	p.saque_obtido = []
+	for s_raw in rec.saque_obtido:
+		if s_raw is Dictionary and not Dictionary(s_raw).is_empty():
+			p.adicionar_saque_npc(Dictionary(s_raw))
 	p.atualizar_peso()
 	p.hp_atual = p.hp_maximo()
 	p.estamina_atual = p.estamina_maxima()
@@ -206,6 +219,9 @@ func sincronizar_para_record(dia_atual := 1, local := "Cavernas dos Goblins") ->
 	record.cicatrizes_membros = cicatrizes_membros.duplicate(true)
 	record.reputacao = reputacao
 	record.ouro_pessoal = ouro_pessoal
+	if inventario != null:
+		record.equipamentos_persistentes = inventario.equipados.duplicate(true)
+	record.saque_obtido = saque_obtido.duplicate(true)
 	record.dias_sobrevividos = maxi(record.dias_sobrevividos, dia_atual)
 	if hp_atual <= 0.0:
 		record.vivo = false
@@ -476,6 +492,42 @@ func total_power() -> int:
 				poder += 18.0
 	poder -= float(membros_perdidos()) * 12.0
 	return maxi(1, roundi(poder))
+
+
+func calcular_delta_total_power(entrada: Dictionary) -> Dictionary:
+	var atual := total_power()
+	if entrada == null or entrada.is_empty() or inventario == null:
+		return {"valido": false, "atual": atual, "novo": atual, "delta": 0, "slot": ""}
+	if not bool(entrada.get("identificado", true)):
+		return {"valido": false, "atual": atual, "novo": atual, "delta": 0, "slot": ""}
+	var iid := String(entrada.get("id", ""))
+	if not ItemDB.equipavel(iid):
+		return {"valido": false, "atual": atual, "novo": atual, "delta": 0, "slot": ""}
+	var slot := ItemDB.slot(iid)
+	if Inventory.slot_bloqueado_por_amputacao(slot, membros_intactos):
+		return {"valido": false, "atual": atual, "novo": atual, "delta": 0, "slot": slot}
+	if slot == "mao_principal" and ItemDB.maos(iid) == 2:
+		if not membro_intacto("braco_dir") or not membro_intacto("braco_esq"):
+			return {"valido": false, "atual": atual, "novo": atual, "delta": 0, "slot": slot}
+
+	# Simulação pura sem mutar a mochila nem acionar efeitos colaterais
+	var backup_equip := inventario.equipados.duplicate(false)
+	if slot == "mao_principal" and ItemDB.maos(iid) == 2:
+		inventario.equipados["mao_secundaria"] = null
+	elif slot == "mao_secundaria":
+		var princ := inventario.item_equipado("mao_principal")
+		if princ != "" and ItemDB.maos(princ) == 2:
+			inventario.equipados["mao_principal"] = null
+	inventario.equipados[slot] = entrada
+	var novo := total_power()
+	inventario.equipados = backup_equip
+	return {
+		"valido": true,
+		"atual": atual,
+		"novo": novo,
+		"delta": novo - atual,
+		"slot": slot,
+	}
 
 
 func arma_quebrada() -> bool:
@@ -997,6 +1049,230 @@ func essencia_combina_build(ess_id: String) -> bool:
 				return eh_sacerdote_corrompido()
 			return ess_id in ["arqueiro", "comum"]
 	return ess_id == "comum"
+
+
+func adicionar_saque_npc(entrada: Dictionary) -> Dictionary:
+	if entrada == null or entrada.is_empty():
+		return {}
+	var copia := entrada.duplicate(true)
+	var q := Inventory.quantidade(copia)
+	Inventory.definir_quantidade(copia, q)
+	for s in saque_obtido:
+		if Inventory.podem_empilhar(s, copia):
+			Inventory.definir_quantidade(s, Inventory.quantidade(s) + q)
+			sincronizar_para_record()
+			return s
+	saque_obtido.append(copia)
+	sincronizar_para_record()
+	return copia
+
+
+func remover_saque_npc(entrada: Dictionary, qtd := 1) -> bool:
+	var idx := saque_obtido.find(entrada)
+	if idx < 0:
+		return false
+	var atual := Inventory.quantidade(entrada)
+	if atual <= qtd:
+		saque_obtido.remove_at(idx)
+	else:
+		Inventory.definir_quantidade(entrada, atual - qtd)
+	sincronizar_para_record()
+	return true
+
+
+func _atributos_chave_classe() -> Array[String]:
+	match classe_id:
+		"guerreiro":
+			return ["FOR", "VIT"]
+		"ladino":
+			return ["AGI", "PER"]
+		"patrulheiro":
+			return ["PER", "AGI"]
+		"sacerdote":
+			return ["INT", "VIT"]
+	return ["FOR", "VIT"]
+
+
+func utilidade_item_para_classe(entrada: Dictionary) -> Dictionary:
+	if entrada == null or entrada.is_empty():
+		return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": 0, "valor_percebido": 0, "motivo": "Item inválido."}
+	var iid := String(entrada.get("id", ""))
+	if iid == "":
+		return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": 0, "valor_percebido": 0, "motivo": "Item inválido."}
+	if bool(entrada.get("amaldicoado", false)):
+		return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": 0, "valor_percebido": 0, "motivo": "%s recusa itens amaldiçoados." % nome}
+	if not bool(entrada.get("identificado", true)) or iid == "item_desconhecido":
+		return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": 15, "valor_percebido": 10, "motivo": "%s prefere itens já identificados." % nome}
+
+	var valor_base := ItemDB.valor_ouro(iid)
+	if FoodDB.eh_comida(iid):
+		var estado_c := String(entrada.get("estado", "Fresca"))
+		if estado_c == "Estragada":
+			return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": 1, "valor_percebido": 0, "motivo": "%s recusa comida estragada." % nome}
+		if valor_base <= 0:
+			valor_base = 16
+		var mult_food := 1.0 if estado_c == "Fresca" else 0.70
+		if bool(entrada.get("assada", false)):
+			mult_food += 0.15
+		var perc_f := maxi(4, roundi(float(valor_base) * mult_food * 0.75))
+		return {"util": true, "eh_upgrade": false, "delta_power": 0, "valor_base": valor_base, "valor_percebido": perc_f, "motivo": ""}
+
+	if iid == "pocao" and valor_base <= 0:
+		valor_base = 35
+	valor_base = maxi(5, valor_base)
+
+	var dur_mult := Inventory.durabilidade_ratio(entrada) if ItemDB.tem_durabilidade(iid) else 1.0
+	if Inventory.item_quebrado(entrada):
+		dur_mult = 0.25
+	var valor_ajustado := maxi(4, roundi(float(valor_base) * (0.45 + 0.55 * dur_mult)))
+
+	if ItemDB.equipavel(iid):
+		var slot_i := ItemDB.slot(iid)
+		var req_cls: Array = ItemDB.dados(iid).get("classes", [])
+		if not req_cls.is_empty() and not req_cls.has(classe_id):
+			return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": valor_ajustado, "valor_percebido": roundi(float(valor_ajustado) * 0.45), "motivo": "%s (%s) não usa este equipamento." % [nome, classe_base]}
+		if Inventory.slot_bloqueado_por_amputacao(slot_i, membros_intactos):
+			return {"util": false, "eh_upgrade": false, "delta_power": 0, "valor_base": valor_ajustado, "valor_percebido": roundi(float(valor_ajustado) * 0.40), "motivo": "%s não pode equipar no slot %s." % [nome, String(ItemDB.NOMES_SLOTS.get(slot_i, slot_i))]}
+		var delta_info := calcular_delta_total_power(entrada)
+		var delta := int(delta_info.get("delta", 0))
+		var eh_up := bool(delta_info.get("valido", false)) and delta > 0 and not Inventory.item_quebrado(entrada)
+		var chaves_cls := _atributos_chave_classe()
+		var bonus_i := ItemDB.bonus(iid)
+		var afinidade := 0
+		for ak in chaves_cls:
+			afinidade += int(bonus_i.get(ak, 0))
+		var mult_util := 0.80
+		if eh_up:
+			mult_util = 1.25 + clampf(float(delta) * 0.015, 0.0, 0.45) + float(afinidade) * 0.06
+		elif afinidade > 0:
+			mult_util = 0.95
+		var valor_perc := maxi(5, roundi(float(valor_ajustado) * mult_util))
+		return {
+			"util": eh_up or afinidade > 0,
+			"eh_upgrade": eh_up,
+			"delta_power": delta,
+			"valor_base": valor_ajustado,
+			"valor_percebido": valor_perc,
+			"motivo": "",
+		}
+
+	var mult_cons := 1.0 if (iid in ["pocao", "bandagem", "oleo_tocha", "tocha"]) else 0.70
+	return {
+		"util": iid in ["pocao", "bandagem", "oleo_tocha", "tocha"],
+		"eh_upgrade": false,
+		"delta_power": 0,
+		"valor_base": valor_ajustado,
+		"valor_percebido": maxi(4, roundi(float(valor_ajustado) * mult_cons)),
+		"motivo": "",
+	}
+
+
+func tentar_auto_equipar_ia(entrada: Dictionary) -> Dictionary:
+	if eh_protagonista or inventario == null or entrada == null or entrada.is_empty():
+		return {"equipou": false, "delta_power": 0, "texto": ""}
+	var iid := String(entrada.get("id", ""))
+	if not ItemDB.equipavel(iid) or not bool(entrada.get("identificado", true)) or bool(entrada.get("amaldicoado", false)):
+		return {"equipou": false, "delta_power": 0, "texto": ""}
+	var util := utilidade_item_para_classe(entrada)
+	if not bool(util.get("eh_upgrade", false)):
+		return {"equipou": false, "delta_power": int(util.get("delta_power", 0)), "texto": ""}
+	var slot_alvo := ItemDB.slot(iid)
+	var antigo: Dictionary = inventario.entrada_equipada(slot_alvo).duplicate(true)
+	var copia := entrada.duplicate(true)
+	Inventory.definir_quantidade(copia, 1)
+	inventario.mochila.append(copia)
+	var res := inventario.equipar(copia, membros_intactos)
+	if not bool(res.get("ok", false)):
+		inventario.remover_entrada(copia, 1)
+		return {"equipou": false, "delta_power": 0, "texto": ""}
+	if not antigo.is_empty():
+		var antigo_id := String(antigo.get("id", ""))
+		for e_m in inventario.mochila:
+			if String(e_m.get("id", "")) == antigo_id:
+				var movido := inventario.extrair_unidade(e_m, 1)
+				if not movido.is_empty():
+					adicionar_saque_npc(movido)
+				break
+	atualizar_peso()
+	sincronizar_para_record()
+	var delta := int(util.get("delta_power", 0))
+	return {
+		"equipou": true,
+		"delta_power": delta,
+		"texto": "[IA] %s equipou automaticamente %s (+%d Total Power · agora %d)!" % [nome, ItemDB.nome(iid), delta, total_power()],
+	}
+
+
+func avaliar_proposta_negociacao(item_npc: Dictionary, itens_jogador: Array, ouro_jogador: int) -> Dictionary:
+	var ouro_of := maxi(0, ouro_jogador)
+	if item_npc == null or item_npc.is_empty():
+		if itens_jogador.is_empty():
+			return {"aceita": false, "modo": "invalido", "valor_pedido": 0, "valor_oferecido": 0, "delta_power_ganho": 0, "motivo": "Selecione um item para negociar."}
+		if itens_jogador.size() > 1:
+			return {"aceita": false, "modo": "venda", "valor_pedido": 0, "valor_oferecido": 0, "delta_power_ganho": 0, "motivo": "Para vender diretamente ao aliado, selecione 1 item por vez."}
+		var ev := aceita_comprar_item(itens_jogador[0])
+		var util_v := utilidade_item_para_classe(itens_jogador[0])
+		return {
+			"aceita": bool(ev.get("aceita", false)),
+			"modo": "venda",
+			"valor_pedido": int(ev.get("preco", 0)),
+			"valor_oferecido": int(ev.get("preco", 0)),
+			"delta_power_ganho": int(util_v.get("delta_power", 0)) if bool(util_v.get("eh_upgrade", false)) else 0,
+			"motivo": String(ev.get("motivo", "")) if not bool(ev.get("aceita", false)) else "%s aceita comprar por %d Ouro." % [nome, int(ev.get("preco", 0))],
+		}
+
+	var util_npc := utilidade_item_para_classe(item_npc)
+	var base_npc := maxi(5, int(util_npc.get("valor_base", ItemDB.valor_ouro(String(item_npc.get("id", ""))))))
+	var mult_pedido := 1.15 if bool(util_npc.get("util", false)) else 0.90
+	var valor_pedido := maxi(5, roundi(float(base_npc) * mult_pedido))
+
+	var valor_oferecido := ouro_of
+	var melhor_delta := 0
+	for raw_it in itens_jogador:
+		var it_j: Dictionary = raw_it
+		if it_j.is_empty():
+			continue
+		if bool(it_j.get("amaldicoado", false)):
+			return {"aceita": false, "modo": "troca", "valor_pedido": valor_pedido, "valor_oferecido": 0, "delta_power_ganho": 0, "motivo": "%s recusa receber itens amaldiçoados." % nome}
+		var iid_j := String(it_j.get("id", ""))
+		if FoodDB.eh_comida(iid_j) and String(it_j.get("estado", "Fresca")) == "Estragada":
+			return {"aceita": false, "modo": "troca", "valor_pedido": valor_pedido, "valor_oferecido": 0, "delta_power_ganho": 0, "motivo": "%s recusa comida estragada na troca." % nome}
+		var u_j := utilidade_item_para_classe(it_j)
+		valor_oferecido += int(u_j.get("valor_percebido", 0))
+		if bool(u_j.get("eh_upgrade", false)):
+			melhor_delta = maxi(melhor_delta, int(u_j.get("delta_power", 0)))
+
+	var modo_txt := "compra" if itens_jogador.is_empty() else "troca"
+	if valor_oferecido <= 0:
+		return {
+			"aceita": false,
+			"modo": modo_txt,
+			"valor_pedido": valor_pedido,
+			"valor_oferecido": 0,
+			"delta_power_ganho": melhor_delta,
+			"motivo": "%s avalia este item em ~%d Ouro. Ofereça ouro ou itens equivalentes." % [nome, valor_pedido],
+		}
+
+	if valor_oferecido >= valor_pedido:
+		var extra_up := " (equipará upgrade +%d Poder!)" % melhor_delta if melhor_delta > 0 else ""
+		return {
+			"aceita": true,
+			"modo": modo_txt,
+			"valor_pedido": valor_pedido,
+			"valor_oferecido": valor_oferecido,
+			"delta_power_ganho": melhor_delta,
+			"motivo": "%s considera a oferta justa (%d/%d g)%s." % [nome, valor_oferecido, valor_pedido, extra_up],
+		}
+
+	var falta := valor_pedido - valor_oferecido
+	return {
+		"aceita": false,
+		"modo": modo_txt,
+		"valor_pedido": valor_pedido,
+		"valor_oferecido": valor_oferecido,
+		"delta_power_ganho": melhor_delta,
+		"motivo": "Oferta baixa para %s: avalia em %d g, mas sua oferta vale %d g (faltam +%d g)." % [nome, valor_pedido, valor_oferecido, falta],
+	}
 
 
 func aceita_comprar_item(entrada: Dictionary) -> Dictionary:

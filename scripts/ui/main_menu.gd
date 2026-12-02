@@ -627,4 +627,7 @@ func _entrar() -> void:
 	RunState.boatos_comprados.clear()
 	RunState.marcadores_boatos.clear()
 	RunState.tutorial_caverna_etapas_vistas.clear()
+	if TutorialManager.should_run_mandatory_tutorial():
+		TutorialManager.start_mandatory_tutorial()
+		return
 	get_tree().change_scene_to_file(CENA_CIDADE)

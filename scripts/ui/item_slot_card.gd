@@ -146,8 +146,9 @@ func _atualizar_visual() -> void:
 	_lbl_nome.text = nome_curto
 	_lbl_nome.add_theme_color_override("font_color", Color(0.92, 0.34, 0.28) if (amaldicoado and not identificado) else ThemeFactory.COR_TEXTO)
 
-	var qtd := int(entrada.get("qtd", 1))
+	var qtd := Inventory.quantidade(entrada)
 	_lbl_qtd.text = "x%d" % qtd if qtd > 1 else ""
+	_lbl_qtd.visible = qtd > 1
 
 	if identificado and ItemDB.tem_durabilidade(id):
 		var ratio := Inventory.durabilidade_ratio(entrada)

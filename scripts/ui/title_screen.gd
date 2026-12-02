@@ -11,6 +11,7 @@ static var _textura_fundo: ImageTexture
 var _btn_novo: Button
 var _btn_continuar: Button
 var _lbl_continuar_sub: Label
+var _btn_tutorial: Button
 var _btn_config: Button
 var _btn_sair: Button
 
@@ -141,7 +142,19 @@ func _montar_titulo_e_botoes() -> void:
 	_lbl_continuar_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb_cont.add_child(_lbl_continuar_sub)
 
-	# 3. Configurações
+	# 3. Rejogar Tutorial (sem resetar o progresso principal)
+	_btn_tutorial = Button.new()
+	_btn_tutorial.name = "BtnRejogarTutorial"
+	_btn_tutorial.text = "REJOGAR TUTORIAL"
+	_btn_tutorial.custom_minimum_size = Vector2(360, 42)
+	_btn_tutorial.add_theme_font_size_override("font_size", 13)
+	_btn_tutorial.tooltip_text = "Rejoga a caverna fixa de tutorial sem alterar seu save principal."
+	_btn_tutorial.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.075, 0.085, 0.125, 0.94), Color(0.46, 0.62, 0.88)))
+	_btn_tutorial.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.115, 0.135, 0.200, 0.98), Color(0.68, 0.84, 1.0)))
+	_btn_tutorial.pressed.connect(_ao_clicar_rejogar_tutorial)
+	vb.add_child(_btn_tutorial)
+
+	# 4. Configurações
 	_btn_config = Button.new()
 	_btn_config.name = "BtnConfiguracoes"
 	_btn_config.text = "CONFIGURAÇÕES"
@@ -198,6 +211,14 @@ func _ao_clicar_continuar() -> void:
 	_transicionando = true
 	var destino := CENA_CIDADE if RunState.em_cidade else ("res://andar_2_floresta.tscn" if RunState.andar == 2 else CENA_JOGO)
 	get_tree().change_scene_to_file(destino)
+
+
+func _ao_clicar_rejogar_tutorial() -> void:
+	if _transicionando:
+		return
+	_transicionando = true
+	AudioManager.play_sfx("ui_confirm", false, -4.0)
+	TutorialManager.start_replay_tutorial()
 
 
 func _ao_clicar_sair() -> void:

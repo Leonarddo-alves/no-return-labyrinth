@@ -10,7 +10,7 @@ const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_TAVERNA := "res://scenes/city/taverna.tscn"
 const STEAM_WISHLIST_URL := "https://store.steampowered.com/"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
-const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
+const CENA_TUTORIAL := preload("res://scenes/ui/TutorialOverlay.tscn")
 const CENA_ESSENCE_DROP := preload("res://scenes/world/essence_drop.tscn")
 const LIMITES_CIDADE := Rect2(26.0, 26.0, 1388.0, 752.0)
 const POS_KAELEN_PRACA := Vector2(618.0, 466.0)
@@ -80,6 +80,7 @@ var _modal_titulo: Label
 var _modal_subtitulo: Label
 var _modal_conteudo: VBoxContainer
 var _mapa_overlay: Control
+var _negociacao_modal: NpcTradeModal
 var _tutorial: TutorialOverlay
 var _kaelen_npc: Node2D = null
 var _kaelen_corpo: Sprite2D = null
@@ -792,6 +793,26 @@ func _construir_ui() -> void:
 	_batalha_treino.acao_tutorial_combate.connect(_ao_acao_tutorial_combate)
 	ui_layer.add_child(_batalha_treino)
 
+	# Modal de Negociação com NPCs do grupo (sem abrir o inventário deles)
+	_negociacao_modal = NpcTradeModal.new()
+	_negociacao_modal.name = "NegociacaoAliadosCidade"
+	_negociacao_modal.theme = _tema
+	_negociacao_modal.z_index = 46
+	_negociacao_modal.negociacao_concluida.connect(func(res: Dictionary) -> void:
+		_mostrar_mensagem(String(res.get("texto", "Negociação concluída.")))
+		if bool(res.get("ok", false)) and (not RunState.tutorial_concluido) and RunState.tutorial_boato_comprado and (not RunState.tutorial_mercado_concluido):
+			RunState.tutorial_mercado_concluido = true
+			if _tutorial != null:
+				_tutorial.notificar_acao("mercado_venda")
+			_sincronizar_kaelen_tutorial()
+		_atualizar_hud()
+	)
+	_negociacao_modal.fechado.connect(func() -> void:
+		_atualizar_hud()
+		_atualizar_prompt()
+	)
+	ui_layer.add_child(_negociacao_modal)
+
 
 func _construir_mapa_rapido() -> void:
 	_mapa_overlay = ColorRect.new()
@@ -998,7 +1019,8 @@ func _esta_bloqueado() -> bool:
 	if _modal_fundo == null or _mapa_overlay == null:
 		return false
 	var em_treino := _batalha_treino != null and _batalha_treino.visible
-	return _modal_fundo.visible or _mapa_overlay.visible or ficha.visible or inventario_tela.visible or em_treino
+	var em_negociacao := _negociacao_modal != null and _negociacao_modal.visible
+	return _modal_fundo.visible or _mapa_overlay.visible or ficha.visible or inventario_tela.visible or em_treino or em_negociacao
 
 
 func _unhandled_input(evento: InputEvent) -> void:
@@ -1639,15 +1661,24 @@ func _montar_painel_taverna() -> void:
 		ic_m.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		h.add_child(ic_m)
 		var dados := GameDB.classe(rec.classe_id)
-		var tag := "[Protagonista]" if rec.eh_protagonista else "[Aliado]"
+		var tag := "[Protagonista]" if rec.eh_protagonista else "[Aliado IA]"
 		var membro_t: PlayerCharacter = RunState.party_manager.integrante_por_id(rec.id)
 		var sm_t: SurvivalState = RunState.survival_de(membro_t) if membro_t != null else null
-		var can_t := sm_t.cansaco if sm_t != null else 0.0
-		var lbl := ThemeFactory.rotulo("%s %s — %s (%s) · Nv. %d · Cansaço: %d%% (%s) · FOR %d VIT %d AGI %d INT %d PER %d" % [
-			tag, rec.nome, rec.classe_base, String(dados.get("papel", "")), rec.nivel,
-			roundi(can_t), _texto_status_cansaco(can_t),
-			rec.forca, rec.vitalidade, rec.agilidade, rec.inteligencia, rec.percepcao
-		], 10, _cor_cansaco(can_t) if can_t >= 45.0 else ThemeFactory.COR_TEXTO)
+		var can_t := sm_t.cansaco if (sm_t != null and rec.eh_protagonista) else 0.0
+		var pt_t: int = membro_t.total_power() if membro_t != null else 0
+		var texto_m := ""
+		if rec.eh_protagonista:
+			texto_m = "%s %s — %s (%s) · Nv. %d · Poder %d · Cansaço: %d%% (%s) · FOR %d VIT %d AGI %d INT %d PER %d" % [
+				tag, rec.nome, rec.classe_base, String(dados.get("papel", "")), rec.nivel, pt_t,
+				roundi(can_t), _texto_status_cansaco(can_t),
+				rec.forca, rec.vitalidade, rec.agilidade, rec.inteligencia, rec.percepcao
+			]
+		else:
+			texto_m = "%s %s — %s (%s) · Nv. %d · Poder %d · IA Autônoma · Imune a sobrevivência · FOR %d VIT %d AGI %d INT %d PER %d" % [
+				tag, rec.nome, rec.classe_base, String(dados.get("papel", "")), rec.nivel, pt_t,
+				rec.forca, rec.vitalidade, rec.agilidade, rec.inteligencia, rec.percepcao
+			]
+		var lbl := ThemeFactory.rotulo(texto_m, 10, _cor_cansaco(can_t) if (rec.eh_protagonista and can_t >= 45.0) else ThemeFactory.COR_TEXTO)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1910,6 +1941,17 @@ func _montar_painel_mercador() -> void:
 				)
 				sel_al.add_child(ba)
 			var alvo_al: PlayerCharacter = aliados_vivos[_aliado_venda_idx]
+			var btn_mesa_neg := Button.new()
+			btn_mesa_neg.text = "Abrir Mesa de Negociação com %s (Compra por Ouro & Troca · %d item(ns) no espólio)" % [alvo_al.nome, alvo_al.saque_obtido.size()]
+			btn_mesa_neg.custom_minimum_size = Vector2(0, 32)
+			btn_mesa_neg.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.115, 0.095, 0.055), ThemeFactory.COR_SELECAO))
+			btn_mesa_neg.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.165, 0.132, 0.080), ThemeFactory.COR_DESTAQUE))
+			btn_mesa_neg.pressed.connect(func() -> void:
+				_fechar_modal()
+				if _negociacao_modal != null:
+					_negociacao_modal.abrir(RunState, alvo_al)
+			)
+			_modal_conteudo.add_child(btn_mesa_neg)
 			_modal_conteudo.add_child(ThemeFactory.rotulo("Negociando com %s (%s) · Ouro pessoal: %d g · Recusa comida podre, nojos ou itens sem uso." % [alvo_al.nome, alvo_al.classe_base, alvo_al.ouro_pessoal], 10, ThemeFactory.COR_TEXTO_FRACO))
 			if p.inventario.mochila.is_empty():
 				_modal_conteudo.add_child(ThemeFactory.rotulo("Sua mochila está vazia.", 10, ThemeFactory.COR_TEXTO_FRACO))
@@ -2283,22 +2325,34 @@ func _atualizar_hud() -> void:
 			var m: PlayerCharacter = grupo[i]
 			if m == null:
 				continue
+			var eh_prot: bool = m.eh_protagonista
 			var sm: SurvivalState = RunState.survival_de(m)
-			var can := sm.cansaco if sm != null else 0.0
+			var can := sm.cansaco if (sm != null and eh_prot) else 0.0
 			var cor_can := _cor_cansaco(can)
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(138, 40)
+			b.custom_minimum_size = Vector2(146, 40)
 			b.text = ""
+			b.disabled = false
 			var ativo: bool = m == RunState.player
-			if can >= 70.0:
-				b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.16, 0.05, 0.05, 0.94), Color(0.94, 0.34, 0.30)))
-			elif can >= 45.0:
-				b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.15, 0.12, 0.04, 0.94), Color(0.94, 0.78, 0.28)))
+			var estilo_b: StyleBox
+			if eh_prot and can >= 70.0:
+				estilo_b = ThemeFactory.estilo_botao(Color(0.16, 0.05, 0.05, 0.94), Color(0.94, 0.34, 0.30))
+			elif eh_prot and can >= 45.0:
+				estilo_b = ThemeFactory.estilo_botao(Color(0.15, 0.12, 0.04, 0.94), Color(0.94, 0.78, 0.28))
+			elif eh_prot:
+				estilo_b = ThemeFactory.estilo_aba(ativo)
 			else:
-				b.add_theme_stylebox_override("normal", ThemeFactory.estilo_aba(ativo))
-			b.tooltip_text = "%s (%s) · Nv. %d · Cansaço: %d%% (%s) · Total Power %d — clique para abrir Equipamento" % [
-				m.nome, m.classe_base, m.nivel, roundi(can), _texto_status_cansaco(can), m.total_power()
-			]
+				estilo_b = ThemeFactory.estilo_botao(Color(0.055, 0.060, 0.075, 0.92), Color(0.36, 0.34, 0.28))
+			b.add_theme_stylebox_override("normal", estilo_b)
+			b.add_theme_stylebox_override("disabled", estilo_b)
+			if eh_prot:
+				b.tooltip_text = "%s (%s) · Nv. %d · Cansaço: %d%% (%s) · Total Power %d — clique para abrir Equipamento" % [
+					m.nome, m.classe_base, m.nivel, roundi(can), _texto_status_cansaco(can), m.total_power()
+				]
+			else:
+				b.tooltip_text = "[IA] %s (%s) · Nv. %d · Total Power %d · Espólio: %d · Clique para Negociar (inventário privado · imune a fome/sono/paranoia)" % [
+					m.nome, m.classe_base, m.nivel, m.total_power(), m.saque_obtido.size()
+				]
 			var hb := HBoxContainer.new()
 			hb.add_theme_constant_override("separation", 5)
 			hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2321,16 +2375,23 @@ func _atualizar_hud() -> void:
 			var lm := ThemeFactory.rotulo("%s · Nv.%d" % [m.nome.left(7), m.nivel], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
 			lm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			vb_info.add_child(lm)
-			var lc := ThemeFactory.rotulo("Cans: %d%% %s" % [roundi(can), "!" if can >= 45.0 else ""], 8, cor_can)
+			var sub_txt := ("Cans: %d%% %s" % [roundi(can), "!" if can >= 45.0 else ""]) if eh_prot else ("IA · PT %d · Negociar" % m.total_power())
+			var lc := ThemeFactory.rotulo(sub_txt, 8, cor_can if eh_prot else Color(0.84, 0.78, 0.56))
 			lc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			vb_info.add_child(lc)
-			var idx_sel := i
-			b.pressed.connect(func() -> void:
-				RunState.selecionar_integrante(idx_sel)
-				_atualizar_hud()
-				if not _esta_bloqueado():
-					inventario_tela.abrir(RunState, "equipamento")
-			)
+			if eh_prot:
+				b.pressed.connect(func() -> void:
+					RunState.selecionar_integrante(0)
+					_atualizar_hud()
+					if not _esta_bloqueado():
+						inventario_tela.abrir(RunState, "equipamento")
+				)
+			else:
+				var npc_ref: PlayerCharacter = m
+				b.pressed.connect(func() -> void:
+					if not _esta_bloqueado() and _negociacao_modal != null:
+						_negociacao_modal.abrir(RunState, npc_ref)
+				)
 			_hud_party_retratos.add_child(b)
 
 

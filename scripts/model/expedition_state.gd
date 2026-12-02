@@ -292,6 +292,22 @@ func ativo() -> PlayerCharacter:
 
 
 func selecionar(idx: int) -> PlayerCharacter:
+	## Apenas o protagonista pode ser selecionado manualmente pelo jogador.
+	## Aliados NPCs são 100% controlados por IA e têm inventário privado.
+	if party.is_empty():
+		return null
+	if idx >= 0 and idx < party.size() and party[idx] != null and party[idx].eh_protagonista and party[idx].esta_vivo():
+		indice_ativo = idx
+		return party[indice_ativo]
+	for i in party.size():
+		if party[i] != null and party[i].eh_protagonista and party[i].esta_vivo():
+			indice_ativo = i
+			return party[indice_ativo]
+	return ativo()
+
+
+func selecionar_para_ia(idx: int) -> PlayerCharacter:
+	## Uso interno exclusivo da IA tática de combate durante o turno autônomo de um NPC aliado.
 	if idx < 0 or idx >= party.size():
 		return ativo()
 	if not party[idx].esta_vivo():
@@ -332,20 +348,30 @@ func sincronizar_tocha_grupo(valor_tocha: float) -> void:
 func modo_auto(p: PlayerCharacter) -> String:
 	if p == null:
 		return "manual"
-	return String(auto_aliados.get(p.id, "manual"))
+	if p.eh_protagonista:
+		return "manual"
+	var m := String(auto_aliados.get(p.id, ""))
+	if m == "" or m == "manual":
+		m = _modo_auto_padrao(p.classe_id)
+		auto_aliados[p.id] = m
+	return m
 
 
 func definir_modo_auto(p: PlayerCharacter, modo: String) -> void:
 	if p == null:
 		return
-	auto_aliados[p.id] = modo
+	if p.eh_protagonista:
+		auto_aliados[p.id] = "manual"
+		return
+	var limpo := modo if modo in ["auto_ofensivo", "auto_defensivo", "auto_suporte"] else _modo_auto_padrao(p.classe_id)
+	auto_aliados[p.id] = limpo
 
 
 func alternar_modo_auto(p: PlayerCharacter) -> String:
-	if p == null:
+	if p == null or p.eh_protagonista:
 		return "manual"
 	var atual := modo_auto(p)
-	var ordem := ["manual", "auto_ofensivo", "auto_defensivo", "auto_suporte"]
+	var ordem := ["auto_ofensivo", "auto_defensivo", "auto_suporte"]
 	var idx := ordem.find(atual)
 	var prox := String(ordem[(idx + 1) % ordem.size()])
 	auto_aliados[p.id] = prox

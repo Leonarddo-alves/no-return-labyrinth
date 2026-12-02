@@ -308,7 +308,7 @@ func _montar_jogador(pai: PanelContainer) -> void:
 
 	col.add_child(HSeparator.new())
 
-	var titulo_aliados := ThemeFactory.rotulo("EQUIPE (CLIQUE PARA CONTROLAR)", 9, ThemeFactory.COR_TEXTO_FRACO)
+	var titulo_aliados := ThemeFactory.rotulo("EQUIPE (ALIADOS CONTROLADOS POR IA)", 9, ThemeFactory.COR_TEXTO_FRACO)
 	col.add_child(titulo_aliados)
 	_lista_aliados = VBoxContainer.new()
 	_lista_aliados.add_theme_constant_override("separation", 3)
@@ -568,7 +568,8 @@ func _consumir_resultado(indice: int, chave: String, resultado: Dictionary, modo
 		return
 	if indice >= 0:
 		_animar_ataque_jogador()
-		var cid_atq: String = String(_estado.jogador.classe_id) if (_estado != null and _estado.jogador != null) else "guerreiro"
+		var p_atq: PlayerCharacter = _estado.run.player if (_estado != null and _estado.run != null) else null
+		var cid_atq: String = String(p_atq.classe_id) if p_atq != null else "guerreiro"
 		AudioManager.tocar_ataque_classe(cid_atq, bool(resultado.get("acertou", false)), bool(resultado.get("critico", false)), bool(resultado.get("cortou", false)), modo_exec == "habilidade")
 	if bool(resultado.get("acertou", false)):
 		var dano := float(resultado.get("dano", 0.0))
@@ -624,6 +625,7 @@ func _botao_atacar() -> void:
 	_menu_habilidades.visible = false
 	_dica_alvo.text = "ATACAR (%.0f Est): clique numa parte do corpo do inimigo." % BattleState.CUSTO_ATAQUE
 	_atualizar()
+	acao_tutorial_combate.emit("selecionou_atacar")
 
 
 func _botao_habilidade() -> void:
@@ -727,10 +729,16 @@ func _botao_defender() -> void:
 		_atualizar()
 		return
 	_cancelar_modo()
+	var abatidos_auto := _estado.executar_turno_auto_aliados()
+	for e_morto in abatidos_auto:
+		_emitir_morte(e_morto)
 	_atualizar()
 	acao_tutorial_combate.emit("defender")
-	if _estado.party_vivos().size() <= 1:
-		_executar_turno_inimigos()
+	if _verificar_fim():
+		return
+	_estado.encerrar_turno()
+	_atualizar()
+	_executar_turno_inimigos()
 
 
 func _botao_intimidar() -> void:
@@ -1191,20 +1199,26 @@ func _atualizar_lista_aliados() -> void:
 		b_sel.icon = CharacterArt.textura_classe(m.classe_id)
 		b_sel.expand_icon = true
 		b_sel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		b_sel.disabled = not vivo or _ocupado or not _estado.turno_jogador
+		b_sel.disabled = (not m.eh_protagonista) or (not vivo) or _ocupado or not _estado.turno_jogador
 		if vivo:
-			b_sel.text = "%s · %d/%d HP · %d/%d" % [m.nome.left(9), roundi(m.hp_atual), roundi(m.hp_maximo()), rest, m.get_max_ataques_turno()]
+			if m.eh_protagonista:
+				b_sel.text = "%s · %d/%d HP · %d/%d" % [m.nome.left(9), roundi(m.hp_atual), roundi(m.hp_maximo()), rest, m.get_max_ataques_turno()]
+			else:
+				b_sel.text = "[IA] %s · %d/%d HP" % [m.nome.left(8), roundi(m.hp_atual), roundi(m.hp_maximo())]
+				b_sel.tooltip_text = "%s (%s) — Controlado automaticamente por IA (máx. 2 ações ofensivas/turno; inventário autônomo)." % [m.nome, m.classe_base]
 		else:
 			b_sel.text = "%s · MORTO" % m.nome.left(10)
 		if not vivo:
 			b_sel.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.08, 0.04, 0.04, 0.85), Color(0.32, 0.14, 0.14)))
 		elif ativo:
 			b_sel.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07, 0.96), ThemeFactory.COR_DESTAQUE))
+		elif not m.eh_protagonista:
+			b_sel.add_theme_stylebox_override("disabled", ThemeFactory.estilo_botao(Color(0.05, 0.06, 0.08, 0.92), Color(0.28, 0.34, 0.44)))
 		else:
 			b_sel.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.05, 0.06, 0.08, 0.90), ThemeFactory.COR_BORDA))
 		var idx_alvo := i
 		b_sel.pressed.connect(func() -> void:
-			if not _pode_agir():
+			if not _pode_agir() or not m.eh_protagonista:
 				return
 			_estado.selecionar_combatente(idx_alvo)
 			_menu_habilidades.visible = false
@@ -1215,16 +1229,16 @@ func _atualizar_lista_aliados() -> void:
 		if not m.eh_protagonista and vivo and _estado.run.expedition != null:
 			var modo: String = _estado.run.expedition.modo_auto(m)
 			var b_modo := Button.new()
-			b_modo.custom_minimum_size = Vector2(48, 22)
+			b_modo.custom_minimum_size = Vector2(54, 22)
 			b_modo.add_theme_font_size_override("font_size", 9)
 			b_modo.text = _sigla_modo_auto(modo)
-			b_modo.tooltip_text = "Modo de comportamento do aliado (clique para alternar: Manual / Ofensivo / Defensivo / Suporte)"
+			b_modo.tooltip_text = "Postura tática da IA (clique para alternar: Ofensivo / Defensivo / Suporte)"
 			b_modo.disabled = _ocupado
 			var alvo_m := m
 			b_modo.pressed.connect(func() -> void:
 				if _estado != null and _estado.run != null and _estado.run.expedition != null:
 					var novo: String = _estado.run.expedition.alternar_modo_auto(alvo_m)
-					_logar("%s agora está em modo %s." % [alvo_m.nome, _nome_modo_auto(novo)])
+					_logar("[IA] %s agora adota postura %s." % [alvo_m.nome, _nome_modo_auto(novo)])
 					_atualizar()
 			)
 			linha.add_child(b_modo)
@@ -1232,26 +1246,22 @@ func _atualizar_lista_aliados() -> void:
 
 static func _sigla_modo_auto(modo: String) -> String:
 	match modo:
-		"manual":
-			return "MAN"
 		"auto_defensivo":
-			return "DEF"
+			return "IA·DEF"
 		"auto_suporte":
-			return "SUP"
+			return "IA·SUP"
 		_:
-			return "OFEN"
+			return "IA·ATQ"
 
 
 static func _nome_modo_auto(modo: String) -> String:
 	match modo:
-		"manual":
-			return "Manual"
 		"auto_defensivo":
-			return "Auto Defensivo"
+			return "Defensiva"
 		"auto_suporte":
-			return "Auto Suporte"
+			return "Suporte"
 		_:
-			return "Auto Ofensivo"
+			return "Ofensiva"
 
 
 func _definir_barra(barra: ProgressBar, texto: Label, valor: float, maximo: float, txt: String) -> void:

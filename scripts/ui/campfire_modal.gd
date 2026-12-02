@@ -5,6 +5,7 @@ extends Control
 
 signal assar_item(fogueira: Dictionary, entrada: Dictionary, usar_tempero: bool)
 signal apagar_fogueira(fogueira: Dictionary)
+signal negociar_aliados
 signal fechado
 
 var _run
@@ -14,6 +15,9 @@ var _subtitulo: Label
 var _chk_tempero: CheckBox
 var _lista: VBoxContainer
 var _aviso: Label
+var _btn_negociar: Button
+var _btn_fechar: Button
+var _primeiro_btn_assar: Button
 
 
 func _ready() -> void:
@@ -101,12 +105,25 @@ func _montar() -> void:
 	btn_apagar.pressed.connect(_ao_apagar)
 	rod.add_child(btn_apagar)
 
+	_btn_negociar = Button.new()
+	_btn_negociar.name = "BtnNegociarFogueira"
+	_btn_negociar.text = "Negociar com Aliados"
+	_btn_negociar.custom_minimum_size = Vector2(180, 34)
+	_btn_negociar.add_theme_font_size_override("font_size", 11)
+	_btn_negociar.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.115, 0.095, 0.055), ThemeFactory.COR_SELECAO))
+	_btn_negociar.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.165, 0.132, 0.080), ThemeFactory.COR_DESTAQUE))
+	_btn_negociar.visible = false
+	_btn_negociar.pressed.connect(func() -> void: negociar_aliados.emit())
+	rod.add_child(_btn_negociar)
+
 	var btn_fechar := Button.new()
+	btn_fechar.name = "BtnFecharFogueira"
 	btn_fechar.text = "Fechar"
 	btn_fechar.custom_minimum_size = Vector2(150, 34)
 	btn_fechar.add_theme_font_size_override("font_size", 11)
 	btn_fechar.pressed.connect(fechar)
 	rod.add_child(btn_fechar)
+	_btn_fechar = btn_fechar
 
 
 func _input(ev: InputEvent) -> void:
@@ -141,6 +158,7 @@ func atualizar() -> void:
 	if not bool(_fogueira.get("acesa", false)):
 		fechar()
 		return
+	_primeiro_btn_assar = null
 	for filho in _lista.get_children():
 		_lista.remove_child(filho)
 		filho.queue_free()
@@ -171,6 +189,14 @@ func atualizar() -> void:
 		vazio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_lista.add_child(vazio)
 
+	if _btn_negociar != null:
+		var tem_npc := false
+		for m in _run.party_vivos():
+			if m != null and not m.eh_protagonista:
+				tem_npc = true
+				break
+		_btn_negociar.visible = tem_npc
+
 
 func _criar_linha(entrada: Dictionary, p: PlayerCharacter, usar_tempero: bool) -> void:
 	var caixa := PanelContainer.new()
@@ -188,7 +214,9 @@ func _criar_linha(entrada: Dictionary, p: PlayerCharacter, usar_tempero: bool) -
 
 	var pode := FoodDB.pode_assar(entrada)
 	var cor_nome := ThemeFactory.COR_TEXTO if pode else Color(0.620, 0.420, 0.380)
-	var rot_nome := ThemeFactory.rotulo(FoodDB.rotulo_comida(entrada), 11, cor_nome)
+	var qtd_f := Inventory.quantidade(entrada)
+	var rot_nome_txt := FoodDB.rotulo_comida(entrada) + ("  x%d" % qtd_f if qtd_f > 1 else "")
+	var rot_nome := ThemeFactory.rotulo(rot_nome_txt, 11, cor_nome)
 	col_txt.add_child(rot_nome)
 
 	var previa := FoodDB.previa_assar(entrada, p, usar_tempero)
@@ -207,7 +235,19 @@ func _criar_linha(entrada: Dictionary, p: PlayerCharacter, usar_tempero: bool) -
 		btn.add_theme_stylebox_override("hover", ThemeFactory.estilo_botao(Color(0.205, 0.128, 0.056), Color(1.000, 0.720, 0.340)))
 		var fog := _fogueira
 		btn.pressed.connect(func(): assar_item.emit(fog, entrada, usar_tempero))
+		if _primeiro_btn_assar == null:
+			_primeiro_btn_assar = btn
 	linha.add_child(btn)
+
+
+func primeiro_botao_assar() -> Button:
+	if _primeiro_btn_assar != null and is_instance_valid(_primeiro_btn_assar):
+		return _primeiro_btn_assar
+	return null
+
+
+func botao_fechar() -> Button:
+	return _btn_fechar
 
 
 func _ao_apagar() -> void:

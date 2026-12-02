@@ -51,6 +51,58 @@ static func criar_floresta(semente_run: int) -> Caverna:
     return floresta
 
 
+static func criar_tutorial() -> Caverna:
+    ## Caverna fixa e determinística (sem geração procedural) exclusiva do tutorial inicial.
+    var cav := Caverna.new()
+    cav.bioma = "caverna"
+    cav.largura = 26
+    cav.altura = 14
+    cav._preparar(1337)
+    # 3 salas curtas conectadas em linha reta: Spawn -> Fogueira -> Goblin/Essência/Portal
+    var salas_fixas := [
+        Rect2i(3, 5, 5, 4),   # Sala 1: Spawn (4,6)
+        Rect2i(10, 4, 5, 6),  # Sala 2: Fogueira (12,5)
+        Rect2i(17, 4, 6, 6),  # Sala 3: Goblin (18,6) + Portal de Saída (21,6)
+    ]
+    for r in salas_fixas:
+        cav.salas.append({
+            "ret": r,
+            "centro": Vector2i(r.position.x + int(r.size.x * 0.5), r.position.y + int(r.size.y * 0.5)),
+            "aberta": true,
+        })
+        for y in range(r.position.y, r.position.y + r.size.y):
+            for x in range(r.position.x, r.position.x + r.size.x):
+                cav.celulas[y * cav.largura + x] = Celula.CHAO
+    # Corredores retos de 2 tiles de altura conectando as 3 salas
+    for x in range(7, 11):
+        cav.celulas[6 * cav.largura + x] = Celula.CHAO
+        cav.celulas[7 * cav.largura + x] = Celula.CHAO
+    for x in range(14, 18):
+        cav.celulas[6 * cav.largura + x] = Celula.CHAO
+        cav.celulas[7 * cav.largura + x] = Celula.CHAO
+
+    cav.spawn = Vector2i(4, 6)
+    cav.sala_spawn = 0
+    cav.portal_azul = Vector2i(21, 6)
+    cav.portal_vermelho = Vector2i(-10, -10)
+    cav.celula_fenda = Vector2i(-10, -10)
+    cav.sala_fenda = -1
+    cav.acampamentos = [Vector2i(12, 5)]
+
+    # Iluminação natural suave nas 3 câmaras para legibilidade clara do tutorial
+    for centro_luz in [Vector2i(5, 6), Vector2i(12, 6), Vector2i(19, 6)]:
+        cav.claraboias.append({"celula": centro_luz, "raio": 4})
+        for y in cav.altura:
+            for x in cav.largura:
+                if cav.celulas[y * cav.largura + x] == Celula.CHAO:
+                    var d := Vector2(x, y).distance_to(Vector2(centro_luz))
+                    if d <= 4.5:
+                        var idx := y * cav.largura + x
+                        cav.luz_natural[idx] = maxf(cav.luz_natural[idx], clampf(1.0 - d / 5.0, 0.0, 0.85))
+    cav._calcular_campo_borda()
+    return cav
+
+
 func _gerar_garantida(semente_run: int) -> void:
     for tentativa in 14:
         _preparar(semente_run + tentativa * 7919)

@@ -170,9 +170,19 @@ func party_vivos() -> Array[PlayerCharacter]:
 
 
 func selecionar_combatente(idx: int) -> PlayerCharacter:
+    ## Jogador controla apenas o protagonista; NPCs aliados agem exclusivamente por IA.
     if run == null:
         return null
     var p: PlayerCharacter = run.selecionar_integrante(idx)
+    _sincronizar_estado_combatente(p)
+    return p
+
+
+func _selecionar_combatente_ia(idx: int) -> PlayerCharacter:
+    if run == null or run.expedition == null:
+        return null
+    var p: PlayerCharacter = run.expedition.selecionar_para_ia(idx)
+    run._sincronizar_fachada_ativo()
     _sincronizar_estado_combatente(p)
     return p
 
@@ -230,7 +240,7 @@ func custo_habilidade() -> float:
 
 
 func custo_fugir() -> float:
-    if run != null and run.survival != null and run.survival.faixa_sanidade() >= 3:
+    if run != null and run.player != null and run.player.eh_protagonista and run.survival != null and run.survival.faixa_sanidade() >= 3:
         return CUSTO_FUGIR * 2.0
     return CUSTO_FUGIR
 
@@ -392,7 +402,9 @@ func chance_acerto(e: Inimigo, parte_id: String, modo := "basico") -> int:
         chance += 3
     if p.tem_passiva("Mira de Fresta") and (tipo == "mao" or tipo == "cabeca" or modo == "patrulheiro"):
         chance += roundi(10.0 * EssenciaDB.extracao("arqueiro", p))
-    var faixa_san: int = run.survival.faixa_sanidade() if (run != null and run.survival != null) else 0
+    var faixa_san: int = 0
+    if p != null and p.eh_protagonista and run != null and run.survival != null:
+        faixa_san = run.survival.faixa_sanidade()
     if faixa_san == 1 and (tipo == "cabeca" or tipo == "braco" or tipo == "mao"):
         chance -= 10
     elif faixa_san == 2:
@@ -747,13 +759,105 @@ func fugir() -> bool:
     return false
 
 
+const MAX_ACOES_OFENSIVAS_NPC := 2
+
+
+func _ordem_iniciativa_aliados(grupo: Array[PlayerCharacter]) -> Array[int]:
+    var indices: Array[int] = []
+    for idx in grupo.size():
+        var m: PlayerCharacter = grupo[idx]
+        if m != null and m.esta_vivo() and not m.eh_protagonista:
+            indices.append(idx)
+    indices.sort_custom(func(a: int, b: int) -> bool:
+        var pa: PlayerCharacter = grupo[a]
+        var pb: PlayerCharacter = grupo[b]
+        var score_a: float = float(pa.atributo_efetivo("AGI")) * 2.0 + float(pa.atributo_efetivo("PER")) * 0.5
+        var score_b: float = float(pb.atributo_efetivo("AGI")) * 2.0 + float(pb.atributo_efetivo("PER")) * 0.5
+        if not is_equal_approx(score_a, score_b):
+            return score_a > score_b
+        return a < b
+    )
+    return indices
+
+
+func _escolher_alvo_tatico_npc(m: PlayerCharacter, modo: String) -> Dictionary:
+    ## Seleciona inimigo + parte anatômica conforme o papel/classe do NPC.
+    var melhor := {}
+    var melhor_score := -99999.0
+    var papel := m.classe_id if m != null else "guerreiro"
+    for i in inimigos.size():
+        var e: Inimigo = inimigos[i]
+        if e == null or not e.vivo:
+            continue
+        var tem_tele := not e.telegrafo.is_empty()
+        var eh_fragil_dist := e.variante in ["xama", "arqueiro", "cacador", "espectro", "goblin_xama", "goblin_arqueiro"]
+        var pernas_caidas := e.pernas_cortadas() or e.imovel_turnos > 0
+        var integ := e.integridade_partes()
+        for chave in e.partes:
+            var id_parte := String(chave)
+            if not e.parte_viva(id_parte):
+                continue
+            var parte: Dictionary = e.partes[id_parte]
+            var tipo := String(parte.get("tipo", "tronco"))
+            var modo_hab := "patrulheiro" if papel == "patrulheiro" else ("guerreiro" if papel == "guerreiro" else "basico")
+            var chance := chance_acerto(e, id_parte, modo_hab)
+            var def_anat := multiplicador_defesa_anatomica(e, id_parte)
+            var mult_def := float(def_anat.get("mult", 1.0))
+            var score := float(chance) * 0.9 + (1.0 - integ) * 28.0
+            if bool(parte.get("telegrafo", false)) or tem_tele:
+                score += 24.0
+            if mult_def < 0.99:
+                score -= 28.0
+            match papel:
+                "guerreiro":
+                    # Linha de frente: desarma braços de arma / garras e pressiona inimigos telegrafando
+                    if tipo == "braco" or tipo == "mao":
+                        score += 36.0
+                    elif tipo == "tronco":
+                        score += 22.0
+                    if tem_tele:
+                        score += 18.0
+                "ladino":
+                    # Assassino/controle: corta pernas primeiro para abrir cabeça letal!
+                    if not pernas_caidas and tipo == "pernas":
+                        score += 42.0
+                    elif pernas_caidas and tipo == "cabeca":
+                        score += 56.0
+                    elif tipo == "tronco":
+                        score += 16.0
+                "patrulheiro":
+                    # Atirador de precisão: prioriza alvos à distância/mágicos e pontos críticos (cabeça/asas/arcos)
+                    if eh_fragil_dist:
+                        score += 26.0
+                    if tipo == "cabeca":
+                        score += 38.0
+                    elif id_parte.find("arco") >= 0 or id_parte.find("cajado") >= 0 or id_parte.find("asa") >= 0:
+                        score += 34.0
+                    elif tipo == "braco":
+                        score += 20.0
+                "sacerdote":
+                    # Suporte tático: finaliza inimigos enfraquecidos no tronco ou desarma braços
+                    if tipo == "tronco":
+                        score += 24.0
+                    elif tipo == "braco":
+                        score += 18.0
+            if modo == "auto_defensivo" and (tipo == "braco" or tipo == "mao"):
+                score += 14.0
+            if score > melhor_score:
+                melhor_score = score
+                melhor = {"indice": i, "parte": id_parte, "tipo": tipo, "chance": chance}
+    return melhor
+
+
 func executar_turno_auto_aliados() -> Array[Inimigo]:
+    ## Executa autonomamente o turno de TODOS os NPCs aliados vivos em ordem de iniciativa,
+    ## respeitando máximo de 2 ações ofensivas por turno, estamina e papel tático.
     var abatidos: Array[Inimigo] = []
     if run == null or run.expedition == null or vivos().is_empty():
         return abatidos
-    var anterior: PlayerCharacter = run.player
     var grupo: Array[PlayerCharacter] = run.party()
-    for idx in grupo.size():
+    var ordem_iniciativa := _ordem_iniciativa_aliados(grupo)
+    for idx in ordem_iniciativa:
         if vivos().is_empty():
             break
         var m: PlayerCharacter = grupo[idx]
@@ -762,65 +866,80 @@ func executar_turno_auto_aliados() -> Array[Inimigo]:
         if bool(agiu_no_turno.get(m.id, false)):
             continue
         var modo: String = run.expedition.modo_auto(m)
-        if modo == "manual":
-            continue
-        selecionar_combatente(idx)
-        match modo:
-            "auto_defensivo":
-                if m.estamina_atual >= CUSTO_ATAQUE + CUSTO_DEFENDER and pode_atacar_no_turno():
-                    var esc := escolher_melhor_parte_auto()
-                    if not esc.is_empty():
-                        var ra := atacar(int(esc["indice"]), String(esc["parte"]))
-                        if bool(ra.get("matou", false)) and ra.get("alvo") != null:
-                            abatidos.append(ra.get("alvo"))
-                if not vivos().is_empty() and m.estamina_atual >= CUSTO_DEFENDER:
-                    defender()
-            "auto_suporte":
-                var precisa_suporte := false
-                for ali in party_vivos():
-                    var sa: SurvivalState = run.survival_de(ali)
-                    if ali.ferimentos.has("sangramento") or (sa != null and sa.sanidade < 75.0):
+        _selecionar_combatente_ia(idx)
+
+        # 1. Autopreservação autônoma (NPC gerencia próprios recursos sem acesso do jogador)
+        if m.hp_atual <= m.hp_maximo() * 0.35 and m.pocoes > 0:
+            m.pocoes -= 1
+            var cura_auto := roundf(m.hp_maximo() * 0.40)
+            m.hp_atual = minf(m.hp_maximo(), m.hp_atual + cura_auto)
+            registrar("[IA · %s] %s bebe uma poção própria (+%d Vida)." % [m.classe_base, m.nome, roundi(cura_auto)])
+
+        var limite_ofensivo := mini(MAX_ACOES_OFENSIVAS_NPC, m.get_max_ataques_turno())
+        var acoes_ofensivas := 0
+        var usou_habilidade := false
+
+        # 2. Ação prioritária de Suporte (Sacerdote ou postura Suporte)
+        if m.classe_id == "sacerdote" or modo == "auto_suporte":
+            var precisa_suporte := false
+            var mais_ferido: PlayerCharacter = null
+            var pior_ratio := 1.0
+            for ali in party_vivos():
+                var ratio := ali.hp_atual / maxf(1.0, ali.hp_maximo())
+                if ratio < pior_ratio:
+                    pior_ratio = ratio
+                    mais_ferido = ali
+                if ali.ferimentos.has("sangramento") or ratio < 0.65:
+                    precisa_suporte = true
+                elif ali.eh_protagonista:
+                    var sa_p: SurvivalState = run.survival_de(ali)
+                    if sa_p != null and sa_p.sanidade < 65.0:
                         precisa_suporte = true
-                        break
-                if m.classe_id == "sacerdote" and precisa_suporte and m.estamina_atual >= custo_habilidade():
-                    var rh := habilidade(0, "")
-                    if bool(rh.get("matou", false)) and rh.get("alvo") != null:
-                        abatidos.append(rh.get("alvo"))
-                elif pode_atacar_no_turno() and m.estamina_atual >= CUSTO_ATAQUE:
-                    var esc_s := escolher_melhor_parte_auto()
-                    if not esc_s.is_empty():
-                        var rs := atacar(int(esc_s["indice"]), String(esc_s["parte"]))
-                        if bool(rs.get("matou", false)) and rs.get("alvo") != null:
-                            abatidos.append(rs.get("alvo"))
-                elif m.estamina_atual >= CUSTO_DEFENDER:
-                    defender()
-            _:
-                # auto_ofensivo
-                var usou_hab := false
-                while pode_atacar_no_turno() and not vivos().is_empty():
-                    var esc_o := escolher_melhor_parte_auto()
-                    if esc_o.is_empty():
-                        break
-                    var ind_o := int(esc_o["indice"])
-                    var parte_o := String(esc_o["parte"])
-                    var ro: Dictionary
-                    if not usou_hab and m.classe_id != "sacerdote" and m.estamina_atual >= custo_habilidade():
-                        usou_hab = true
-                        ro = habilidade(ind_o, parte_o)
-                    elif m.estamina_atual >= CUSTO_ATAQUE:
-                        ro = atacar(ind_o, parte_o)
-                    else:
-                        break
-                    if bool(ro.get("matou", false)) and ro.get("alvo") != null:
-                        abatidos.append(ro.get("alvo"))
-                    if not bool(ro.get("ok", false)):
-                        break
-    if anterior != null and anterior.esta_vivo():
-        var idx_ant := grupo.find(anterior)
-        if idx_ant >= 0:
-            selecionar_combatente(idx_ant)
-    elif not party_vivos().is_empty():
-        selecionar_combatente(0)
+            if m.classe_id == "sacerdote" and precisa_suporte and m.estamina_atual >= custo_habilidade():
+                var rh := habilidade(0, "")
+                usou_habilidade = true
+                if mais_ferido != null and mais_ferido.esta_vivo() and mais_ferido.hp_atual < mais_ferido.hp_maximo():
+                    var cura_prece := roundf(10.0 + float(m.atributo_efetivo("INT")) * 1.4)
+                    mais_ferido.hp_atual = minf(mais_ferido.hp_maximo(), mais_ferido.hp_atual + cura_prece)
+                    registrar("[IA · Sacerdote] %s restaura +%d Vida de %s." % [m.nome, roundi(cura_prece), mais_ferido.nome])
+                if bool(rh.get("matou", false)) and rh.get("alvo") != null:
+                    abatidos.append(rh.get("alvo"))
+
+        # 3. Ações ofensivas táticas (estritamente limitadas a MAX_ACOES_OFENSIVAS_NPC = 2 por turno)
+        var max_ofensivo_turno := 1 if (modo == "auto_defensivo" and m.hp_atual < m.hp_maximo() * 0.60) else limite_ofensivo
+        while acoes_ofensivas < max_ofensivo_turno and pode_atacar_no_turno() and not vivos().is_empty():
+            var esc := _escolher_alvo_tatico_npc(m, modo)
+            if esc.is_empty():
+                break
+            var ind_t := int(esc["indice"])
+            var parte_t := String(esc["parte"])
+            var tipo_t := String(esc.get("tipo", "tronco"))
+            var querer_hab := (not usou_habilidade and m.classe_id != "sacerdote" and m.estamina_atual >= custo_habilidade() and (
+                (m.classe_id == "guerreiro" and (tipo_t == "braco" or tipo_t == "cabeca"))
+                or (m.classe_id == "ladino" and tipo_t == "pernas")
+                or (m.classe_id == "patrulheiro" and (tipo_t == "cabeca" or tipo_t == "braco" or tipo_t == "mao"))
+            ))
+            var res_acao: Dictionary
+            if querer_hab:
+                usou_habilidade = true
+                res_acao = habilidade(ind_t, parte_t)
+            elif m.estamina_atual >= CUSTO_ATAQUE:
+                res_acao = atacar(ind_t, parte_t)
+            else:
+                break
+            if not bool(res_acao.get("ok", false)):
+                break
+            acoes_ofensivas += 1
+            if bool(res_acao.get("matou", false)) and res_acao.get("alvo") != null:
+                abatidos.append(res_acao.get("alvo"))
+
+        # 4. Postura defensiva autônoma para Tanque / baixo HP / fim de estamina
+        if not vivos().is_empty() and (modo == "auto_defensivo" or m.hp_atual < m.hp_maximo() * 0.45) and m.estamina_atual >= CUSTO_DEFENDER:
+            defender()
+        agiu_no_turno[m.id] = true
+
+    # Restaura sempre o foco ativo para o protagonista
+    selecionar_combatente(0)
     return abatidos
 
 
@@ -846,33 +965,35 @@ func iniciar_turno_jogador(primeiro := false) -> void:
     var membros := party_vivos()
     for m in membros:
         var surv_m: SurvivalState = run.survival_de(m) if run.expedition != null else run.survival
-        if surv_m != null and surv_m.gastar_fome_rodada_combate(m):
+        var eh_prot := m.eh_protagonista
+        if eh_prot and surv_m != null and surv_m.gastar_fome_rodada_combate(m):
             registrar("%s: fome crítica (<20%%) reduziu recuperação de Estamina pela metade!" % m.nome)
         var ganho := 16.0 + float(m.atributo_efetivo("VIT"))
-        if surv_m != null and surv_m.fome < 20.0:
+        if eh_prot and surv_m != null and surv_m.fome < 20.0:
             ganho *= 0.5
         m.estamina_atual = minf(m.estamina_maxima(), m.estamina_atual + ganho)
-        if m.eh_protagonista or ganho_prot <= 0.0:
+        if eh_prot or ganho_prot <= 0.0:
             ganho_prot = ganho
-        var faixa_san: int = surv_m.faixa_sanidade() if surv_m != null else 0
-        if not primeiro:
-            if faixa_san >= 3:
-                var res_colapso := m.adicionar_corrupcao_fe(5)
-                for msg in res_colapso.get("mensagens", []):
-                    registrar(String(msg))
-            elif surv_m != null and surv_m.sanidade < 15.0:
-                var res_corr := m.adicionar_corrupcao_fe(2)
-                for msg in res_corr.get("mensagens", []):
-                    registrar(String(msg))
-        if faixa_san >= 2 and not m.imune_panico() and rng.randf() < 0.15:
-            ataques_usados_por_id[m.id] = int(ataques_usados_por_id.get(m.id, 0)) + 1
-            if m.eh_protagonista:
+        # NPCs aliados são imunes a debuffs de fome, sono/cansaço e paranoia/sanidade
+        if eh_prot:
+            var faixa_san: int = surv_m.faixa_sanidade() if surv_m != null else 0
+            if not primeiro:
+                if faixa_san >= 3:
+                    var res_colapso := m.adicionar_corrupcao_fe(5)
+                    for msg in res_colapso.get("mensagens", []):
+                        registrar(String(msg))
+                elif surv_m != null and surv_m.sanidade < 15.0:
+                    var res_corr := m.adicionar_corrupcao_fe(2)
+                    for msg in res_corr.get("mensagens", []):
+                        registrar(String(msg))
+            if faixa_san >= 2 and not m.imune_panico() and rng.randf() < 0.15:
+                ataques_usados_por_id[m.id] = int(ataques_usados_por_id.get(m.id, 0)) + 1
                 pausar_auto_panico = true
-            registrar("Pânico! %s hesita (-1 ataque neste turno)." % m.nome)
-        if m.trauma_mutilacao and not m.imune_panico() and surv_m != null:
-            var dreno_choque := 0.12 * float(surv_m.multiplicador) * 2.5
-            surv_m.sanidade = maxf(0.0, surv_m.sanidade - dreno_choque)
-            registrar("O choque da mutilação corrói %s (-%.1f Sanidade)." % [m.nome, dreno_choque])
+                registrar("Pânico! %s hesita (-1 ataque neste turno)." % m.nome)
+            if m.trauma_mutilacao and not m.imune_panico() and surv_m != null:
+                var dreno_choque := 0.12 * float(surv_m.multiplicador) * 2.5
+                surv_m.sanidade = maxf(0.0, surv_m.sanidade - dreno_choque)
+                registrar("O choque da mutilação corrói %s (-%.1f Sanidade)." % [m.nome, dreno_choque])
         if m.ferimentos.has("sangramento"):
             var dano := 5.0 if m.sangramento_grave else 3.0
             m.hp_atual = maxf(0.0, m.hp_atual - dano)
@@ -1177,9 +1298,9 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                 rede_turnos = maxi(rede_turnos, int(acao.get("turnos", 2)))
         "ritual":
             var san := float(acao.get("sanidade", 18.0))
-            if surv_p != null:
+            if p != null and p.eh_protagonista and surv_p != null:
                 surv_p.sanidade = maxf(0.0, surv_p.sanidade - san)
-            info["sanidade"] = san
+                info["sanidade"] = san
         "maldicao":
             var dano_m := float(acao.get("dano", 0.0)) * mult_tanque * mult_def
             var real_m := roundf(dano_m)
@@ -1187,10 +1308,10 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
             if real_m > 0.0:
                 p.registrar_dano_membro("cabeca", real_m / maxf(1.0, p.hp_maximo()) * 1.25)
             var san_m := float(acao.get("sanidade", 0.0))
-            if surv_p != null:
+            if p != null and p.eh_protagonista and surv_p != null:
                 surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_m)
+                info["sanidade"] = san_m
             info["dano"] = real_m
-            info["sanidade"] = san_m
         "mutilacao":
             if p != null and p.chance_esquiva_racial() > 0.0 and rng.randf() < p.chance_esquiva_racial():
                 registrar("%s (Elfo das Cinzas) esquiva agilmente do golpe mutilador!" % p.nome)
@@ -1214,13 +1335,17 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
                         if run.expedition != null:
                             run.expedition.registrar_amputacao(p, membro)
                             run.expedition.registrar_sangramento(p, 12, true)
-                        if surv_p != null:
-                            surv_p.sanidade = maxf(0.0, surv_p.sanidade - 25.0)
                         info["amputou"] = membro
-                        info["sanidade"] = 25.0
-                        registrar("%s PERDEU O %s! -25 Sanidade. O choque toma conta." % [p.nome.to_upper(), String(PlayerCharacter.NOMES_MEMBROS.get(membro, "membro")).to_upper()])
+                        if p.eh_protagonista and surv_p != null:
+                            surv_p.sanidade = maxf(0.0, surv_p.sanidade - 25.0)
+                            info["sanidade"] = 25.0
+                            registrar("%s PERDEU O %s! -25 Sanidade. O choque toma conta." % [p.nome.to_upper(), String(PlayerCharacter.NOMES_MEMBROS.get(membro, "membro")).to_upper()])
+                        else:
+                            registrar("%s PERDEU O %s!" % [p.nome.to_upper(), String(PlayerCharacter.NOMES_MEMBROS.get(membro, "membro")).to_upper()])
         "aura_pavor":
-            if p.imune_panico():
+            if p == null or not p.eh_protagonista:
+                info["texto"] = "Aura de Pavor: %s mantém a compostura (imune a paranoia)." % (p.nome if p != null else "Aliado")
+            elif p.imune_panico():
                 info["texto"] = "Aura de Pavor: a Essência do Cérbero repele o pânico!"
             else:
                 var san_aura := float(acao.get("sanidade", 6.0))
@@ -1248,13 +1373,14 @@ func aplicar_acao_inimiga(acao: Dictionary) -> Dictionary:
         "olhar_abissal":
             var san_o := float(acao.get("sanidade", 15.0)) * (p.resistencia_sanidade_essencia() if p != null else 1.0)
             if surv_p != null:
-                surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_o)
+                if p != null and p.eh_protagonista:
+                    surv_p.sanidade = maxf(0.0, surv_p.sanidade - san_o)
+                    info["sanidade"] = san_o
                 run.sincronizar_tocha_grupo(maxf(0.0, surv_p.tocha - float(acao.get("tocha", 12.0))))
             var dano_o := roundf(float(acao.get("dano", 0.0)) * p.multiplicador_reducao_armadura() * mult_tanque * mult_def)
             if dano_o > 0.0 and p != null:
                 p.hp_atual = maxf(0.0, p.hp_atual - dano_o)
                 info["dano"] = dano_o
-            info["sanidade"] = san_o
         "ataque":
             if p != null and p.chance_esquiva_racial() > 0.0 and rng.randf() < p.chance_esquiva_racial():
                 registrar("%s (Elfo das Cinzas) esquiva do ataque!" % p.nome)

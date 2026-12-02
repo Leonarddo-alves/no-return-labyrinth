@@ -5,7 +5,7 @@ extends Node2D
 
 const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
-const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
+const CENA_TUTORIAL := preload("res://scenes/ui/TutorialOverlay.tscn")
 const LIMITES_SANTUARIO := Rect2(26.0, 26.0, 1388.0, 752.0)
 const POS_INICIAL_JOGADOR := Vector2(720.0, 686.0)
 const BASE_Y_ANCIAO := -26.0

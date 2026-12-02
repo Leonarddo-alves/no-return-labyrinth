@@ -41,7 +41,20 @@ func configurar(dificuldade: Dictionary) -> void:
     limite_desmaio = float(dificuldade.get("limite_desmaio", 100.0))
 
 
+static func _eh_npc(jogador: PlayerCharacter) -> bool:
+    return jogador != null and not jogador.eh_protagonista
+
+
+func _garantir_imunidade_npc() -> void:
+    fome = 100.0
+    cansaco = 0.0
+    sanidade = 100.0
+
+
 func consumir_fome(jogador: PlayerCharacter, quantidade: float) -> bool:
+    if _eh_npc(jogador):
+        _garantir_imunidade_npc()
+        return false
     var antes := fome
     var dreno := quantidade * multiplicador
     if jogador != null and jogador.ferimentos.has("infeccao"):
@@ -51,20 +64,42 @@ func consumir_fome(jogador: PlayerCharacter, quantidade: float) -> bool:
 
 
 func gastar_fome_passo(jogador: PlayerCharacter) -> bool:
+    if _eh_npc(jogador):
+        _garantir_imunidade_npc()
+        return false
     var base := FOME_POR_METRO_SOBRECARGA if (jogador != null and jogador.sobrecarregado()) else FOME_POR_METRO
     return consumir_fome(jogador, base)
 
 
 func gastar_fome_acao_combate(jogador: PlayerCharacter) -> bool:
+    if _eh_npc(jogador):
+        _garantir_imunidade_npc()
+        return false
     return consumir_fome(jogador, FOME_ACAO_COMBATE)
 
 
 func gastar_fome_rodada_combate(jogador: PlayerCharacter) -> bool:
+    if _eh_npc(jogador):
+        _garantir_imunidade_npc()
+        return false
     return consumir_fome(jogador, FOME_RODADA_COMBATE)
 
 
 func processar_turno(jogador: PlayerCharacter, andou_todos: bool, cansaco_extra := 0.0, cobrar_fome := true, em_luz_fogueira := false, perto_fogueira := false, mult_tocha := 1.0, mult_sanidade := 1.0) -> Dictionary:
     var eventos := {}
+    if _eh_npc(jogador):
+        # NPCs aliados são totalmente imunes a fome, sono/cansaço e paranoia/sanidade.
+        _garantir_imunidade_npc()
+        if not andou_todos and jogador.tem_essencia("ente_jovem"):
+            jogador.estamina_atual = minf(jogador.estamina_maxima(), jogador.estamina_atual + jogador.estamina_maxima() * 0.10)
+        if jogador.regenera_fora_combate():
+            jogador.regen_fora_combate += 1
+            if jogador.regen_fora_combate >= 2:
+                jogador.regen_fora_combate = 0
+                if jogador.hp_atual > 0.0:
+                    jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + 2.0)
+                    eventos["regen_cerbero"] = true
+        return eventos
 
     if cobrar_fome:
         var entrou_critica := consumir_fome(jogador, FOME_POR_TURNO)
@@ -129,7 +164,9 @@ func processar_turno_inconsciente(jogador: PlayerCharacter) -> Dictionary:
 
 func recuperar_estamina_fim_turno(jogador: PlayerCharacter) -> float:
     var recuperacao := RECUPERACAO_ESTAMINA + float(jogador.atributo_efetivo("VIT"))
-    if fome < LIMIAR_FOME_CRITICA:
+    if _eh_npc(jogador):
+        _garantir_imunidade_npc()
+    elif fome < LIMIAR_FOME_CRITICA:
         recuperacao *= 0.5
     var antes := jogador.estamina_atual
     jogador.estamina_atual = minf(jogador.estamina_maxima(), jogador.estamina_atual + recuperacao)
@@ -138,6 +175,18 @@ func recuperar_estamina_fim_turno(jogador: PlayerCharacter) -> float:
 
 func descansar(jogador: PlayerCharacter, perto_fogueira := false) -> Dictionary:
     var eventos := {}
+    if _eh_npc(jogador):
+        _garantir_imunidade_npc()
+        if perto_fogueira and jogador.hp_atual > 0.0:
+            var cura_hp_npc := maxf(10.0, roundf(jogador.hp_maximo() * 0.15)) + (8.0 if jogador.raca_id == "anao" else 0.0)
+            jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + cura_hp_npc)
+        if jogador.regenera_fora_combate() and jogador.hp_atual > 0.0:
+            jogador.hp_atual = minf(jogador.hp_maximo(), jogador.hp_atual + float(DESCANSO_TURNOS))
+            eventos["regen_cerbero"] = true
+        jogador.estamina_atual = jogador.estamina_maxima()
+        jogador.curar_ferimento("fratura")
+        jogador.curar_ferimento("infeccao")
+        return {"turnos": DESCANSO_TURNOS, "eventos": eventos}
     var entrou_critica := consumir_fome(jogador, DESCANSO_FOME)
     if entrou_critica:
         eventos["alerta_fome"] = true

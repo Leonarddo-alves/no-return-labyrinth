@@ -214,9 +214,11 @@ static func criar_entrada(id: String, tamanho_override := "", qtd := 1) -> Dicti
 	var d := dados(id)
 	var tam := tamanho_override if tamanho_override != "" else String(d.get("tamanho", "Media"))
 	var tags: Array = Array(d.get("tags", [])).duplicate()
+	var q := maxi(1, qtd)
 	return {
 		"id": id,
-		"qtd": maxi(1, qtd),
+		"qtd": q,
+		"quantity": q,
 		"identificado": true,
 		"amaldicoado": false,
 		"tamanho": tam,
@@ -233,9 +235,8 @@ static func entradas_iniciais(classe_id: String) -> Array:
 	var lista: Array = []
 	for item in cfg.get("iniciais", []):
 		var tam := String(item.get("tamanho", "Media"))
-		var qtd := int(item.get("qtd", 1))
-		for _i in qtd:
-			lista.append(criar_entrada(comida_id, tam, 1))
+		var qtd := maxi(1, int(item.get("qtd", 1)))
+		lista.append(criar_entrada(comida_id, tam, qtd))
 	return lista
 
 

@@ -103,7 +103,8 @@ var boatos_taverna: Array[Dictionary] = []
 var boatos_comprados: Array[Dictionary] = []
 var marcadores_boatos: Array[Dictionary] = []
 
-# Estado persistente do Tutorial contextual e Tutorial guiado do Ancião Kaelen
+# Estado persistente do Tutorial obrigatório (caverna fixa) e tutorial contextual
+var tutorial_completed: bool = false
 var tutorial_ativo := true
 var tutorial_etapas_vistas: Dictionary = {}
 var tutorial_concluido := false
@@ -158,6 +159,7 @@ func carregar_configuracoes() -> void:
 	limiar_fome_auto = clampi(int(cfg.get_value("gameplay", "limiar_fome_auto", 35)), 10, 80)
 	comida_auto_arriscada = bool(cfg.get_value("gameplay", "comida_auto_arriscada", false))
 	tutorial_ativo = bool(cfg.get_value("gameplay", "tutorial_ativo", true))
+	tutorial_completed = bool(cfg.get_value("tutorial", "tutorial_completed", false))
 	tutorial_superficie_realizado = bool(cfg.get_value("gameplay", "tutorial_superficie_realizado", false))
 	vol_geral = clampf(float(cfg.get_value("audio", "vol_geral", 1.0)), 0.0, 1.0)
 	vol_musica = clampf(float(cfg.get_value("audio", "vol_musica", 0.8)), 0.0, 1.0)
@@ -175,6 +177,7 @@ func salvar_configuracoes() -> void:
 	cfg.set_value("gameplay", "limiar_fome_auto", clampi(limiar_fome_auto, 10, 80))
 	cfg.set_value("gameplay", "comida_auto_arriscada", comida_auto_arriscada)
 	cfg.set_value("gameplay", "tutorial_ativo", tutorial_ativo)
+	cfg.set_value("tutorial", "tutorial_completed", tutorial_completed)
 	cfg.set_value("gameplay", "tutorial_superficie_realizado", tutorial_superficie_realizado)
 	cfg.set_value("audio", "vol_geral", vol_geral)
 	cfg.set_value("audio", "vol_musica", vol_musica)
@@ -225,6 +228,7 @@ func salvar_run() -> bool:
 		"ouro": ouro,
 		"bau_cidade": bau_cidade.duplicate(true),
 		"party": party_manager.to_dict(),
+		"tutorial_completed": tutorial_completed,
 		"tutorial_concluido": tutorial_concluido,
 		"tutorial_superficie_realizado": tutorial_superficie_realizado,
 		"tutorial_caverna_etapas_vistas": tutorial_caverna_etapas_vistas.duplicate(true),
@@ -299,6 +303,8 @@ func carregar_run_salva() -> bool:
 	party_records = party_manager.records
 	if party_records.is_empty():
 		return false
+	if d.has("tutorial_completed"):
+		tutorial_completed = bool(d.get("tutorial_completed", false)) or tutorial_completed
 	tutorial_concluido = bool(d.get("tutorial_concluido", false))
 	tutorial_superficie_realizado = bool(d.get("tutorial_superficie_realizado", false))
 	tutorial_caverna_etapas_vistas = Dictionary(d.get("tutorial_caverna_etapas_vistas", {})).duplicate(true)
@@ -475,6 +481,8 @@ func comprar_boato_taverna(boato_id: String) -> Dictionary:
 func membros_cansados(limiar: float = 45.0) -> Array[PlayerCharacter]:
 	var lista: Array[PlayerCharacter] = []
 	for m in party_vivos():
+		if m == null or not m.eh_protagonista:
+			continue
 		var sm := survival_de(m)
 		if sm != null and sm.cansaco >= limiar:
 			lista.append(m)
@@ -1011,18 +1019,21 @@ func vender_item_para_aliado(entrada: Dictionary, aliado: PlayerCharacter) -> Di
 	var am_va := get_node_or_null("/root/AudioManager")
 	if am_va != null:
 		am_va.play_sfx("moedas", true, -3.5)
+	var msg_auto := ""
 	if id == "pocao":
 		aliado.pocoes += 1
 	else:
-		aliado.inventario.adicionar_entrada(copia)
-		var slot_i := String(ItemDB.dados(id).get("slot", ""))
-		if slot_i != "" and aliado.inventario.entrada_equipada(slot_i).is_empty():
-			aliado.inventario.equipar(copia, aliado.membros_intactos)
+		Inventory.definir_quantidade(copia, 1)
+		var res_eq := aliado.tentar_auto_equipar_ia(copia)
+		if bool(res_eq.get("equipou", false)):
+			msg_auto = " " + String(res_eq.get("texto", ""))
+		else:
+			aliado.adicionar_saque_npc(copia)
 	player.atualizar_peso()
 	aliado.atualizar_peso()
 	aliado.sincronizar_para_record()
 	var nome_i := FoodDB.rotulo_comida(copia) if FoodDB.eh_comida(id) else ItemDB.nome(id)
-	return {"ok": true, "preco": preco, "texto": "Vendeu %s para %s por %d ouro!" % [nome_i, aliado.nome, preco]}
+	return {"ok": true, "preco": preco, "auto_equipou": msg_auto != "", "texto": "Vendeu %s para %s por %d ouro!%s" % [nome_i, aliado.nome, preco, msg_auto]}
 
 
 func remover_essencia_no_xama(p: PlayerCharacter, slot_idx: int, eh_tutorial := false) -> Dictionary:
@@ -1037,7 +1048,7 @@ func remover_essencia_no_xama(p: PlayerCharacter, slot_idx: int, eh_tutorial := 
 	var am_x := get_node_or_null("/root/AudioManager")
 	if am_x != null:
 		am_x.play_sfx("xama", true, -2.5)
-	if not eh_tutorial:
+	if not eh_tutorial and p.eh_protagonista:
 		var sm := survival_de(p)
 		if sm != null:
 			sm.sanidade = maxf(0.0, sm.sanidade - 10.0)
@@ -1056,7 +1067,17 @@ func reparar_item_cidade(entrada: Dictionary) -> Dictionary:
 	if ouro < custo:
 		return {"ok": false, "texto": "Ouro insuficiente para reparo (%d ouro)." % custo}
 	ouro -= custo
-	Inventory.reparar_completo(entrada)
+	if player != null and player.inventario != null and player.inventario.mochila.has(entrada) and Inventory.quantidade(entrada) > 1:
+		var unidade := player.inventario.extrair_unidade(entrada, 1)
+		Inventory.reparar_completo(unidade)
+		player.inventario.adicionar_entrada(unidade)
+	else:
+		Inventory.reparar_completo(entrada)
+		if player != null and player.inventario != null and player.inventario.mochila.has(entrada):
+			var idx_m := player.inventario.mochila.find(entrada)
+			if idx_m >= 0:
+				player.inventario.mochila.remove_at(idx_m)
+				player.inventario.adicionar_entrada(entrada)
 	return {"ok": true, "texto": "Reparou %s (-%d ouro)." % [ItemDB.nome(String(entrada.get("id", ""))), custo]}
 
 
@@ -1065,15 +1086,15 @@ func guardar_no_bau(entrada: Dictionary) -> Dictionary:
 		return {"ok": false, "texto": "Item inválido."}
 	var id := String(entrada.get("id", ""))
 	var copia := entrada.duplicate(true)
-	copia["qtd"] = 1
+	Inventory.definir_quantidade(copia, 1)
 	if not player.inventario.remover_entrada(entrada, 1):
 		return {"ok": false, "texto": "Item não encontrado na mochila."}
 	player.atualizar_peso()
-	if ItemDB.empilhavel(id) and bool(copia.get("identificado", true)) and not bool(copia.get("amaldicoado", false)):
-		for b in bau_cidade:
-			if String(b.get("id", "")) == id and bool(b.get("identificado", true)) and not bool(b.get("amaldicoado", false)):
-				b["qtd"] = int(b.get("qtd", 1)) + 1
-				return {"ok": true, "texto": "Guardou %s no Baú." % ItemDB.nome(id)}
+	for b in bau_cidade:
+		if Inventory.podem_empilhar(b, copia):
+			Inventory.definir_quantidade(b, Inventory.quantidade(b) + 1)
+			var nome_emp := FoodDB.rotulo_comida(copia) if FoodDB.eh_comida(id) else ItemDB.nome(id)
+			return {"ok": true, "texto": "Guardou %s no Baú." % nome_emp}
 	bau_cidade.append(copia)
 	var nome_i := FoodDB.rotulo_comida(copia) if FoodDB.eh_comida(id) else ItemDB.nome(id)
 	return {"ok": true, "texto": "Guardou %s no Baú." % nome_i}
@@ -1087,12 +1108,12 @@ func retirar_do_bau(idx: int) -> Dictionary:
 	var entrada: Dictionary = bau_cidade[idx]
 	var id := String(entrada.get("id", ""))
 	var copia := entrada.duplicate(true)
-	copia["qtd"] = 1
-	var atual := int(entrada.get("qtd", 1))
+	Inventory.definir_quantidade(copia, 1)
+	var atual := Inventory.quantidade(entrada)
 	if atual <= 1:
 		bau_cidade.remove_at(idx)
 	else:
-		entrada["qtd"] = atual - 1
+		Inventory.definir_quantidade(entrada, atual - 1)
 	player.inventario.adicionar_entrada(copia)
 	player.atualizar_peso()
 	var nome_i := FoodDB.rotulo_comida(copia) if FoodDB.eh_comida(id) else ItemDB.nome(id)
@@ -1131,6 +1152,117 @@ func dispensar_aliado(char_id: String) -> bool:
 	party_records = party_manager.records
 	_sincronizar_fachada_ativo()
 	return ok
+
+
+func renovar_contrato_aliado(char_id: String) -> Dictionary:
+	if party_manager == null:
+		return {"ok": false, "custo_cancelamento": 0, "texto": "Grupo indisponível."}
+	return party_manager.renovar_contrato_aliado(char_id)
+
+
+func calcular_partilha_saque(ouro_total: int) -> Dictionary:
+	if party_manager == null:
+		return {"ouro_total": maxi(0, ouro_total), "poder_total_grupo": 0, "partes": [], "ouro_protagonista": maxi(0, ouro_total), "ouro_aliados": 0}
+	return party_manager.calcular_partilha_saque(ouro_total)
+
+
+func distribuir_saque_ouro(ouro_total: int) -> Dictionary:
+	if party_manager == null:
+		var g := maxi(0, ouro_total)
+		ouro += g
+		return {"ouro_total": g, "poder_total_grupo": 0, "partes": [], "ouro_protagonista": g, "ouro_aliados": 0}
+	var res := party_manager.distribuir_saque_ouro(ouro_total)
+	ouro += int(res.get("ouro_protagonista", 0))
+	return res
+
+
+func distribuir_saque_itens(itens_lista: Array, rng_ref: RandomNumberGenerator = null) -> Dictionary:
+	if party_manager == null:
+		return {"itens_jogador": itens_lista.duplicate(true), "itens_por_npc": {}, "auto_equipados": []}
+	return party_manager.distribuir_saque_itens(itens_lista, rng_ref)
+
+
+func executar_negociacao_npc(npc: PlayerCharacter, item_npc: Dictionary, itens_jogador: Array, ouro_jogador: int) -> Dictionary:
+	var prot := protagonista()
+	if prot == null or prot.inventario == null:
+		return {"ok": false, "auto_equipou": false, "delta_power_npc": 0, "texto": "Protagonista indisponível."}
+	if npc == null or npc.eh_protagonista or not npc.esta_vivo():
+		return {"ok": false, "auto_equipou": false, "delta_power_npc": 0, "texto": "Aliado indisponível para negociação."}
+	var ouro_of := maxi(0, ouro_jogador)
+	if ouro < ouro_of:
+		return {"ok": false, "auto_equipou": false, "delta_power_npc": 0, "texto": "Ouro insuficiente (você tem %d Gold, ofereceu %d)." % [ouro, ouro_of]}
+	if not item_npc.is_empty() and not npc.saque_obtido.has(item_npc):
+		return {"ok": false, "auto_equipou": false, "delta_power_npc": 0, "texto": "Este item não está mais disponível com %s." % npc.nome}
+
+	# Se não selecionou item do NPC e ofereceu 1 item do jogador -> venda direta para o NPC
+	if item_npc.is_empty() and itens_jogador.size() == 1:
+		return vender_item_para_aliado(itens_jogador[0], npc)
+
+	var eval := npc.avaliar_proposta_negociacao(item_npc, itens_jogador, ouro_of)
+	if not bool(eval.get("aceita", false)):
+		return {
+			"ok": false,
+			"auto_equipou": false,
+			"delta_power_npc": 0,
+			"valor_pedido": int(eval.get("valor_pedido", 0)),
+			"valor_oferecido": int(eval.get("valor_oferecido", 0)),
+			"texto": String(eval.get("motivo", "%s recusou a proposta." % npc.nome)),
+		}
+
+	# Verifica se todos os itens ofertados ainda existem na mochila do jogador
+	for raw_it in itens_jogador:
+		var ent_j: Dictionary = raw_it
+		if not prot.inventario.mochila.has(ent_j):
+			return {"ok": false, "auto_equipou": false, "delta_power_npc": 0, "texto": "Um dos itens ofertados não está mais na sua mochila."}
+
+	# Executa transferência atômica: 1 unidade do item do NPC -> jogador
+	var copia_npc := item_npc.duplicate(true)
+	Inventory.definir_quantidade(copia_npc, 1)
+	if not npc.remover_saque_npc(item_npc, 1):
+		return {"ok": false, "auto_equipou": false, "delta_power_npc": 0, "texto": "Falha ao retirar item do espólio de %s." % npc.nome}
+	prot.inventario.adicionar_entrada(copia_npc)
+
+	# Transfere 1 unidade de cada item ofertado pelo jogador -> NPC (com auto-equip IA!)
+	var auto_equipou := false
+	var delta_total := 0
+	var msgs_eq: Array[String] = []
+	for raw_it2 in itens_jogador:
+		var ent_j2: Dictionary = raw_it2
+		var unid := prot.inventario.extrair_unidade(ent_j2, 1)
+		if unid.is_empty():
+			continue
+		var iid_u := String(unid.get("id", ""))
+		if iid_u == "pocao":
+			npc.pocoes += 1
+		else:
+			var res_eq := npc.tentar_auto_equipar_ia(unid)
+			if bool(res_eq.get("equipou", false)):
+				auto_equipou = true
+				delta_total += int(res_eq.get("delta_power", 0))
+				msgs_eq.append(String(res_eq.get("texto", "")))
+			else:
+				npc.adicionar_saque_npc(unid)
+
+	if ouro_of > 0:
+		ouro = maxi(0, ouro - ouro_of)
+		npc.ouro_pessoal += ouro_of
+
+	prot.atualizar_peso()
+	npc.atualizar_peso()
+	npc.sincronizar_para_record()
+	var am_neg := get_node_or_null("/root/AudioManager")
+	if am_neg != null:
+		am_neg.play_sfx("moedas", true, -3.5)
+
+	var id_adq := String(copia_npc.get("id", ""))
+	var nome_adq := FoodDB.rotulo_comida(copia_npc) if FoodDB.eh_comida(id_adq) else ItemDB.nome(id_adq)
+	var resumo_eq := (" " + " ".join(msgs_eq)) if not msgs_eq.is_empty() else ""
+	return {
+		"ok": true,
+		"auto_equipou": auto_equipou,
+		"delta_power_npc": delta_total,
+		"texto": "Negociação concluída com %s! Você recebeu %s.%s" % [npc.nome, nome_adq, resumo_eq],
+	}
 
 
 func registrar_morte_integrante(p: PlayerCharacter, causa: String, local := "", dia := -1) -> void:

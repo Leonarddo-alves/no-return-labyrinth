@@ -22,9 +22,17 @@ const ABAS := [
 	["mapa", "Mapa & Guia"],
 ]
 
+const SUBABAS_MOCHILA := [
+	["equipamentos", "Equipamentos"],
+	["itens", "Itens & Consumíveis"],
+	["todos", "Todos"],
+]
+
 var _run
 var _rng := RandomNumberGenerator.new()
 var _aba_atual := "equipamento"
+var _subaba_mochila := "equipamentos"
+var _item_selecionado_preview: Dictionary = {}
 var _pausou_jogo := false
 
 # Cabeçalho + Seletor de Party + Total Power
@@ -46,6 +54,9 @@ var _atrib_box: HBoxContainer
 var _lbl_pontos: Label
 var _lbl_pocoes: Label
 var _btn_pocao: Button
+var _botoes_subaba_mochila: Dictionary = {}
+var _lbl_dica_mochila: Label
+var _lbl_preview_tp: Label
 var _grid_mochila: GridContainer
 var _peso: Label
 var _tocha: Label
@@ -253,10 +264,30 @@ func _montar_aba_equipamento() -> void:
 	p_dir.add_child(col_d)
 
 	var cab_m := HBoxContainer.new()
+	cab_m.add_theme_constant_override("separation", 6)
 	col_d.add_child(cab_m)
-	var tit_m := ThemeFactory.titulo("MOCHILA  (clique ou arraste para equipar · botão direito identifica/descarta)", 10, ThemeFactory.COR_TEXTO_FRACO, 1)
-	tit_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cab_m.add_child(tit_m)
+	for sub in SUBABAS_MOCHILA:
+		var sid := String(sub[0])
+		var snome := String(sub[1])
+		var b_sub := Button.new()
+		b_sub.name = "SubAba_" + sid
+		b_sub.text = snome
+		b_sub.custom_minimum_size = Vector2(0, 28)
+		b_sub.add_theme_font_size_override("font_size", 10)
+		b_sub.pressed.connect(selecionar_subaba_mochila.bind(sid))
+		cab_m.add_child(b_sub)
+		_botoes_subaba_mochila[sid] = b_sub
+
+	_lbl_dica_mochila = ThemeFactory.rotulo("Passe o mouse para ver a variação de Total Power · Clique para equipar/desequipar · Botão direito descarta", 9, ThemeFactory.COR_TEXTO_FRACO)
+	_lbl_dica_mochila.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col_d.add_child(_lbl_dica_mochila)
+
+	var faixa_tp := PanelContainer.new()
+	faixa_tp.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.038, 0.036, 0.048, 0.94), Color(0.32, 0.28, 0.22)))
+	col_d.add_child(faixa_tp)
+	_lbl_preview_tp = ThemeFactory.rotulo("Total Power: passe o mouse sobre um equipamento para comparar.", 10, ThemeFactory.COR_TEXTO_FRACO)
+	_lbl_preview_tp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	faixa_tp.add_child(_lbl_preview_tp)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -548,7 +579,35 @@ func _normalizar_aba(aba_id: String) -> String:
 		return "anatomia"
 	if aba_id == "guia":
 		return "mapa"
+	if aba_id == "equipamentos":
+		_subaba_mochila = "equipamentos"
+		return "equipamento"
+	if aba_id == "itens" or aba_id == "consumiveis":
+		_subaba_mochila = "itens"
+		return "equipamento"
 	return aba_id
+
+
+func selecionar_subaba_mochila(subaba_id: String) -> void:
+	if subaba_id not in ["equipamentos", "itens", "todos"]:
+		return
+	_subaba_mochila = subaba_id
+	_item_selecionado_preview = {}
+	var am_s := get_node_or_null("/root/AudioManager")
+	if am_s != null:
+		am_s.tocar_ui("ui_tab")
+	_ocultar_tooltip()
+	atualizar()
+
+
+static func _eh_item_aba_equipamentos(entrada: Dictionary) -> bool:
+	if entrada == null or entrada.is_empty():
+		return false
+	var iid := String(entrada.get("id", ""))
+	if iid == "item_desconhecido":
+		var res_id := String(entrada.get("resultado", ""))
+		return res_id == "" or ItemDB.equipavel(res_id)
+	return ItemDB.equipavel(iid)
 
 
 func alternar(run, aba_inicial := "equipamento") -> void:
@@ -561,6 +620,9 @@ func alternar(run, aba_inicial := "equipamento") -> void:
 
 func abrir(run, aba_inicial := "equipamento") -> void:
 	_run = run
+	if _run != null:
+		# Inventário de NPCs aliados é estritamente autônomo/bloqueado: garante sempre o protagonista ativo.
+		_run.selecionar_integrante(0)
 	_aba_atual = _normalizar_aba(aba_inicial)
 	visible = true
 	var am_o := get_node_or_null("/root/AudioManager")
@@ -639,18 +701,20 @@ func _atualizar_seletor_party() -> void:
 		var m: PlayerCharacter = grupo[i]
 		if m == null:
 			continue
+		var eh_prot: bool = m.eh_protagonista
 		var ativo: bool = m == _run.player
 		var vivo: bool = m.esta_vivo()
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(142, 38)
-		btn.disabled = not vivo
+		btn.custom_minimum_size = Vector2(148, 38)
+		btn.disabled = (not eh_prot) or (not vivo)
 		btn.text = ""
-		var estilo_card := ThemeFactory.estilo_aba(ativo)
+		var estilo_card := ThemeFactory.estilo_aba(ativo) if eh_prot else ThemeFactory.estilo_botao(Color(0.055, 0.058, 0.072, 0.84), Color(0.24, 0.25, 0.30))
 		estilo_card.content_margin_left = 6
 		estilo_card.content_margin_right = 6
 		estilo_card.content_margin_top = 4
 		estilo_card.content_margin_bottom = 4
 		btn.add_theme_stylebox_override("normal", estilo_card)
+		btn.add_theme_stylebox_override("disabled", estilo_card)
 		var m_box := MarginContainer.new()
 		m_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		m_box.add_theme_constant_override("margin_left", 6)
@@ -672,17 +736,25 @@ func _atualizar_seletor_party() -> void:
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(ic)
 		var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
-		var lbl := ThemeFactory.rotulo("%s\n%s" % [m.nome, "%d%% HP" % hp_pct if vivo else "MORTO"], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
+		var sub_txt := ("%d%% HP" % hp_pct if vivo else "MORTO") if eh_prot else ("IA · %d%% · Privado" % hp_pct if vivo else "IA · MORTO")
+		var cor_lbl := ThemeFactory.COR_DESTAQUE if ativo else (ThemeFactory.COR_TEXTO if eh_prot else ThemeFactory.COR_TEXTO_FRACO)
+		var lbl := ThemeFactory.rotulo("%s\n%s" % [m.nome, sub_txt], 9, cor_lbl)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(lbl)
-		var idx_sel := i
-		btn.pressed.connect(func() -> void:
-			_run.selecionar_integrante(idx_sel)
-			_ocultar_tooltip()
-			atualizar()
-			alterado.emit()
-		)
+		if eh_prot:
+			btn.tooltip_text = "%s (%s) · Protagonista · Poder Total: %d" % [m.nome, m.classe_base, m.total_power()]
+			var idx_sel := i
+			btn.pressed.connect(func() -> void:
+				_run.selecionar_integrante(idx_sel)
+				_ocultar_tooltip()
+				atualizar()
+				alterado.emit()
+			)
+		else:
+			btn.tooltip_text = "[IA] %s (%s) · Nv.%d · Poder Total: %d · Inventário bloqueado (recursos autônomos · imune a fome/sono/paranoia)" % [
+				m.nome, m.classe_base, m.nivel, m.total_power()
+			]
 		_party_box.add_child(btn)
 
 
@@ -903,15 +975,61 @@ func _atualizar_aba_equipamento(p: PlayerCharacter) -> void:
 	_lbl_pocoes.text = "Poções de Cura: x%d" % p.pocoes
 	_btn_pocao.disabled = p.pocoes <= 0 or p.em_combate
 
-	# Grade visual da mochila
+	# Atualiza sub-abas da Mochila (Equipamentos vs Itens & Consumíveis vs Todos)
+	var inv: Inventory = p.inventario
+	var lista_equip: Array[Dictionary] = []
+	var lista_itens: Array[Dictionary] = []
+	for ent_raw in inv.mochila:
+		var ent_d: Dictionary = ent_raw
+		if _eh_item_aba_equipamentos(ent_d):
+			lista_equip.append(ent_d)
+		else:
+			lista_itens.append(ent_d)
+
+	var contagens := {
+		"equipamentos": lista_equip.size(),
+		"itens": lista_itens.size(),
+		"todos": inv.mochila.size(),
+	}
+	for sub in SUBABAS_MOCHILA:
+		var sid := String(sub[0])
+		var snome := String(sub[1])
+		var b_sub: Button = _botoes_subaba_mochila.get(sid)
+		if b_sub == null:
+			continue
+		var ativa_s := sid == _subaba_mochila
+		b_sub.text = "%s (%d)" % [snome, int(contagens.get(sid, 0))]
+		var est_s := ThemeFactory.estilo_aba(ativa_s)
+		est_s.content_margin_left = 10
+		est_s.content_margin_right = 10
+		b_sub.add_theme_stylebox_override("normal", est_s)
+		b_sub.add_theme_color_override("font_color", Color(0.98, 0.86, 0.50) if ativa_s else ThemeFactory.COR_TEXTO_FRACO)
+
+	if _lbl_dica_mochila != null:
+		if _subaba_mochila == "equipamentos":
+			_lbl_dica_mochila.text = "EQUIPAMENTOS (Armas, Armaduras, Escudos, Elmos e Acessórios) · Clique para equipar/desequipar · Hover mostra variação de Total Power"
+		elif _subaba_mochila == "itens":
+			_lbl_dica_mochila.text = "ITENS & CONSUMÍVEIS (Comidas, Óleo, Bandagens, Temperos, Mapas e Tesouros) · Clique para usar/consumir · Botão direito descarta"
+		else:
+			_lbl_dica_mochila.text = "MOCHILA COMPLETA · Clique ou arraste para equipar/usar · Botão direito identifica ou descarta"
+
+	var filtrados: Array[Dictionary] = []
+	if _subaba_mochila == "equipamentos":
+		filtrados = lista_equip
+	elif _subaba_mochila == "itens":
+		filtrados = lista_itens
+	else:
+		for e_all in inv.mochila:
+			filtrados.append(e_all)
+
+	# Grade visual da mochila filtrada pela sub-aba
 	for filho in _grid_mochila.get_children():
 		_grid_mochila.remove_child(filho)
 		filho.queue_free()
-	var inv: Inventory = p.inventario
-	var min_slots := maxi(18, inv.mochila.size() + 2)
+	var min_slots := maxi(18, filtrados.size() + 2)
 	for i in min_slots:
 		var card := ItemSlotCard.new()
-		var ent: Dictionary = inv.mochila[i] if i < inv.mochila.size() else {}
+		var ent: Dictionary = filtrados[i] if i < filtrados.size() else {}
 		if not ent.is_empty():
 			var iid := String(ent.get("id", ""))
 			if iid == "cogumelo_caverna" and (_run.eh_patrulheiro() or p.atributo_efetivo("PER") >= 7):
@@ -923,6 +1041,7 @@ func _atualizar_aba_equipamento(p: PlayerCharacter) -> void:
 		card.hover_saiu.connect(_ocultar_tooltip)
 		card.soltou_item.connect(_ao_soltar_na_mochila)
 		_grid_mochila.add_child(card)
+	_atualizar_preview_total_power(_item_selecionado_preview, p)
 
 	var total_peso := inv.peso_mochila() + inv.peso_equipado()
 	_peso.text = "Mochila: %.1f / %d kg  ·  Equipado: %.1f kg  ·  Total: %.1f kg" % [
@@ -1184,12 +1303,52 @@ func _ao_hover_slot_equip(slot_id: String, entrada: Dictionary) -> void:
 		_tooltip.mostrar_bloqueio(slot_id)
 		return
 	_tooltip.mostrar_item(entrada, _run.player, "equipamento")
+	_atualizar_preview_total_power(entrada, _run.player, true)
 
 
 func _ao_hover_slot_mochila(_origem: String, _slot_id: String, entrada: Dictionary) -> void:
 	if _run == null or _run.player == null:
 		return
+	_item_selecionado_preview = entrada
 	_tooltip.mostrar_item(entrada, _run.player, "mochila")
+	_atualizar_preview_total_power(entrada, _run.player, false)
+
+
+func _atualizar_preview_total_power(entrada: Dictionary, p: PlayerCharacter, ja_equipado := false) -> void:
+	if _lbl_preview_tp == null or p == null:
+		return
+	if entrada == null or entrada.is_empty():
+		_lbl_preview_tp.text = "Total Power atual: %d  ·  Passe o mouse sobre um equipamento para comparar." % p.total_power()
+		_lbl_preview_tp.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO_FRACO)
+		return
+	var iid := String(entrada.get("id", ""))
+	if not bool(entrada.get("identificado", true)):
+		_lbl_preview_tp.text = "Item não identificado — identifique para calcular a variação de Total Power."
+		_lbl_preview_tp.add_theme_color_override("font_color", ThemeFactory.COR_DESTAQUE)
+		return
+	if not ItemDB.equipavel(iid):
+		var qtd_n := Inventory.quantidade(entrada)
+		var nome_n := FoodDB.rotulo_comida(entrada) if FoodDB.eh_comida(iid) else ItemDB.nome(iid)
+		_lbl_preview_tp.text = "%s%s  ·  Item consumível/utilitário (não altera Total Power)." % [nome_n, " x%d" % qtd_n if qtd_n > 1 else ""]
+		_lbl_preview_tp.add_theme_color_override("font_color", ThemeFactory.COR_TEXTO_FRACO)
+		return
+	var slot_n := String(ItemDB.NOMES_SLOTS.get(ItemDB.slot(iid), "Equipamento"))
+	if ja_equipado:
+		_lbl_preview_tp.text = "%s (%s) — Equipado atualmente · Total Power atual: %d · Clique para desequipar." % [ItemDB.nome(iid), slot_n, p.total_power()]
+		_lbl_preview_tp.add_theme_color_override("font_color", ThemeFactory.COR_DESTAQUE)
+		return
+	var info: Dictionary = p.calcular_delta_total_power(entrada)
+	if not bool(info.get("valido", false)):
+		_lbl_preview_tp.text = "%s (%s) — Slot bloqueado por amputação." % [ItemDB.nome(iid), slot_n]
+		_lbl_preview_tp.add_theme_color_override("font_color", Color(0.94, 0.34, 0.30))
+		return
+	var d := int(info.get("delta", 0))
+	var tp_a := int(info.get("atual", p.total_power()))
+	var tp_n := int(info.get("novo", tp_a))
+	var cor := Color(0.42, 0.86, 0.48) if d > 0 else (Color(0.94, 0.34, 0.30) if d < 0 else ThemeFactory.COR_TEXTO)
+	var sinal := "+" if d > 0 else ""
+	_lbl_preview_tp.text = "%s (%s)  ·  Total Power: %d → %d (%s%d)" % [ItemDB.nome(iid), slot_n, tp_a, tp_n, sinal, d]
+	_lbl_preview_tp.add_theme_color_override("font_color", cor)
 
 
 func _ocultar_tooltip() -> void:

@@ -1,0 +1,99 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial/tutorial_cave.gd" id="1_tut_cave"]
+[ext_resource type="Script" path="res://scripts/world/cave_view.gd" id="2_cave"]
+[ext_resource type="Script" path="res://scripts/world/itens_field.gd" id="3_itens"]
+[ext_resource type="Script" path="res://scripts/world/player_actor.gd" id="4_player"]
+[ext_resource type="Script" path="res://scripts/world/enemy_field.gd" id="5_inimigos"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://scripts/ui/battle_overlay.gd" id="7_batalha"]
+[ext_resource type="Script" path="res://scripts/ui/essence_panel.gd" id="8_essencia"]
+[ext_resource type="Script" path="res://scripts/ui/campfire_modal.gd" id="9_fogueira"]
+[ext_resource type="PackedScene" path="res://scenes/ui/TutorialOverlay.tscn" id="10_overlay"]
+
+[node name="TutorialCave" type="Node2D"]
+script = ExtResource("1_tut_cave")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="CaveView" type="Node2D" parent="World"]
+script = ExtResource("2_cave")
+
+[node name="Itens" type="Node2D" parent="World"]
+z_index = 2
+script = ExtResource("3_itens")
+
+[node name="Player" type="Node2D" parent="World"]
+z_index = 4
+script = ExtResource("4_player")
+
+[node name="Sombra" type="Sprite2D" parent="World/Player"]
+
+[node name="Corpo" type="AnimatedSprite2D" parent="World/Player"]
+
+[node name="Tocha" type="PointLight2D" parent="World/Player"]
+position = Vector2(6, -6)
+
+[node name="Inimigos" type="Node2D" parent="World"]
+z_index = 2
+script = ExtResource("5_inimigos")
+
+[node name="Camera2D" type="Camera2D" parent="World"]
+position = Vector2(160, 200)
+zoom = Vector2(1.55, 1.55)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(0.32, 0.34, 0.40, 1)
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="HUD" type="Control" parent="UILayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("6_hud")
+
+[node name="FogueiraModal" type="Control" parent="UILayer"]
+z_index = 42
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("9_fogueira")
+
+[node name="Essencia" type="Control" parent="UILayer"]
+z_index = 43
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("8_essencia")
+
+[node name="Batalha" type="Control" parent="UILayer"]
+z_index = 45
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("7_batalha")
+
+[node name="Fade" type="ColorRect" parent="UILayer"]
+visible = false
+z_index = 100
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="TutorialOverlay" parent="." instance=ExtResource("10_overlay")]

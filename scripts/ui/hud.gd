@@ -46,6 +46,11 @@ var _party_botoes: Array[Button] = []
 var _hotbar_painel: PanelContainer
 var _hotbar_botoes := {}
 var _hotbar_badges := {}
+var _modo_tutorial := false
+
+
+func definir_modo_tutorial(ativo: bool) -> void:
+    _modo_tutorial = ativo
 
 
 func _ready() -> void:
@@ -521,22 +526,30 @@ func atualizar(run) -> void:
 
     _atualizar_party_strip(run)
 
-    _relogio.text = run.clock.texto_relogio()
-    if _clima_box != null:
-        if run.andar == 2:
-            var fase: Dictionary = run.fase_dia_floresta()
-            var fid := String(fase.get("id", "dia"))
-            _clima_box.visible = true
-            if _clima_icone != null:
-                _clima_icone.texture = FlorestaArt.icone_horario(fid)
-            if _clima_nome != null:
-                _clima_nome.text = String(fase.get("nome", ""))
-                _clima_nome.add_theme_color_override("font_color", Color(fase.get("cor_hud", Color(0.92, 0.90, 0.78))))
-        else:
+    if _modo_tutorial:
+        _relogio.text = "TUTORIAL · Sem limite"
+        if _clima_box != null:
             _clima_box.visible = false
-    _local.text = "Andar %d: %s" % [run.andar, run.local_nome]
-    _mov.text = "Mov: %d/%dm" % [run.metros_restantes, p.movimento_maximo_turno()]
-    _dificuldade.text = run.nome_dificuldade()
+        _local.text = "Caverna de Treino"
+        _mov.text = "Mov: Livre"
+        _dificuldade.text = "Treinamento"
+    else:
+        _relogio.text = run.clock.texto_relogio()
+        if _clima_box != null:
+            if run.andar == 2:
+                var fase: Dictionary = run.fase_dia_floresta()
+                var fid := String(fase.get("id", "dia"))
+                _clima_box.visible = true
+                if _clima_icone != null:
+                    _clima_icone.texture = FlorestaArt.icone_horario(fid)
+                if _clima_nome != null:
+                    _clima_nome.text = String(fase.get("nome", ""))
+                    _clima_nome.add_theme_color_override("font_color", Color(fase.get("cor_hud", Color(0.92, 0.90, 0.78))))
+            else:
+                _clima_box.visible = false
+        _local.text = "Andar %d: %s" % [run.andar, run.local_nome]
+        _mov.text = "Mov: %d/%dm" % [run.metros_restantes, p.movimento_maximo_turno()]
+        _dificuldade.text = run.nome_dificuldade()
     _alerta.visible = s.em_exaustao_severa()
 
     var prot: PlayerCharacter = run.protagonista()
@@ -548,20 +561,8 @@ func atualizar(run) -> void:
             _aviso_levelup.visible = false
 
     if _aviso_aliado_cansado != null:
-        var pior_aliado: PlayerCharacter = null
-        var pior_can := 0.0
-        for m_c in run.party_vivos():
-            if m_c == null or m_c.eh_protagonista:
-                continue
-            var sm_c: SurvivalState = run.survival_de(m_c)
-            if sm_c != null and sm_c.cansaco >= 70.0 and sm_c.cansaco > pior_can:
-                pior_can = sm_c.cansaco
-                pior_aliado = m_c
-        if pior_aliado != null:
-            _aviso_aliado_cansado.text = "⚠ ALIADO CANSADO: %s (%d%%) — descanse em grupo [F]!" % [pior_aliado.nome, roundi(pior_can)]
-            _aviso_aliado_cansado.visible = true
-        else:
-            _aviso_aliado_cansado.visible = false
+        # NPCs aliados são imunes a fome, sono/cansaço e paranoia.
+        _aviso_aliado_cansado.visible = false
 
     if _anatomia != null:
         _anatomia.atualizar(p)
@@ -634,21 +635,32 @@ func _atualizar_party_strip(run) -> void:
             continue
         var m: PlayerCharacter = grupo[i]
         b.visible = true
+        var eh_prot: bool = m.eh_protagonista
         var ativo: bool = m == run.player
         var vivo: bool = m.esta_vivo()
         var hp_pct := roundi((m.hp_atual / maxf(1.0, m.hp_maximo())) * 100.0) if vivo else 0
-        b.text = "%d" % (i + 1) if vivo else "%d†" % (i + 1)
+        if eh_prot:
+            b.text = "%d" % (i + 1) if vivo else "%d†" % (i + 1)
+            b.disabled = not vivo
+            b.tooltip_text = "[%d] %s (%s) · HP %d/%d (%d%%) · Líder" % [i + 1, m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo()), hp_pct]
+        else:
+            b.text = "IA" if vivo else "IA†"
+            b.disabled = true
+            b.tooltip_text = "[IA] %s (%s) · HP %d/%d (%d%%) · Controlado por IA · Inventário privado · Imune a fome/sono/paranoia" % [
+                m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo()), hp_pct
+            ]
         b.icon = CharacterArt.textura_classe(m.classe_id)
         b.expand_icon = true
         b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-        b.disabled = not vivo
-        b.tooltip_text = "[%d] %s (%s) · HP %d/%d (%d%%)" % [i + 1, m.nome, m.classe_base, roundi(m.hp_atual), roundi(m.hp_maximo()), hp_pct]
+        var estilo_b: StyleBox
         if not vivo:
-            b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.08, 0.05, 0.05, 0.85), Color(0.32, 0.16, 0.16)))
+            estilo_b = ThemeFactory.estilo_botao(Color(0.08, 0.05, 0.05, 0.85), Color(0.32, 0.16, 0.16))
         elif ativo:
-            b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07, 0.96), ThemeFactory.COR_DESTAQUE))
+            estilo_b = ThemeFactory.estilo_botao(Color(0.18, 0.14, 0.07, 0.96), ThemeFactory.COR_DESTAQUE)
         else:
-            b.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.06, 0.07, 0.09, 0.88), ThemeFactory.COR_BORDA))
+            estilo_b = ThemeFactory.estilo_botao(Color(0.06, 0.07, 0.09, 0.88), ThemeFactory.COR_BORDA)
+        b.add_theme_stylebox_override("normal", estilo_b)
+        b.add_theme_stylebox_override("disabled", estilo_b)
 
 
 # ---------------------------------------------------------------- ícones pixel-art 16x16 com contorno #0d0d0d

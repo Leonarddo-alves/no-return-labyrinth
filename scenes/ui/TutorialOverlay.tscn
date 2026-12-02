@@ -1,0 +1,158 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/tutorial_overlay.gd" id="1_tut"]
+
+[node name="TutorialOverlay" type="CanvasLayer"]
+process_mode = 3
+layer = 100
+script = ExtResource("1_tut")
+
+[node name="FundoPausa" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.008, 0.009, 0.015, 0.56)
+
+[node name="PainelDica" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -236.0
+offset_right = 260.0
+offset_bottom = -92.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="PainelDica"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Cabecalho" type="HBoxContainer" parent="PainelDica/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Titulo" type="Label" parent="PainelDica/VBox/Cabecalho"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "1. O Santuário"
+
+[node name="BtnPular" type="Button" parent="PainelDica/VBox/Cabecalho"]
+layout_mode = 2
+text = "Pular Tutorial"
+flat = true
+
+[node name="Texto" type="Label" parent="PainelDica/VBox"]
+layout_mode = 2
+text = "Mova-se até o Ancião Kaelen e pressione [E] para iniciar sua preparação."
+autowrap_mode = 3
+
+[node name="BtnEntendi" type="Button" parent="PainelDica/VBox"]
+visible = false
+custom_minimum_size = Vector2(128, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Entendi"
+
+[node name="CamadaBloqueio" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MaskTop" type="ColorRect" parent="CamadaBloqueio"]
+layout_mode = 0
+mouse_filter = 0
+color = Color(0.008, 0.01, 0.016, 0.72)
+
+[node name="MaskBottom" type="ColorRect" parent="CamadaBloqueio"]
+layout_mode = 0
+mouse_filter = 0
+color = Color(0.008, 0.01, 0.016, 0.72)
+
+[node name="MaskLeft" type="ColorRect" parent="CamadaBloqueio"]
+layout_mode = 0
+mouse_filter = 0
+color = Color(0.008, 0.01, 0.016, 0.72)
+
+[node name="MaskRight" type="ColorRect" parent="CamadaBloqueio"]
+layout_mode = 0
+mouse_filter = 0
+color = Color(0.008, 0.01, 0.016, 0.72)
+
+[node name="BordaAlvo" type="Panel" parent="CamadaBloqueio"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+
+[node name="PivoSeta" type="Control" parent="CamadaBloqueio"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+
+[node name="SetaVisual" type="Label" parent="CamadaBloqueio/PivoSeta"]
+layout_mode = 0
+offset_left = -20.0
+offset_top = -18.0
+offset_right = 20.0
+offset_bottom = 18.0
+mouse_filter = 2
+text = "▼"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PopupInstrucao" type="PanelContainer" parent="CamadaBloqueio"]
+visible = false
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 0
+mouse_filter = 0
+
+[node name="VBox" type="VBoxContainer" parent="CamadaBloqueio/PopupInstrucao"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Cabecalho" type="HBoxContainer" parent="CamadaBloqueio/PopupInstrucao/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblProgresso" type="Label" parent="CamadaBloqueio/PopupInstrucao/VBox/Cabecalho"]
+layout_mode = 2
+text = "1/10"
+
+[node name="LblTitulo" type="Label" parent="CamadaBloqueio/PopupInstrucao/VBox/Cabecalho"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Tutorial"
+
+[node name="BtnSairReplay" type="Button" parent="CamadaBloqueio/PopupInstrucao/VBox/Cabecalho"]
+visible = false
+layout_mode = 2
+text = "Sair"
+flat = true
+
+[node name="LblInstrucao" type="Label" parent="CamadaBloqueio/PopupInstrucao/VBox"]
+custom_minimum_size = Vector2(332, 0)
+layout_mode = 2
+text = "Instrução do passo atual."
+autowrap_mode = 3
+
+[node name="LblStatusEspera" type="Label" parent="CamadaBloqueio/PopupInstrucao/VBox"]
+layout_mode = 2
+text = ""
+autowrap_mode = 3
+
+[node name="BtnRecuperar" type="Button" parent="CamadaBloqueio/PopupInstrucao/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+text = "Avançar Etapa (Anti-travamento)"

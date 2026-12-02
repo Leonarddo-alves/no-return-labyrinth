@@ -6,7 +6,7 @@ const CENA_MENU := "res://main.tscn"
 const CENA_CIDADE := "res://scenes/city/city_hub.tscn"
 const CENA_ANDAR_1 := "res://game.tscn"
 const CENA_ANDAR_2 := "res://andar_2_floresta.tscn"
-const CENA_TUTORIAL := preload("res://scenes/ui/tutorial_overlay.tscn")
+const CENA_TUTORIAL := preload("res://scenes/ui/TutorialOverlay.tscn")
 const ZOOM_CAMERA := 1.4
 const REPETICAO_DELAY_INICIAL := 0.18
 const REPETICAO_INTERVALO := 0.11
@@ -58,6 +58,7 @@ var _pausa: PauseMenu
 var _saque_painel: LootPanel
 var _poi_modal: PoiModal
 var _fogueira_modal: CampfireModal
+var _negociacao_modal: NpcTradeModal
 var _saque_pendente_combate: Dictionary = {}
 var _cadaver_aberto: Dictionary = {}
 var _inimigos_na_luz_fogueira: Array[Inimigo] = []
@@ -157,6 +158,8 @@ func _ready() -> void:
 		_poi_modal.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
 	if _fogueira_modal != null:
 		_fogueira_modal.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
+	if _negociacao_modal != null:
+		_negociacao_modal.visibility_changed.connect(_atualizar_visibilidade_tutorial_caverna)
 	# Tutorial obrigatório estilo Undertale na Caverna (apenas se o jogador fez o tutorial da superfície e está no Andar 1)
 	if andar_cena == 1 and RunState.tutorial_superficie_realizado and RunState.tutorial_ativo:
 		call_deferred("_avancar_tutorial_caverna")
@@ -175,6 +178,7 @@ func _algum_overlay_caverna_aberto() -> bool:
 		or dialogo.visible or transicao.visible
 		or (_pausa != null and _pausa.visible) or (_saque_painel != null and _saque_painel.visible)
 		or (_poi_modal != null and _poi_modal.visible) or (_fogueira_modal != null and _fogueira_modal.visible)
+		or (_negociacao_modal != null and _negociacao_modal.visible)
 		or (_pedestal_modal != null and _pedestal_modal.visible) or (_portal_modal != null and _portal_modal.visible))
 
 
@@ -362,6 +366,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	if _fogueira_modal != null and _fogueira_modal.visible:
 		return
+	if _negociacao_modal != null and _negociacao_modal.visible:
+		return
 	if _pausa != null and _pausa.visible:
 		return
 	if dialogo.visible:
@@ -461,6 +467,7 @@ func _bloqueado() -> bool:
 		or batalha.visible or inventario_tela.visible or essencia_painel.visible
 		or (_pausa != null and _pausa.visible) or (_saque_painel != null and _saque_painel.visible)
 		or (_poi_modal != null and _poi_modal.visible) or (_fogueira_modal != null and _fogueira_modal.visible)
+		or (_negociacao_modal != null and _negociacao_modal.visible)
 		or (_pedestal_modal != null and _pedestal_modal.visible) or (_portal_modal != null and _portal_modal.visible))
 
 
@@ -629,13 +636,11 @@ func _encerrar_turno(manual: bool) -> void:
 			continue
 		var s_ali := RunState.survival_de(aliado)
 		if s_ali != null:
-			var cansaco_antes := s_ali.cansaco
-			s_ali.processar_turno(aliado, andou_todos, 0.0, true, em_luz_fog or em_luz_nat, perto_fog, mult_tocha, mult_san)
+			# NPCs aliados são imunes a fome, cansaço/sono e paranoia: apenas mantêm sincronia de tocha e recuperam estamina.
+			s_ali.processar_turno(aliado, andou_todos, 0.0, false, em_luz_fog or em_luz_nat, perto_fog, 0.0, 0.0)
 			s_ali.tocha = RunState.survival.tocha
 			if manual and RunState.metros_restantes > 0:
 				s_ali.recuperar_estamina_fim_turno(aliado)
-			if not aliado.eh_protagonista and cansaco_antes < 70.0 and s_ali.cansaco >= 70.0:
-				hud.registrar_evento("⚠ Aliado cansado: %s (%d%%) — acampe/descanse em grupo [F]!" % [aliado.nome, roundi(s_ali.cansaco)])
 	if bool(eventos.get("conforto_fogueira", false)):
 		hud.registrar_evento("O calor da fogueira acalma seus nervos (+3 Sanidade).")
 	RunState.clock.avancar(1)
@@ -972,14 +977,26 @@ func _roolar_drops(inimigo: Inimigo) -> void:
 		hud.registrar_evento("Ela permanecerá %d minutos (%d turnos). Pressione E ao pisar ou ficar ao lado." % [RunState.ORBE_TURNOS * Consts.MINUTOS_POR_TURNO, RunState.ORBE_TURNOS])
 	var itens_saque := ItemDB.gerar_saque_inimigo(inimigo.variante, _rng)
 	if not itens_saque.is_empty():
-		var celula_saque := Vector2i(_saque_pendente_combate.get("celula", inimigo.celula)) if (batalha.visible and not _saque_pendente_combate.is_empty()) else inimigo.celula
-		var pilha := RunState.adicionar_saque(inimigo.nome, celula_saque, itens_saque)
-		if batalha.visible:
-			_saque_pendente_combate = pilha
-		hud.registrar_evento("%s deixou saque no chão (%d itens)." % [inimigo.nome, itens_saque.size()])
-		for item in itens_saque:
-			if ItemDB.nomeado(String(item.get("id", ""))):
-				_mostrar_banner("ITEM NOMEADO", "%s caiu no saque de %s!" % [ItemDB.nome(String(item.get("id", ""))), inimigo.nome], 2.8)
+		var dist_itens: Dictionary = RunState.distribuir_saque_itens(itens_saque, _rng)
+		var itens_jog: Array = dist_itens.get("itens_jogador", itens_saque)
+		var itens_npcs: Dictionary = dist_itens.get("itens_por_npc", {})
+		for msg_auto in dist_itens.get("auto_equipados", []):
+			if String(msg_auto) != "":
+				hud.registrar_evento(String(msg_auto))
+		for npc_id_raw in itens_npcs:
+			var npc_m := RunState.party_manager.integrante_por_id(String(npc_id_raw))
+			var lista_n: Array = itens_npcs[npc_id_raw]
+			if npc_m != null and not lista_n.is_empty():
+				hud.registrar_evento("Partilha por Poder Total: %s recolheu %d item(ns) (negociável na fogueira ou na Cidade)." % [npc_m.nome, lista_n.size()])
+		if not itens_jog.is_empty():
+			var celula_saque := Vector2i(_saque_pendente_combate.get("celula", inimigo.celula)) if (batalha.visible and not _saque_pendente_combate.is_empty()) else inimigo.celula
+			var pilha := RunState.adicionar_saque(inimigo.nome, celula_saque, itens_jog)
+			if batalha.visible:
+				_saque_pendente_combate = pilha
+			hud.registrar_evento("%s deixou saque no chão (%d itens)." % [inimigo.nome, itens_jog.size()])
+			for item in itens_jog:
+				if ItemDB.nomeado(String(item.get("id", ""))):
+					_mostrar_banner("ITEM NOMEADO", "%s caiu no saque de %s!" % [ItemDB.nome(String(item.get("id", ""))), inimigo.nome], 2.8)
 
 
 func _avancar_tempo_orbes(turnos: int) -> void:
@@ -2045,9 +2062,14 @@ func _interagir_poi(poi: Dictionary) -> void:
 			var ouro_b := int(poi.get("ouro_bonus", 0))
 			if ouro_b > 0:
 				poi["ouro_bonus"] = 0
-				RunState.ouro += ouro_b
+				var partilha := RunState.distribuir_saque_ouro(ouro_b)
+				var cota_prot := int(partilha.get("ouro_protagonista", ouro_b))
+				var cota_ali := int(partilha.get("ouro_aliados", 0))
 				AudioManager.tocar_moedas()
-				hud.registrar_evento("Você encontra +%d Ouro na bolsa do aventureiro caído." % ouro_b)
+				if cota_ali > 0:
+					hud.registrar_evento("Saque de %d Ouro dividido por Poder Total: +%d Gold para você e +%d Gold para os aliados." % [ouro_b, cota_prot, cota_ali])
+				else:
+					hud.registrar_evento("Você encontra +%d Ouro na bolsa do aventureiro caído." % ouro_b)
 			var giz_b := int(poi.get("giz_bonus", 0))
 			if giz_b > 0:
 				poi["giz_bonus"] = 0
@@ -2381,10 +2403,16 @@ func _assar_item_fogueira(fogueira: Dictionary, entrada: Dictionary, usar_temper
 		return
 	var p: PlayerCharacter = RunState.player
 	var tem_tempero := usar_tempero and p.inventario.contar("tempero_caro") > 0
-	var res := FoodDB.assar_entrada(entrada, tem_tempero)
+	var alvo_assar: Dictionary = entrada.duplicate(true)
+	Inventory.definir_quantidade(alvo_assar, 1)
+	var res := FoodDB.assar_entrada(alvo_assar, tem_tempero)
 	if not bool(res.get("ok", false)):
 		hud.registrar_evento(String(res.get("texto", "Não foi possível assar.")))
 		return
+	if not p.inventario.remover_entrada(entrada, 1):
+		hud.registrar_evento("Item não encontrado na mochila.")
+		return
+	p.inventario.adicionar_entrada(alvo_assar)
 	if bool(res.get("tempero_usado", false)):
 		p.inventario.remover("tempero_caro", 1)
 	p.atualizar_peso()
@@ -2742,8 +2770,31 @@ func _criar_fogueira_modal(tema: Theme) -> void:
 	_fogueira_modal.theme = tema
 	_fogueira_modal.assar_item.connect(_assar_item_fogueira)
 	_fogueira_modal.apagar_fogueira.connect(_apagar_fogueira)
+	_fogueira_modal.negociar_aliados.connect(_abrir_negociacao_fogueira)
 	_fogueira_modal.fechado.connect(_fogueira_modal_fechada)
 	$UILayer.add_child(_fogueira_modal)
+
+	_negociacao_modal = NpcTradeModal.new()
+	_negociacao_modal.name = "NegociacaoAliadosModal"
+	_negociacao_modal.z_index = 46
+	_negociacao_modal.theme = tema
+	_negociacao_modal.negociacao_concluida.connect(func(res: Dictionary) -> void:
+		hud.registrar_evento(String(res.get("texto", "Negociação concluída.")))
+		_atualizar_tudo()
+	)
+	_negociacao_modal.fechado.connect(func() -> void:
+		_atualizar_tudo()
+		_atualizar_prompt()
+	)
+	$UILayer.add_child(_negociacao_modal)
+
+
+func _abrir_negociacao_fogueira() -> void:
+	if _negociacao_modal == null:
+		return
+	if _fogueira_modal != null and _fogueira_modal.visible:
+		_fogueira_modal.fechar()
+	_negociacao_modal.abrir(RunState)
 
 
 func _reiniciar() -> void:
@@ -2776,7 +2827,11 @@ func _sincronizar_party_mapa(animar := true) -> void:
 func _selecionar_integrante_party(idx: int) -> void:
 	if _bloqueado():
 		return
-	var escolhido := RunState.selecionar_integrante(idx)
+	var grupo := RunState.party()
+	if idx >= 0 and idx < grupo.size() and grupo[idx] != null and not grupo[idx].eh_protagonista:
+		hud.registrar_evento("%s é controlado por IA e possui inventário autônomo." % grupo[idx].nome)
+		return
+	var escolhido := RunState.selecionar_integrante(0)
 	if escolhido != null:
 		_atualizar_tudo()
 

@@ -66,6 +66,9 @@ func mostrar_item(entrada: Dictionary, p: PlayerCharacter, origem: String) -> vo
 	var nome_txt := FoodDB.rotulo_comida(entrada) if FoodDB.eh_comida(id) else ItemDB.nome(id)
 	if id == "mapa_cadaver":
 		nome_txt = String(entrada.get("nome_exibicao", "Mapa Rabiscado"))
+	var qtd_ent := Inventory.quantidade(entrada)
+	if qtd_ent > 1:
+		nome_txt += "  (x%d)" % qtd_ent
 	_add_lbl(nome_txt, 13, cor_rar.lightened(0.18))
 
 	var slot_item := ItemDB.slot(id)
@@ -138,13 +141,23 @@ func _adicionar_comparativo(entrada_nova: Dictionary, id_novo: String, slot_item
 		var cor_def := Color(0.42, 0.86, 0.48) if d_def > 0 else Color(0.94, 0.34, 0.30)
 		_add_lbl("%s%d%% Defesa" % ["+" if d_def > 0 else "", d_def], 10, cor_def)
 
-	var pwr_novo := _estimar_poder_item(entrada_nova, id_novo)
-	var pwr_atual := _estimar_poder_item(atual, id_atual) if id_atual != "" else 0
-	var d_pwr := pwr_novo - pwr_atual
-	if d_pwr != 0:
+	var delta_info: Dictionary = p.calcular_delta_total_power(entrada_nova)
+	var d_pwr := int(delta_info.get("delta", 0))
+	var tp_atual := int(delta_info.get("atual", p.total_power()))
+	var tp_novo := int(delta_info.get("novo", tp_atual))
+	if bool(delta_info.get("valido", false)):
 		houve_diff = true
-		var cor_p := Color(0.42, 0.86, 0.48) if d_pwr > 0 else Color(0.94, 0.34, 0.30)
-		_add_lbl("%s%d Total Power" % ["+" if d_pwr > 0 else "", d_pwr], 10, cor_p)
+		var cor_p := Color(0.42, 0.86, 0.48) if d_pwr > 0 else (Color(0.94, 0.34, 0.30) if d_pwr < 0 else ThemeFactory.COR_TEXTO_FRACO)
+		var sinal_p := "+" if d_pwr > 0 else ""
+		_add_lbl("Total Power: %d → %d (%s%d)" % [tp_atual, tp_novo, sinal_p, d_pwr], 10, cor_p)
+	else:
+		var pwr_novo := _estimar_poder_item(entrada_nova, id_novo)
+		var pwr_atual := _estimar_poder_item(atual, id_atual) if id_atual != "" else 0
+		var d_est := pwr_novo - pwr_atual
+		if d_est != 0:
+			houve_diff = true
+			var cor_p2 := Color(0.42, 0.86, 0.48) if d_est > 0 else Color(0.94, 0.34, 0.30)
+			_add_lbl("%s%d Total Power" % ["+" if d_est > 0 else "", d_est], 10, cor_p2)
 
 	if not houve_diff:
 		_add_lbl("Mesmos atributos base do item atual.", 10, ThemeFactory.COR_TEXTO_FRACO)
