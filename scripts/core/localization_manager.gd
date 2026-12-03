@@ -41,12 +41,21 @@ var _cache: Dictionary = {}
 var _sweep_accum: float = 0.0
 var _dirty_tree: bool = false
 var _spec_regex: RegEx = null
+var _paren_regex: RegEx = null
+var _prefix_regex: RegEx = null
+var _stack_regex: RegEx = null
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_spec_regex = RegEx.new()
 	_spec_regex.compile("%(?:[+-]?\\d*(?:\\.\\d+)?[sdf]|%)")
+	_paren_regex = RegEx.new()
+	_paren_regex.compile("^(.+?)\\s*\\(([^()]+)\\)$")
+	_prefix_regex = RegEx.new()
+	_prefix_regex.compile("^(\\s*(?:\\[(?: |✓|✔|x|X|\\*)\\]|•|✦|★|▶)\\s+)(.+)$")
+	_stack_regex = RegEx.new()
+	_stack_regex.compile("^(.+?)\\s+(x\\d+)$")
 	load_saved_locale()
 	if get_tree() != null:
 		get_tree().node_added.connect(_on_node_added)
@@ -263,7 +272,7 @@ func t(src: String) -> String:
 
 
 func _translate_uncached(src: String, depth: int) -> String:
-	if depth > 3 or src.is_empty():
+	if depth > 6 or src.is_empty():
 		return src
 	# 1. Exato (inteiro ou com espaços preservados)
 	var hit := _match_exact_or_template(src, depth)
@@ -282,25 +291,56 @@ func _translate_uncached(src: String, depth: int) -> String:
 
 
 func _translate_single_line(line: String, depth: int) -> String:
-	if line.is_empty() or depth > 3:
+	if line.is_empty() or depth > 6:
 		return line
 	var hit := _match_exact_or_template(line, depth)
 	if hit != line:
 		return hit
 
-	# 3. Decomposição por separadores estruturais de HUD ("  ·  ", " · ", " | ")
-	for sep in ["  ·  ", " · ", " | "]:
+	# 3. Decomposição por separadores estruturais de HUD (" — " externo primeiro, depois " | ", "  ·  ", " · ")
+	for sep in [" — ", " | ", "  ·  ", " · "]:
 		if line.contains(sep):
 			var parts := line.split(sep)
 			var changed := false
 			var out_parts := PackedStringArray()
 			for p in parts:
-				var tp := _match_exact_or_template(p, depth + 1)
+				var tp := _translate_single_line(p, depth + 1)
 				if tp != p:
 					changed = true
 				out_parts.append(tp)
 			if changed:
 				return sep.join(out_parts)
+
+	# 4. Prefixo de checkbox/marcador: "[ ] Espada Longa", "[✓] Item", "• Item"
+	if _prefix_regex != null:
+		var prm := _prefix_regex.search(line)
+		if prm != null:
+			var pref := prm.get_string(1)
+			var rest := prm.get_string(2)
+			var t_rest := _translate_single_line(rest, depth + 1)
+			if t_rest != rest:
+				return pref + t_rest
+
+	# 5. Sufixo de pilha: "Adaga Enferrujada x2", "Ração Militar (Média · Fresca) x2"
+	if _stack_regex != null:
+		var stm := _stack_regex.search(line)
+		if stm != null:
+			var base_txt := stm.get_string(1)
+			var qty_txt := stm.get_string(2)
+			var t_base := _translate_single_line(base_txt, depth + 1)
+			if t_base != base_txt:
+				return "%s %s" % [t_base, qty_txt]
+
+	# 6. Padrão universal "Nome (detalhe)" — ex: "Patrulheiro (0/5)", "Ração Militar (Média · Fresca)"
+	if _paren_regex != null and line.ends_with(")"):
+		var pm := _paren_regex.search(line)
+		if pm != null:
+			var left := pm.get_string(1)
+			var inner := pm.get_string(2)
+			var t_left := _translate_single_line(left, depth + 1)
+			var t_inner := _translate_single_line(inner, depth + 1)
+			if t_left != left or t_inner != inner:
+				return "%s (%s)" % [t_left, t_inner]
 
 	return line
 
@@ -337,7 +377,7 @@ func _match_exact_or_template(text: String, depth: int) -> String:
 		var built := String(dst_parts[0])
 		for i in spec_types.size():
 			var cap := m.get_string(i + 1)
-			if String(spec_types[i]) == "s" and not cap.is_empty() and depth < 3:
+			if String(spec_types[i]) == "s" and not cap.is_empty() and depth < 6:
 				cap = _translate_uncached(cap, depth + 1)
 			built += cap + String(dst_parts[i + 1])
 		return lead + built + trail

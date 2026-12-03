@@ -695,4 +695,146 @@ const ENTRIES := {
 	"Todos intactos": [
 		"All intact", "Todos intactos", "Tous intacts", "Alle unversehrt", "すべて無事", "全部完好", "Все целы",
 	],
+	"ELMO": [
+		"HELM", "YELMO", "HEAUME", "HELM", "兜", "头盔", "ШЛЕМ",
+	],
+	"ARMADURA": [
+		"ARMOR", "ARMADURA", "ARMURE", "RÜSTUNG", "鎧", "护甲", "БРОНЯ",
+	],
+	"MÃO PRIN.": [
+		"MAIN HAND", "MANO PRIN.", "MAIN PRIN.", "HAUPTHAND", "右手", "主手", "ОСН. РУКА",
+	],
+	"MÃO SEC.": [
+		"OFF HAND", "MANO SEC.", "MAIN SEC.", "NEBENHAND", "左手", "副手", "ВТОР. РУКА",
+	],
+	"COLAR": [
+		"AMULET", "COLLAR", "COLLIER", "AMULETT", "首飾り", "项链", "АМУЛЕТ",
+	],
+	"ANEL": [
+		"RING", "ANILLO", "ANNEAU", "RING", "指輪", "戒指", "КОЛЬЦО",
+	],
+	"vazio": [
+		"empty", "vacío", "vide", "leer", "空き", "空", "пусто",
+	],
+	"Pequena": [
+		"Small", "Pequeña", "Petite", "Klein", "小", "小份", "Малая",
+	],
+	"Média": [
+		"Medium", "Mediana", "Moyenne", "Mittel", "中", "中份", "Средняя",
+	],
+	"Media": [
+		"Medium", "Mediana", "Moyenne", "Mittel", "中", "中份", "Средняя",
+	],
+	"Grande": [
+		"Large", "Grande", "Grande", "Groß", "大", "大份", "Большая",
+	],
+	"Fresca": [
+		"Fresh", "Fresca", "Fraîche", "Frisch", "新鮮", "新鲜", "Свежая",
+	],
+	"Passada": [
+		"Stale", "Pasada", "Rassie", "Alt", "古い", "变质", "Несвежая",
+	],
+	"Estragada": [
+		"Spoiled", "Podrida", "Avariée", "Verdorben", "腐敗", "腐坏", "Испорчена",
+	],
+	"Crua": [
+		"Raw", "Cruda", "Crue", "Roh", "生", "生肉", "Сырая",
+	],
+	"Assada": [
+		"Roasted", "Asada", "Rôtie", "Gebraten", "焼き", "烤熟", "Жареная",
+	],
+	# --- Tooltips de Atributos & Siglas ---
+	"Gastar 1 ponto em %s": [
+		"Spend 1 point in %s", "Gastar 1 punto en %s", "Dépenser 1 point en %s", "1 Punkt in %s investieren",
+		"%sに1ポイント振る", "在 %s 投入 1 点", "Вложить 1 очко в %s",
+	],
+	"Dia %d/%d - %s": [
+		"Day %d/%d - %s", "Día %d/%d - %s", "Jour %d/%d - %s", "Tag %d/%d - %s",
+		"%d/%d日目 - %s", "第 %d/%d 天 - %s", "День %d/%d - %s",
+	],
+	"Dia %d/%d · %s": [
+		"Day %d/%d · %s", "Día %d/%d · %s", "Jour %d/%d · %s", "Tag %d/%d · %s",
+		"%d/%d日目 · %s", "第 %d/%d 天 · %s", "День %d/%d · %s",
+	],
+	"GUE": [
+		"WAR", "GUE", "GUE", "KRI", "戦", "战", "ВОИ",
+	],
+	"LAD": [
+		"ROG", "PÍC", "VOL", "SCH", "盗", "盗", "РАЗ",
+	],
+	"PAT": [
+		"RNG", "EXP", "RÔD", "WAL", "猟", "游", "СЛЕ",
+	],
+	"SAC": [
+		"PRI", "SAC", "PRÊ", "PRI", "司", "牧", "ЖРЕ",
+	],
+	# --- Santuários e Anciões (elder_art.gd) ---
+	"SANTUÁRIO DO GUERREIRO": [
+		"WARRIOR'S SANCTUARY", "SANTUARIO DEL GUERRERO", "SANCTUAIRE DU GUERRIER", "HEILIGTUM DES KRIEGERS",
+		"戦士の聖域", "战士圣殿", "СВЯТИЛИЩЕ ВОИНА",
+	],
+	"SANTUÁRIO DO LADINO": [
+		"ROGUE'S SANCTUARY", "SANTUARIO DEL PÍCARO", "SANCTUAIRE DU VOLEUR", "HEILIGTUM DES SCHURKEN",
+		"盗賊の聖域", "盗贼圣殿", "СВЯТИЛИЩЕ РАЗБОЙНИКА",
+	],
+	"SANTUÁRIO DO PATRULHEIRO": [
+		"RANGER'S SANCTUARY", "SANTUARIO DEL EXPLORADOR", "SANCTUAIRE DU RÔDEUR", "HEILIGTUM DES WALDLÄUFERS",
+		"レンジャーの聖域", "游侠圣殿", "СВЯТИЛИЩЕ СЛЕДОПЫТА",
+	],
+	"SANTUÁRIO DO SACERDOTE": [
+		"PRIEST'S SANCTUARY", "SANTUARIO DEL SACERDOTE", "SANCTUAIRE DU PRÊTRE", "HEILIGTUM DES PRIESTERS",
+		"司祭の聖域", "牧师圣殿", "СВЯТИЛИЩЕ ЖРЕЦА",
+	],
+	"Ancião Kaelen, Lâmina Quebrada": [
+		"Elder Kaelen, Broken Blade", "Anciano Kaelen, Hoja Rota", "Ancien Kaelen, Lame Brisée", "Ältester Kaelen, Gebrochene Klinge",
+		"長老カエレン・折れた刃", "长老凯伦·断刃", "Старейшина Каэлен, Сломанный Клинок",
+	],
+	"Anciã Nyra, Fio Silencioso": [
+		"Elder Nyra, Silent Edge", "Anciana Nyra, Filo Silencioso", "Ancienne Nyra, Lame Silencieuse", "Älteste Nyra, Stille Klinge",
+		"長老ナイラ・静寂の刃", "长老妮拉·无声之刃", "Старейшина Нира, Тихое Лезвие",
+	],
+	"Ancião Fenris, Olho da Névoa": [
+		"Elder Fenris, Eye of the Mist", "Anciano Fenris, Ojo de la Niebla", "Ancien Fenris, Œil de la Brume", "Ältester Fenris, Auge des Nebels",
+		"長老フェンリス・霧の眼", "长老芬里斯·迷雾之眼", "Старейшина Фенрис, Око Тумана",
+	],
+	"Ancião Aurelius, Portador da Chama": [
+		"Elder Aurelius, Flamebearer", "Anciano Aurelius, Portador de la Llama", "Ancien Aurelius, Porteur de Flamme", "Ältester Aurelius, Flammenträger",
+		"長老アウレリウス・炎の担い手", "长老奥瑞利乌斯·持焰者", "Старейшина Аврелий, Несущий Пламя",
+	],
+	"Aço sem juramento se parte no primeiro golpe. Escolha a trilha que moldará sua carne e sua guarda — não há retorno após selá-la.": [
+		"Steel without an oath shatters on the first blow. Choose the path that will shape your flesh and your guard — there is no turning back once sealed.",
+		"El acero sin juramento se quiebra al primer golpe. Elige la senda que moldeará tu carne y tu guardia; no hay retorno tras sellarla.",
+		"L'acier sans serment se brise au premier coup. Choisissez la voie qui façonnera votre chair et votre garde — nul retour une fois scellée.",
+		"Stahl ohne Eid zerbricht beim ersten Schlag. Wähle den Pfad, der dein Fleisch und deine Deckung formt — einmal versiegelt, gibt es kein Zurück.",
+		"誓いなき鋼は最初の一撃で折れる。己の肉体と守りを形作る道を選べ——一度封じれば後戻りはできない。",
+		"无誓之钢一击即碎。选择将重塑你血肉与守护的道路吧——一旦封印便无法回头。",
+		"Сталь без клятвы ломается от первого удара. Выбери путь, что закалит твою плоть и щит — обратной дороги нет.",
+	],
+	"Nas trevas, um corte certo vale por dez golpes cegos. Selar uma trilha exige sangue frio e precisão absoluta.": [
+		"In the dark, one true cut is worth ten blind strikes. Sealing a path demands cold blood and absolute precision.",
+		"En la oscuridad, un corte certero vale por diez golpes ciegos. Sellar una senda exige sangre fría y precisión absoluta.",
+		"Dans les ténèbres, une coupe juste vaut dix coups aveugles. Sceller une voie exige sang-froid et précision absolue.",
+		"In der Dunkelheit zählt ein gezielter Schnitt mehr als zehn blinde Hiebe. Einen Pfad zu versiegeln verlangt kaltes Blut und Präzision.",
+		"闇の中では、的確な一閃が十の盲目な一撃に勝る。道を封じるには冷徹さと絶対の精度が要る。",
+		"在黑暗中，精准一刀胜过十次盲斩。封印道路需要冷酷与极致的精准。",
+		"Во тьме один точный разрез стоит десяти слепых ударов. Запечатать путь — значит проявить хладнокровие и точность.",
+	],
+	"Quem lê a pedra e o silêncio sobrevive à caverna. Escolha a trilha de caça que guiará seus passos no escuro.": [
+		"Those who read stone and silence survive the cavern. Choose the hunting path that will guide your steps in the dark.",
+		"Quien lee la piedra y el silencio sobrevive a la cueva. Elige la senda de caza que guiará tus pasos en la oscuridad.",
+		"Celui qui lit la pierre et le silence survit à la caverne. Choisissez la voie de chasse qui guidera vos pas dans le noir.",
+		"Wer Stein und Stille liest, überlebt die Höhle. Wähle den Jagdpfad, der deine Schritte in der Dunkelheit lenkt.",
+		"岩と静寂を読む者だけが洞窟を生き延びる。暗闇で歩みを導く狩りの道を選べ。",
+		"读懂岩石与寂静者方能在洞窟中存活。选择在黑暗中指引你脚步的狩猎之路吧。",
+		"Лишь тот, кто читает камень и тишину, выживет в пещере. Выбери охотничий путь, что проведёт тебя во тьме.",
+	],
+	"A fé protege a mente quando a tocha falha — mas toda bênção cobra disciplina. Escolha seu voto diante do altar.": [
+		"Faith shields the mind when the torch fails — yet every blessing demands discipline. Choose your vow before the altar.",
+		"La fe protege la mente cuando la antorcha falla, pero toda bendición exige disciplina. Elige tu voto ante el altar.",
+		"La foi protège l'esprit quand la torche faillit — mais toute bénédiction exige discipline. Choisissez votre vœu devant l'autel.",
+		"Der Glaube schützt den Geist, wenn die Fackel erlischt — doch jeder Segen fordert Disziplin. Wähle dein Gelübde vor dem Altar.",
+		"松明が尽きたとき信仰は心を守る——だが祝福には規律が伴う。祭壇の前で誓いを選べ。",
+		"火把熄灭时，信仰守护心智——但每份祝福都需戒律。在祭坛前立下你的誓言吧。",
+		"Вера хранит разум, когда гаснет факел — но всякое благословение требует дисциплины. Принеси обет у алтаря.",
+	],
 }
