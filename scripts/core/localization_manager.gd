@@ -1,13 +1,13 @@
 extends Node
 ## Autoload `Loc`: Gerenciador global de localização (8 idiomas, Inglês `en` como padrão).
-## Mantém todos os IDs internos/saves intactos e traduz a UI ao vivo sem dupla tradução.
+## Carrega dicionários completos em `res://data/i18n/<locale>.json` com suporte automático a
+## templates dinâmicos (`%d`, `%s`, `%.1f`, `%%`) via RegEx compilada, mantendo IDs internos e saves intactos.
 
 signal locale_changed(new_locale: String)
 
 const _I18nUI = preload("res://scripts/core/i18n/i18n_ui.gd")
 const _I18nTutorial = preload("res://scripts/core/i18n/i18n_tutorial.gd")
 const _I18nData = preload("res://scripts/core/i18n/i18n_data.gd")
-const _I18nPhrases = preload("res://scripts/core/i18n/i18n_phrases.gd")
 
 const CONFIG_PATH := "user://config.cfg"
 const DEFAULT_LOCALE := "en"
@@ -36,14 +36,17 @@ const LOCALE_NAMES := {
 var locale: String = DEFAULT_LOCALE
 var _generation: int = 0
 var _exact: Dictionary = {}
-var _replacements: Array = [] # Array of [src_pt: String, dst: String], sorted longest-first
+var _templates: Array = [] # Array of compiled template Dictionaries, sorted longest literal first
 var _cache: Dictionary = {}
 var _sweep_accum: float = 0.0
 var _dirty_tree: bool = false
+var _spec_regex: RegEx = null
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_spec_regex = RegEx.new()
+	_spec_regex.compile("%(?:[+-]?\\d*(?:\\.\\d+)?[sdf]|%)")
 	load_saved_locale()
 	if get_tree() != null:
 		get_tree().node_added.connect(_on_node_added)
@@ -52,7 +55,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_sweep_accum += delta
-	if _dirty_tree or _sweep_accum >= 0.14:
+	if _dirty_tree or _sweep_accum >= 0.12:
 		_dirty_tree = false
 		_sweep_accum = 0.0
 		refresh_all_ui()
@@ -100,46 +103,152 @@ func _save_locale_to_config(code: String) -> void:
 
 func _rebuild_tables() -> void:
 	_exact.clear()
-	_replacements.clear()
+	_templates.clear()
 	if locale == "pt_BR":
 		return
 	var idx: int = int(LOCALE_IDX.get(locale, 0))
-	var rep_map: Dictionary = {}
+	var merged: Dictionary = {}
 
+	# 1. Base estática de fallback (I18nUI / I18nTutorial / I18nData)
 	for src_dict in [_I18nUI.ENTRIES, _I18nTutorial.ENTRIES, _I18nData.ENTRIES]:
 		for k in src_dict:
 			var arr: Array = src_dict[k]
 			if idx < arr.size():
-				var val := String(arr[idx])
-				_exact[String(k)] = val
-				# Adiciona entidades curtas/médias de I18nData para tradução composta (ex: "Espada Longa (x2)")
-				if src_dict == _I18nData.ENTRIES and String(k).length() >= 4 and String(k).length() <= 38:
-					rep_map[String(k)] = val
+				merged[String(k)] = String(arr[idx])
 
-	for pair in _I18nPhrases.PHRASES:
-		var k := String(pair[0])
-		var arr: Array = pair[1]
-		if idx < arr.size():
-			var val := String(arr[idx])
-			if not _exact.has(k):
-				_exact[k] = val
-			rep_map[k] = val
+	# 2. Dicionário completo do idioma em res://data/i18n/<locale>.json (prioridade máxima)
+	var json_path := "res://data/i18n/%s.json" % locale
+	if FileAccess.file_exists(json_path):
+		var raw := FileAccess.get_file_as_string(json_path)
+		var parsed: Variant = JSON.parse_string(raw)
+		if parsed is Dictionary:
+			var d: Dictionary = parsed
+			for k in d:
+				var ks := String(k)
+				var vs := String(d[k])
+				if not ks.is_empty() and not vs.is_empty():
+					merged[ks] = vs
 
-	# Adiciona também rótulos curtos de UI muito frequentes dentro de textos dinâmicos
-	for k_ui in ["Cidade", "Taverna", "Santuário", "Mercador", "Ferreiro", "Catedral", "Cemitério", "Mochila", "Equipamentos", "Essências", "Inventário", "Boatos", "Negociar", "Fechar", "Voltar", "Ligado", "Desligado"]:
-		if _exact.has(k_ui) and not rep_map.has(k_ui):
-			rep_map[k_ui] = String(_exact[k_ui])
-
-	var items: Array = []
-	for k in rep_map:
+	# 3. Separar entradas exatas vs templates com especificadores (%d, %s, %.1f, etc.)
+	for k in merged:
 		var ks := String(k)
-		var vs := String(rep_map[k])
-		if ks != vs:
-			items.append([ks, vs])
-	items.sort_custom(func(a: Array, b: Array) -> bool:
-		return String(a[0]).length() > String(b[0]).length()
+		var vs := String(merged[k])
+		if _has_dynamic_specifier(ks):
+			var tmpl := _compile_template(ks, vs)
+			if not tmpl.is_empty():
+				_templates.append(tmpl)
+		else:
+			var clean_k := ks.replace("%%", "%")
+			var clean_v := vs.replace("%%", "%")
+			_exact[clean_k] = clean_v
+			if clean_k != ks:
+				_exact[ks] = vs
+
+	# Ordena templates do mais específico (maior texto fixo) ao menos específico
+	_templates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["score"]) > int(b["score"])
 	)
-	_replacements = items
+
+
+func _has_dynamic_specifier(s: String) -> bool:
+	if not s.contains("%"):
+		return false
+	if _spec_regex == null:
+		return false
+	for m in _spec_regex.search_all(s):
+		if m.get_string() != "%%":
+			return true
+	return false
+
+
+func _escape_regex(lit: String) -> String:
+	var specials := "\\.^$|?*+()[]{}"
+	var out := ""
+	for i in lit.length():
+		var ch := lit.substr(i, 1)
+		if specials.contains(ch):
+			out += "\\"
+		out += ch
+	return out
+
+
+func _compile_template(src_tmpl: String, dst_tmpl: String) -> Dictionary:
+	var src_matches := _spec_regex.search_all(src_tmpl)
+	var dst_matches := _spec_regex.search_all(dst_tmpl)
+
+	# Extrai especificadores reais (ignorando %%) de origem e destino
+	var src_specs: Array[Dictionary] = []
+	for m in src_matches:
+		var tok := m.get_string()
+		if tok != "%%":
+			src_specs.append({"start": m.get_start(), "end": m.get_end(), "tok": tok})
+
+	var dst_specs: Array[Dictionary] = []
+	for m in dst_matches:
+		var tok := m.get_string()
+		if tok != "%%":
+			dst_specs.append({"start": m.get_start(), "end": m.get_end(), "tok": tok})
+
+	if src_specs.is_empty() or src_specs.size() != dst_specs.size():
+		return {}
+
+	# Constrói regex a partir de src_tmpl + encontra o maior trecho literal (anchor) para pré-filtro O(1)
+	var pattern := "^"
+	var pos := 0
+	var anchor := ""
+	var lit_total := 0
+	var spec_types: Array[String] = []
+
+	for sp in src_specs:
+		var st: int = int(sp["start"])
+		var en: int = int(sp["end"])
+		var tok: String = String(sp["tok"])
+		var lit := src_tmpl.substr(pos, st - pos).replace("%%", "%")
+		lit_total += lit.length()
+		if lit.length() > anchor.length():
+			anchor = lit
+		pattern += _escape_regex(lit)
+		var kind := tok.substr(tok.length() - 1, 1)
+		spec_types.append(kind)
+		if kind == "d":
+			pattern += "([+-]?\\d+)"
+		elif kind == "f":
+			pattern += "([+-]?\\d+(?:\\.\\d+)?)"
+		else:
+			pattern += "(.*?)"
+		pos = en
+
+	var tail := src_tmpl.substr(pos).replace("%%", "%")
+	lit_total += tail.length()
+	if tail.length() > anchor.length():
+		anchor = tail
+	pattern += _escape_regex(tail) + "$"
+
+	# Rejeita templates genéricos demais sem texto fixo suficiente (ex: "%s %s")
+	if lit_total < 2:
+		return {}
+
+	var rx := RegEx.new()
+	if rx.compile(pattern) != OK:
+		return {}
+
+	# Pré-divide dst_tmpl em partes literais entre especificadores
+	var dst_parts: Array[String] = []
+	var dpos := 0
+	for sp in dst_specs:
+		var st: int = int(sp["start"])
+		var en: int = int(sp["end"])
+		dst_parts.append(dst_tmpl.substr(dpos, st - dpos).replace("%%", "%"))
+		dpos = en
+	dst_parts.append(dst_tmpl.substr(dpos).replace("%%", "%"))
+
+	return {
+		"regex": rx,
+		"anchor": anchor,
+		"spec_types": spec_types,
+		"dst_parts": dst_parts,
+		"score": lit_total * 10 - src_specs.size(),
+	}
 
 
 func t(src: String) -> String:
@@ -147,77 +256,93 @@ func t(src: String) -> String:
 		return src
 	if _cache.has(src):
 		return String(_cache[src])
-	var res := _translate_uncached(src)
-	if _cache.size() < 4096:
+	var res := _translate_uncached(src, 0)
+	if _cache.size() < 8192:
 		_cache[src] = res
 	return res
 
 
-func _translate_uncached(src: String) -> String:
-	if _exact.has(src):
-		return String(_exact[src])
+func _translate_uncached(src: String, depth: int) -> String:
+	if depth > 3 or src.is_empty():
+		return src
+	# 1. Exato (inteiro ou com espaços preservados)
+	var hit := _match_exact_or_template(src, depth)
+	if hit != src:
+		return hit
 
-	# Tenta correspondência exata ignorando espaços nas pontas
-	var trimmed := src.strip_edges()
-	if trimmed != src and _exact.has(trimmed):
-		var lead_len := src.find(trimmed)
-		var lead := src.substr(0, lead_len) if lead_len > 0 else ""
-		var trail := src.substr(lead_len + trimmed.length()) if lead_len >= 0 else ""
-		return lead + String(_exact[trimmed]) + trail
-
-	# Texto multilinha: traduz linha por linha
+	# 2. Texto multilinha: traduz linha a linha
 	if src.contains("\n"):
 		var lines := src.split("\n")
 		var out_lines := PackedStringArray()
 		for ln in lines:
-			out_lines.append(_translate_single_line(ln))
+			out_lines.append(_translate_single_line(ln, depth))
 		return "\n".join(out_lines)
 
-	return _translate_single_line(src)
+	return _translate_single_line(src, depth)
 
 
-func _translate_single_line(line: String) -> String:
-	if line.is_empty():
+func _translate_single_line(line: String, depth: int) -> String:
+	if line.is_empty() or depth > 3:
 		return line
-	if _exact.has(line):
-		return String(_exact[line])
-	var trm := line.strip_edges()
-	if trm != line and _exact.has(trm):
-		var l_idx := line.find(trm)
-		var lead := line.substr(0, l_idx) if l_idx > 0 else ""
-		var trail := line.substr(l_idx + trm.length()) if l_idx >= 0 else ""
-		return lead + String(_exact[trm]) + trail
+	var hit := _match_exact_or_template(line, depth)
+	if hit != line:
+		return hit
 
-	# Decomposição por separadores comuns de HUD/rodapé ("  ·  ", " · ", " | ")
+	# 3. Decomposição por separadores estruturais de HUD ("  ·  ", " · ", " | ")
 	for sep in ["  ·  ", " · ", " | "]:
 		if line.contains(sep):
 			var parts := line.split(sep)
+			var changed := false
 			var out_parts := PackedStringArray()
 			for p in parts:
-				out_parts.append(_translate_fragment(p))
-			return sep.join(out_parts)
+				var tp := _match_exact_or_template(p, depth + 1)
+				if tp != p:
+					changed = true
+				out_parts.append(tp)
+			if changed:
+				return sep.join(out_parts)
 
-	return _translate_fragment(line)
+	return line
 
 
-func _translate_fragment(frag: String) -> String:
-	if frag.is_empty():
-		return frag
-	if _exact.has(frag):
-		return String(_exact[frag])
-	var trm := frag.strip_edges()
-	if trm != frag and _exact.has(trm):
-		var l_idx := frag.find(trm)
-		var lead := frag.substr(0, l_idx) if l_idx > 0 else ""
-		var trail := frag.substr(l_idx + trm.length()) if l_idx >= 0 else ""
-		return lead + String(_exact[trm]) + trail
+func _match_exact_or_template(text: String, depth: int) -> String:
+	if text.is_empty():
+		return text
+	if _exact.has(text):
+		return String(_exact[text])
 
-	var out := frag
-	for pair in _replacements:
-		var k: String = pair[0]
-		if out.contains(k):
-			out = out.replace(k, String(pair[1]))
-	return out
+	var trimmed := text.strip_edges()
+	var lead := ""
+	var trail := ""
+	if trimmed != text and not trimmed.is_empty():
+		var l_idx := text.find(trimmed)
+		if l_idx > 0:
+			lead = text.substr(0, l_idx)
+		if l_idx >= 0:
+			trail = text.substr(l_idx + trimmed.length())
+		if _exact.has(trimmed):
+			return lead + String(_exact[trimmed]) + trail
+
+	var target := trimmed if not trimmed.is_empty() else text
+	for tmpl in _templates:
+		var anc: String = tmpl["anchor"]
+		if not anc.is_empty() and not target.contains(anc):
+			continue
+		var rx: RegEx = tmpl["regex"]
+		var m := rx.search(target)
+		if m == null:
+			continue
+		var dst_parts: Array = tmpl["dst_parts"]
+		var spec_types: Array = tmpl["spec_types"]
+		var built := String(dst_parts[0])
+		for i in spec_types.size():
+			var cap := m.get_string(i + 1)
+			if String(spec_types[i]) == "s" and not cap.is_empty() and depth < 3:
+				cap = _translate_uncached(cap, depth + 1)
+			built += cap + String(dst_parts[i + 1])
+		return lead + built + trail
+
+	return text
 
 
 func refresh_all_ui() -> void:
@@ -273,7 +398,6 @@ func _sync_text_property(ctrl: Control, prop: String, cur: String) -> void:
 		if cur != translated:
 			ctrl.set(prop, translated)
 	else:
-		# Novo nó ou texto alterado dinamicamente pelo código do jogo
 		ctrl.set_meta("_loc_src", cur)
 		var translated := t(cur)
 		ctrl.set_meta("_loc_last_out", translated)

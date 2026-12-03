@@ -2394,7 +2394,9 @@ func _atualizar_hud() -> void:
 			vb_info.add_theme_constant_override("separation", 0)
 			vb_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hb.add_child(vb_info)
-			var lm := ThemeFactory.rotulo("%s · Nv.%d" % [m.nome.left(7), m.nivel], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
+			var loc_n := get_node_or_null("/root/Loc")
+			var nome_exib: String = String(loc_n.call("t", m.nome)) if loc_n != null else m.nome
+			var lm := ThemeFactory.rotulo("%s · Nv.%d" % [nome_exib.left(10), m.nivel], 9, ThemeFactory.COR_DESTAQUE if ativo else ThemeFactory.COR_TEXTO)
 			lm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			vb_info.add_child(lm)
 			var sub_txt := ("Cans: %d%% %s" % [roundi(can), "!" if can >= 45.0 else ""]) if eh_prot else ("IA · PT %d · Negociar" % m.total_power())
