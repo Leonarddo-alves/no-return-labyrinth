@@ -9,6 +9,7 @@ const CENA_MENU := "res://main.tscn"
 const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_TAVERNA := "res://scenes/city/taverna.tscn"
 const STEAM_WISHLIST_URL := "https://store.steampowered.com/"
+const ITCH_PAGE_URL := "https://itch.io/"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const CENA_TUTORIAL := preload("res://scenes/ui/TutorialOverlay.tscn")
 const CENA_ESSENCE_DROP := preload("res://scenes/world/essence_drop.tscn")
@@ -2281,6 +2282,18 @@ func _exibir_fim_da_demo() -> void:
 		_mostrar_mensagem("Página da Steam aberta! Obrigado pelo apoio na Wishlist.")
 	)
 	linha_btns.add_child(btn_steam)
+
+	var btn_itch := Button.new()
+	btn_itch.name = "BtnItchPage"
+	btn_itch.text = "♥ Seguir no itch.io"
+	btn_itch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_itch.custom_minimum_size = Vector2(0, 44)
+	btn_itch.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.28, 0.09, 0.12), Color(0.96, 0.42, 0.46)))
+	btn_itch.pressed.connect(func() -> void:
+		OS.shell_open(ITCH_PAGE_URL)
+		_mostrar_mensagem("Página do itch.io aberta! Obrigado pelo apoio.")
+	)
+	linha_btns.add_child(btn_itch)
 
 	var btn_cont := Button.new()
 	btn_cont.name = "BtnContinuarJogando"

@@ -317,8 +317,11 @@ func _desenhar_silhueta() -> void:
 	# Rótulos laterais D / E sutis para clareza anatômica (ocultos na versão miniatura)
 	var fnt := ThemeDB.fallback_font
 	if fnt != null and not modo_miniatura:
-		_canvas.draw_string(fnt, Vector2(6.0, cy + 4.0), "DIR", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.56, 0.46, 0.72))
-		_canvas.draw_string(fnt, Vector2(tam.x - 26.0, cy + 4.0), "ESQ", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.56, 0.46, 0.72))
+		var loc_node := get_node_or_null("/root/Loc")
+		var lbl_dir: String = String(loc_node.call("t", "DIR")) if loc_node != null else "DIR"
+		var lbl_esq: String = String(loc_node.call("t", "ESQ")) if loc_node != null else "ESQ"
+		_canvas.draw_string(fnt, Vector2(6.0, cy + 4.0), lbl_dir, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.56, 0.46, 0.72))
+		_canvas.draw_string(fnt, Vector2(tam.x - 26.0, cy + 4.0), lbl_esq, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.56, 0.46, 0.72))
 
 
 func _desenhar_marca_amputacao(r: Rect2) -> void:

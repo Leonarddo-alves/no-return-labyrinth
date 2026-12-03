@@ -28,6 +28,9 @@ func _ready() -> void:
 	_montar_fundo()
 	_montar_conteudo()
 	_atualizar_resumo()
+	var loc_node := get_node_or_null("/root/Loc")
+	if loc_node != null:
+		loc_node.call("refresh_all_ui")
 	AudioManager.play_music("main_theme", -4.0)
 
 

@@ -30,8 +30,12 @@ func _ready() -> void:
 	_montar_titulo_e_botoes()
 	_montar_modal_config()
 	_montar_modal_creditos()
+	_montar_seletor_idioma_topo()
 	_montar_rodape_versao()
 	_atualizar_botao_continuar()
+	var loc_node := get_node_or_null("/root/Loc")
+	if loc_node != null:
+		loc_node.call("refresh_all_ui")
 	AudioManager.play_music("main_theme", -4.0)
 
 
@@ -261,6 +265,31 @@ func _ao_clicar_sair() -> void:
 	get_tree().quit()
 
 
+func _montar_seletor_idioma_topo() -> void:
+	var p := PanelContainer.new()
+	p.name = "PainelIdiomaTopo"
+	p.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.045, 0.048, 0.062, 0.90), ThemeFactory.COR_BORDA_CLARA))
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	add_child(p)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	p.add_child(hb)
+
+	var lbl := ThemeFactory.rotulo("Idioma", 11, ThemeFactory.COR_DESTAQUE)
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.name = "BtnIdiomaMenu"
+	opt.custom_minimum_size = Vector2(150, 28)
+	opt.add_theme_font_size_override("font_size", 11)
+	var loc_node := get_node_or_null("/root/Loc")
+	if loc_node != null:
+		loc_node.call("configure_language_selector", opt)
+	hb.add_child(opt)
+
+
 func _montar_rodape_versao() -> void:
 	var lbl := ThemeFactory.rotulo("DEMO v0.1  ·  Criado por Leonardo Borges Alves", 11, Color(0.76, 0.72, 0.64, 0.85))
 	lbl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
@@ -451,6 +480,21 @@ func _reconstruir_conteudo_config() -> void:
 				RunState.brilho = v
 			)
 		"jogabilidade":
+			var hb_lang := HBoxContainer.new()
+			hb_lang.add_theme_constant_override("separation", 12)
+			_config_conteudo.add_child(hb_lang)
+			var lbl_lang := ThemeFactory.rotulo("Idioma", 12, ThemeFactory.COR_TEXTO)
+			lbl_lang.custom_minimum_size = Vector2(180, 0)
+			lbl_lang.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			hb_lang.add_child(lbl_lang)
+			var opt_lang := OptionButton.new()
+			opt_lang.name = "BtnIdiomaConfig"
+			opt_lang.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			opt_lang.custom_minimum_size = Vector2(0, 30)
+			var loc_cfg := get_node_or_null("/root/Loc")
+			if loc_cfg != null:
+				loc_cfg.call("configure_language_selector", opt_lang)
+			hb_lang.add_child(opt_lang)
 			_adicionar_toggle("Ativar Tutorial da Superfície", RunState.tutorial_ativo, "Mantém o tutorial guiado com o Ancião Kaelen e dicas na Caverna.", func(ativo: bool) -> void:
 				RunState.tutorial_ativo = ativo
 				if ativo:

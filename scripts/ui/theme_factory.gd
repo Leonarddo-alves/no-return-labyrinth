@@ -14,9 +14,32 @@ const COR_DESTAQUE := Color(0.780, 0.630, 0.340)
 const COR_ALERTA := Color(0.810, 0.430, 0.300)
 const COR_VERDE := Color(0.470, 0.600, 0.430)
 
+static var _fonte_multilingue: Font = null
+
+
+static func _obter_fonte_multilingue() -> Font:
+    if _fonte_multilingue == null:
+        var sf := SystemFont.new()
+        sf.font_names = PackedStringArray([
+            "Segoe UI",
+            "Microsoft YaHei",
+            "Yu Gothic",
+            "Meiryo",
+            "Noto Sans",
+            "Noto Sans CJK SC",
+            "Noto Sans CJK JP",
+            "DejaVu Sans",
+            "Arial Unicode MS",
+            "sans-serif",
+        ])
+        sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+        _fonte_multilingue = sf
+    return _fonte_multilingue
+
 
 static func criar_tema() -> Theme:
     var tema := Theme.new()
+    tema.default_font = _obter_fonte_multilingue()
     tema.default_font_size = 14
     tema.set_color("font_color", "Label", COR_TEXTO)
     tema.set_color("font_color", "Button", COR_TEXTO)

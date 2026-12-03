@@ -52,6 +52,23 @@ func _montar() -> void:
 	var tit_cfg := ThemeFactory.rotulo("CONFIGURAÇÕES", 11, ThemeFactory.COR_TEXTO_FRACO)
 	col.add_child(tit_cfg)
 
+	# 0. Idioma
+	var linha_idioma := HBoxContainer.new()
+	linha_idioma.add_theme_constant_override("separation", 10)
+	col.add_child(linha_idioma)
+	var rot_idioma := ThemeFactory.rotulo("Idioma", 12, ThemeFactory.COR_TEXTO)
+	rot_idioma.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rot_idioma.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	linha_idioma.add_child(rot_idioma)
+	var opt_idioma := OptionButton.new()
+	opt_idioma.name = "BtnIdiomaPausa"
+	opt_idioma.custom_minimum_size = Vector2(160, 28)
+	opt_idioma.add_theme_font_size_override("font_size", 11)
+	var loc_node := get_node_or_null("/root/Loc")
+	if loc_node != null:
+		loc_node.call("configure_language_selector", opt_idioma)
+	linha_idioma.add_child(opt_idioma)
+
 	# 1. Ataque Automático
 	var linha_auto := HBoxContainer.new()
 	linha_auto.add_theme_constant_override("separation", 10)
@@ -198,6 +215,9 @@ func abrir(run) -> void:
 	_run = run
 	atualizar()
 	visible = true
+	var loc_node := get_node_or_null("/root/Loc")
+	if loc_node != null:
+		loc_node.call("refresh_all_ui")
 
 
 func fechar() -> void:

@@ -172,6 +172,7 @@ func carregar_configuracoes() -> void:
 
 func salvar_configuracoes() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(CONFIG_CAMINHO)
 	cfg.set_value("gameplay", "ataque_automatico", ataque_automatico)
 	cfg.set_value("gameplay", "comida_automatica", comida_automatica)
 	cfg.set_value("gameplay", "limiar_fome_auto", clampi(limiar_fome_auto, 10, 80))
