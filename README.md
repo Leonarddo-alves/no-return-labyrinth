@@ -36,14 +36,3 @@ Espere o download terminar (vai aparecer na pasta **Downloads** do seu computado
 
 ## 🐧 Usando Linux?
 Na página de [Releases](https://github.com/Leonarddo-alves/no-return-labyrinth/releases/latest), baixe **`NoReturnLabyrinth_Demo_v0.1_Linux.zip`**, extraia e execute o arquivo `NoReturnLabyrinth_Demo.x86_64`.
-
----
-
-## 🛠️ Para desenvolvedores (Godot 4.7)
-
-- A pasta `builds/` está no `.gitignore` para manter o repositório leve.
-- Ao exportar localmente pelo Godot (**Projeto > Exportar...** usando `export_presets.cfg`), o executável de Windows é salvo em:
-  ```text
-  builds/windows/NoReturnLabyrinth_Demo.exe
-  ```
-- Para publicar uma nova versão jogável, acesse [Releases > New](https://github.com/Leonarddo-alves/no-return-labyrinth/releases/new) e anexe os arquivos `.zip` gerados.
