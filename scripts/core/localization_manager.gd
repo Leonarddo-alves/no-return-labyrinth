@@ -48,6 +48,7 @@ var _stack_regex: RegEx = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = 1000
 	_spec_regex = RegEx.new()
 	_spec_regex.compile("%(?:[+-]?\\d*(?:\\.\\d+)?[sdf]|%)")
 	_paren_regex = RegEx.new()
@@ -62,12 +63,9 @@ func _ready() -> void:
 		call_deferred("refresh_all_ui")
 
 
-func _process(delta: float) -> void:
-	_sweep_accum += delta
-	if _dirty_tree or _sweep_accum >= 0.12:
-		_dirty_tree = false
-		_sweep_accum = 0.0
-		refresh_all_ui()
+func _process(_delta: float) -> void:
+	_dirty_tree = false
+	refresh_all_ui()
 
 
 func _on_node_added(node: Node) -> void:

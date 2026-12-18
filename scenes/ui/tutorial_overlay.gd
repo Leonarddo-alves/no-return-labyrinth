@@ -305,7 +305,10 @@ func _atualizar_bloqueador_frame(delta: float) -> void:
 		_tempo_alvo_indisponivel += delta
 		var motivo := String(res.get("reason", "Aguardando alvo ficar disponível..."))
 		lbl_status_espera.visible = true
-		lbl_status_espera.text = motivo
+		var loc_m := get_node_or_null("/root/Loc")
+		var motivo_tr: String = String(loc_m.call("t", motivo)) if loc_m != null else motivo
+		if lbl_status_espera.text != motivo_tr:
+			lbl_status_espera.text = motivo_tr
 		lbl_status_espera.add_theme_color_override("font_color", Color(0.95, 0.64, 0.34))
 		if _tempo_alvo_indisponivel >= ANTI_SOFTLOCK_SEGUNDOS:
 			btn_recuperar.visible = true
@@ -316,7 +319,10 @@ func _atualizar_bloqueador_frame(delta: float) -> void:
 	_tempo_alvo_indisponivel = 0.0
 	btn_recuperar.visible = false
 	var dica_tecla := String(_passo_atual.get("hint", ""))
-	lbl_status_espera.text = dica_tecla
+	var loc_d := get_node_or_null("/root/Loc")
+	var dica_tr: String = String(loc_d.call("t", dica_tecla)) if loc_d != null else dica_tecla
+	if lbl_status_espera.text != dica_tr:
+		lbl_status_espera.text = dica_tr
 	lbl_status_espera.visible = dica_tecla != ""
 	lbl_status_espera.add_theme_color_override("font_color", Color(0.95, 0.84, 0.44))
 

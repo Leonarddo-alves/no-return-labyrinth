@@ -8,8 +8,6 @@ const CENA_ANDAR_2 := "res://andar_2_floresta.tscn"
 const CENA_MENU := "res://main.tscn"
 const CENA_SANTUARIO := "res://scenes/city/elder_sanctuary.tscn"
 const CENA_TAVERNA := "res://scenes/city/taverna.tscn"
-const STEAM_WISHLIST_URL := "https://store.steampowered.com/"
-const ITCH_PAGE_URL := "https://itch.io/"
 const CENA_FOGO := preload("res://scenes/city/animated_fire.tscn")
 const CENA_TUTORIAL := preload("res://scenes/ui/TutorialOverlay.tscn")
 const CENA_ESSENCE_DROP := preload("res://scenes/world/essence_drop.tscn")
@@ -2263,43 +2261,36 @@ func _exibir_fim_da_demo() -> void:
 	aviso_livre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(aviso_livre)
 
+	var apoio_box := PanelContainer.new()
+	apoio_box.add_theme_stylebox_override("panel", ThemeFactory.estilo_botao(Color(0.09, 0.05, 0.06, 0.94), Color(0.76, 0.42, 0.44)))
+	col.add_child(apoio_box)
+	var v_apoio := VBoxContainer.new()
+	v_apoio.add_theme_constant_override("separation", 4)
+	apoio_box.add_child(v_apoio)
+	var l_apoio_tit := ThemeFactory.rotulo("♥ APOIE O DESENVOLVIMENTO", 11, Color(0.98, 0.64, 0.66))
+	l_apoio_tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v_apoio.add_child(l_apoio_tit)
+	var l_apoio := ThemeFactory.rotulo(
+		"Obrigado por jogar! Se você curtiu a demo e puder doar qualquer valor na página do itch.io, isso ajuda diretamente a desenvolver a versão final e lançar No Return: Labyrinth na Steam. Muito obrigado!",
+		11,
+		Color(0.92, 0.88, 0.84)
+	)
+	l_apoio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l_apoio.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v_apoio.add_child(l_apoio)
+
 	var l_cred := ThemeFactory.rotulo("Criado por Leonardo Borges Alves  ·  Demo v0.1", 10, ThemeFactory.COR_DESTAQUE)
 	l_cred.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(l_cred)
 
 	var linha_btns := HBoxContainer.new()
-	linha_btns.add_theme_constant_override("separation", 12)
+	linha_btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(linha_btns)
-
-	var btn_steam := Button.new()
-	btn_steam.name = "BtnWishlistSteam"
-	btn_steam.text = "★ Adicionar à Wishlist na Steam"
-	btn_steam.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_steam.custom_minimum_size = Vector2(0, 44)
-	btn_steam.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.10, 0.22, 0.36), Color(0.42, 0.78, 1.0)))
-	btn_steam.pressed.connect(func() -> void:
-		OS.shell_open(STEAM_WISHLIST_URL)
-		_mostrar_mensagem("Página da Steam aberta! Obrigado pelo apoio na Wishlist.")
-	)
-	linha_btns.add_child(btn_steam)
-
-	var btn_itch := Button.new()
-	btn_itch.name = "BtnItchPage"
-	btn_itch.text = "♥ Seguir no itch.io"
-	btn_itch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_itch.custom_minimum_size = Vector2(0, 44)
-	btn_itch.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.28, 0.09, 0.12), Color(0.96, 0.42, 0.46)))
-	btn_itch.pressed.connect(func() -> void:
-		OS.shell_open(ITCH_PAGE_URL)
-		_mostrar_mensagem("Página do itch.io aberta! Obrigado pelo apoio.")
-	)
-	linha_btns.add_child(btn_itch)
 
 	var btn_cont := Button.new()
 	btn_cont.name = "BtnContinuarJogando"
 	btn_cont.text = "Continuar Jogando"
-	btn_cont.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_cont.custom_minimum_size = Vector2(0, 44)
+	btn_cont.custom_minimum_size = Vector2(280, 44)
 	btn_cont.add_theme_stylebox_override("normal", ThemeFactory.estilo_botao(Color(0.14, 0.22, 0.12), Color(0.56, 0.90, 0.54)))
 	btn_cont.pressed.connect(func() -> void:
 		if _modal_fim_demo != null and is_instance_valid(_modal_fim_demo):

@@ -173,7 +173,7 @@ static var _cache_armadilha: Texture2D = null
 static func gerar_armadilha() -> Texture2D:
     if _cache_armadilha != null:
         return _cache_armadilha
-    const CAMINHO_ARM := "res://sprites/environment/pois/poi_armadilha_urso.png"
+    const CAMINHO_ARM := "res://sprites/environment/pois/pox i_armadilha_urso.png"
     if ResourceLoader.exists(CAMINHO_ARM):
         var loaded := ResourceLoader.load(CAMINHO_ARM)
         if loaded is Texture2D:

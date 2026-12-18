@@ -4,3 +4,6 @@
 
 # Summer Engine local-only state
 .summer/local/
+
+# Exported game builds (distribute via GitHub Releases / itch.io)
+builds/
